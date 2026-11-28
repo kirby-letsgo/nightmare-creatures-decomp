@@ -385,6 +385,9 @@ static void prepare(u32 entry, CPUState *c) {
     case 0x80027104u: /* initializes 67 KB of primitives from a0: keep them off the stack */
         c->r[4] = REGION + 4 * (next() % 0x400);
         break;
+    case 0x80062424u: /* zeroed allocation through 8006F1C8: a real heap and a small size */
+        c->r[4] = next() % 0x400;
+        /* fall through */
     case 0x8001F5E0u: { /* allocates 80 KB: give the allocator a heap, set up as the game does */
         CPUState heap = *c;
         heap.r[4] = REGION + 0x8000;
@@ -870,13 +873,25 @@ static bool compare_machine(CPUState start, u32 entry, bool (*routine)(CPUState 
 }
 
 /* Routines that never return (the game's main loop): only shadow mode can check them. */
-static bool never_returns(u32 entry) {
-    return entry == 0x8001A304u;
+/* Routines this test cannot run, with the reason; only the shadow replays check them. */
+static const char *shadow_only(u32 entry) {
+    switch (entry) {
+    case 0x8001A304u:
+        return "the main loop never returns";
+    case 0x800623CCu:
+        return "graphics shutdown: library callees need BIOS services the test does not emulate";
+    default:
+        return NULL;
+    }
 }
 
+
 static bool check(const Routine *r) {
-    if (never_returns(r->entry))
+    const char *why = shadow_only(r->entry);
+    if (why) {
+        printf("psx2_exe %08X: skipped (%s)\n", r->entry, why);
         return true;
+    }
     static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
     static const int machine_budgets[] = {2, 5, 19, 1000, 1 << 20};
     const bool machine = drives_hardware(r->entry);
@@ -962,6 +977,11 @@ int main(int argc, char **argv) {
             continue;
         pass = isolated_check(&routines[i]) && pass;
     }
-    printf("%u PSX2.EXE game routines checked\n", (unsigned)(sizeof routines / sizeof routines[0]));
+    unsigned skipped = 0;
+    for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++)
+        skipped += shadow_only(routines[i].entry) != NULL;
+    printf("%u PSX2.EXE game routines: %u checked, %u shadow-only\n",
+           (unsigned)(sizeof routines / sizeof routines[0]),
+           (unsigned)(sizeof routines / sizeof routines[0]) - skipped, skipped);
     return pass ? 0 : 1;
 }
