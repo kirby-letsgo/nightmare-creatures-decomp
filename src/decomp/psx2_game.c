@@ -2393,3 +2393,208 @@ bool nc_psx2_80058ED0(CPUState *c) {
     guest_return(c);
     return true;
 }
+
+/* Shared head of the model-entry primitives: when the flag at `flag` is set, store it in the
+ * primitive (s0 = a1), mark the primitive (kind 1, type `type`) and clear halfwords 0x30 and
+ * 0x34. Returns false (and leaves the frame open) when the flag is clear. */
+static bool model_primitive_head(CPUState *c, u32 flag, u32 type) {
+    load_word_hi(c, V0, flag);
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(A1));
+    store_word(c, R(SP) + 0x14, R(RA));
+    const bool off = R(V0) == 0;
+    MEM_W32(R(S0) + 0xc, R(V0));
+    if (guest_branch(c, off))
+        return false;
+    load_word(c, V1, R(S0) + 0xc);
+    set_reg(c, V0, 1);
+    store_half(c, R(S0), R(V0));
+    set_reg(c, V0, type);
+    store_half(c, R(S0) + 2, R(V0));
+    store_half(c, R(S0) + 0x34, 0);
+    store_half(c, R(S0) + 0x30, 0);
+    return true;
+}
+
+/* ...and its tail: the id of the model's first entry (80026FA8 with name 0) in halfword 6. */
+static void model_primitive_tail(CPUState *c, u32 resume) {
+    load_word(c, A0, R(V1) + 4);
+    R(A1) = 0;
+    guest_call(c, 0x80026fa8, resume);
+    store_half(c, R(S0) + 6, R(V0));
+}
+
+bool nc_psx2_80058228(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    if (model_primitive_head(c, 0x800cf6ec, 0xb)) {
+        store_word(c, R(S0) + 0x40, R(A2));
+        model_primitive_tail(c, 0x80058274);
+    }
+    guest_leave(c, 0x18, 0x14, S0, S0, 0x10);
+    return true;
+}
+
+bool nc_psx2_800582D0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word_hi(c, V0, 0x800cf6c0);
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(A1));
+    store_word(c, R(SP) + 0x14, R(RA));
+    const bool off = R(V0) == 0;
+    MEM_W32(R(S0) + 0xc, R(V0));
+    if (!guest_branch(c, off)) {
+        set_reg(c, V0, 1);
+        store_half(c, R(S0), R(V0));
+        set_reg(c, V0, 0xd);
+        store_half(c, R(S0) + 2, R(V0));
+        load_half(c, V0, R(A0));
+        load_word(c, V1, R(S0) + 0xc);
+        store_half(c, R(S0) + 0x10, R(V0));
+        load_half(c, V0, R(A0) + 2);
+        guest_nop(c);
+        store_half(c, R(S0) + 0x12, R(V0));
+        load_half(c, V0, R(A0) + 4);
+        guest_nop(c);
+        store_half(c, R(S0) + 0x14, R(V0));
+        model_primitive_tail(c, 0x80058330);
+    }
+    guest_leave(c, 0x18, 0x14, S0, S0, 0x10);
+    return true;
+}
+
+bool nc_psx2_80058398(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    if (model_primitive_head(c, 0x800cf6ec, 0x14))
+        model_primitive_tail(c, 0x800583e0);
+    guest_leave(c, 0x18, 0x14, S0, S0, 0x10);
+    return true;
+}
+
+/* Build the 256-entry halfword table at 0x8009A744 from every 32-byte record at 0x80081BE4
+ * (first halfword >> 10), then fill 1024 halfwords at 0x800D0176 (16 bytes apart) from the
+ * 8002B5FC sequence. */
+bool nc_psx2_8005E600(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    set_reg(c, A1, 0);
+    set_address(c, A0, 0x8009a744);
+    set_address(c, V1, 0x80081be4);
+    store_word(c, R(SP) + 0x14, R(RA));
+    store_word(c, R(SP) + 0x10, R(S0));
+    bool again;
+    do {
+        load_signed_half(c, V0, R(V1));
+        set_reg(c, V1, R(V1) + 0x20);
+        set_reg(c, A1, R(A1) + 1);
+        set_reg(c, V0, (u32)((s32)R(V0) >> 10));
+        store_half(c, R(A0), R(V0));
+        set_reg(c, V0, (s32)R(A1) < 0x100);
+        again = R(V0) != 0;
+        R(A0) += 2;
+    } while (guest_branch(c, again));
+    set_reg(c, S0, 0);
+    do {
+        guest_call(c, 0x8002b5fc, 0x8005e64c);
+        set_reg(c, V0, R(V0) & 0xff);
+        set_reg(c, AT, guest_hi(0x800d0176));
+        set_reg(c, AT, R(AT) + R(S0));
+        store_half(c, R(AT) + lo(0x800d0176), R(V0));
+        set_reg(c, S0, R(S0) + 0x10);
+        set_reg(c, V0, (s32)R(S0) < 0x4000);
+        again = R(V0) != 0;
+    } while (guest_branch(c, again));
+    guest_leave(c, 0x18, 0x14, S0, S0, 0x10);
+    return true;
+}
+
+/* Advance the sprite's 8-frame counter (byte 0x53) and set the texture corners of its
+ * model's quad through 8005AAA4. */
+bool nc_psx2_80056E8C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x18, R(RA));
+    load_byte(c, V0, R(A0) + 0x53);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 1);
+    store_byte(c, R(A0) + 0x53, R(V0));
+    set_reg(c, V0, R(V0) & 0xff);
+    set_reg(c, V0, R(V0) < 8);
+    if (!guest_branch(c, R(V0) != 0))
+        store_byte(c, R(A0) + 0x53, 0);
+    load_byte(c, V1, R(A0) + 0x53);
+    load_word(c, A0, R(A0) + 4);
+    set_reg(c, V0, R(V1) & 3);
+    set_reg(c, V0, R(V0) << 4);
+    set_reg(c, A1, R(V0) | 0x40);
+    set_reg(c, V1, R(V1) << 3);
+    set_reg(c, V1, R(V1) & 0x20);
+    bool none = R(A0) == 0;
+    R(V1) |= 0xc0;
+    if (!guest_branch(c, none)) {
+        load_word(c, A0, R(A0) + 4);
+        guest_nop(c);
+        none = R(A0) == 0;
+        R(V0) = 0x1f;
+        if (!guest_branch(c, none)) {
+            set_reg(c, A2, R(V1));
+            store_word(c, R(SP) + 0x10, R(V0));
+            store_word(c, R(SP) + 0x14, 0);
+            load_word(c, A0, R(A0) + 0x38);
+            R(A3) = 0xf;
+            guest_call(c, 0x8005aaa4, 0x80056f04);
+        }
+    }
+    guest_leave_ra(c, 0x20, 0x18);
+    return true;
+}
+
+/* The same with a 12-frame counter, positioning the quads through 80056F14. */
+bool nc_psx2_80056F94(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x18, R(RA));
+    load_byte(c, V0, R(A0) + 0x53);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 1);
+    store_byte(c, R(A0) + 0x53, R(V0));
+    set_reg(c, V0, R(V0) & 0xff);
+    set_reg(c, V0, R(V0) < 0xc);
+    if (!guest_branch(c, R(V0) != 0))
+        store_byte(c, R(A0) + 0x53, 0);
+    load_byte(c, V1, R(A0) + 0x53);
+    load_word(c, A0, R(A0) + 4);
+    set_reg(c, V0, R(V1) & 3);
+    set_reg(c, V0, R(V0) << 4);
+    set_reg(c, A1, R(V0) + 0x60);
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, V1, R(V1) & 0x10);
+    const bool none = R(A0) == 0;
+    R(V1) += 0x10;
+    if (!guest_branch(c, none)) {
+        load_word(c, A0, R(A0) + 4);
+        guest_nop(c);
+        if (!guest_branch(c, R(A0) == 0)) {
+            load_word(c, V0, R(A0) + 0x38);
+            guest_nop(c);
+            const bool empty = R(V0) == 0;
+            R(V0) = 0x10;
+            if (!guest_branch(c, empty)) {
+                set_reg(c, A2, R(V1));
+                store_word(c, R(SP) + 0x10, R(V0));
+                load_word(c, A0, R(A0) + 0x38);
+                R(A3) = 0x10;
+                guest_call(c, 0x80056f14, 0x80057018);
+            }
+        }
+    }
+    guest_leave_ra(c, 0x20, 0x18);
+    return true;
+}
