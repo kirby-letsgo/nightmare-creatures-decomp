@@ -1405,7 +1405,11 @@ psx2_exe     80051A74    80051ADC         psx2_game.c
 psx2_exe     80051FA0    80051FC4         psx2_game.c
 psx2_exe     80052BD8    80052C40         psx2_game.c
 psx2_exe     80053894    800538D8         psx2_game.c
+psx2_exe     80053964    800539E4         psx2_game.c
+psx2_exe     80054074    800540F4         psx2_game.c
+psx2_exe     800540F4    80054174         psx2_game.c
 psx2_exe     80054344    80054358         psx2_game.c
+psx2_exe     80056F14    80056F94         psx2_game.c
 psx2_exe     800571B4    800571E4         psx2_game.c
 psx2_exe     800573B0    800573C0         psx2_game.c
 psx2_exe     800579DC    80057A3C         psx2_game.c
@@ -1415,13 +1419,16 @@ psx2_exe     8005828C    800582D0         psx2_game.c
 psx2_exe     80058348    80058398         psx2_game.c
 psx2_exe     8005866C    800586D8         psx2_game.c
 psx2_exe     8005AAA4    8005AB00         psx2_game.c
+psx2_exe     8005E214    8005E298         psx2_game.c
 psx2_exe     8005EC5C    8005EC80         psx2_game.c
 psx2_exe     8005F2BC    8005F330         psx2_game.c
 psx2_exe     8006070C    80060730         psx2_game.c
 psx2_exe     800615D0    80061644         psx2_game.c
 psx2_exe     80061C0C    80061C1C         psx2_game.c
 psx2_exe     80062730    8006275C         psx2_game.c
+psx2_exe     8006275C    800627DC         psx2_game.c
 psx2_exe     80063C3C    80063C54         psx2_game.c
+psx2_exe     80065EDC    80065F60         psx2_game.c
 psx2_exe     80066910    80066978         psx2_game.c
 psx2_exe     80067338    80067358         psx2_game.c
 psx2_exe     800690D0    800690F4         psx2_game.c
@@ -1429,6 +1436,7 @@ psx2_exe     80069944    80069990         psx2_game.c
 psx2_exe     8006A96C    8006A984         psx2_game.c
 psx2_exe     8006A984    8006A990         psx2_game.c
 psx2_exe     8006B9FC    8006BA24         psx2_game.c
+psx2_exe     8006BCF0    8006BD70         psx2_game.c
 psx2_exe     8006BD70    8006BD98         psx2_game.c
 psx2_exe     8006EF9C    8006EFE4         psx2_game.c
 # --- end of PSX2.EXE game routines ---
