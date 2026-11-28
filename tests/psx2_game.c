@@ -8,8 +8,10 @@
  * that follow pointers stay inside it. */
 
 #include "decomp/psx2_game.h"
+#include "port/bios.h"
 #include "port/disc.h"
 #include "port/exe.h"
+#include "port/hw/hw.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,26 +95,98 @@ static void prepare(u32 entry, CPUState *c) {
     case 0x800538D8u: /* the outer loop reuses the inner index, so keep it to one pass */
         c->r[6] = (u32)((s32)(next() % 3) - 1);
         break;
+    case 0x80053964u: /* entry index into the actor's list: a few entries in */
+        c->r[6] = (u32)((s32)(next() % 5) - 1);
+        break;
+    case 0x8005E214u: /* the record count at 0x800D4C7C: a handful of records */
+        MEM_W32(0x800d4c7c, (u32)((s32)(next() % 10) - 1));
+        break;
     default:
         break;
     }
 }
 
+/* Routines that drive hardware (directly or through library calls such as ResetGraph) are
+ * compared on the whole machine: CPU, RAM, BIOS and every peripheral, restored between the
+ * native and the original run. That is slow, so they get fewer seeds and budgets. */
+static bool drives_hardware(u32 entry) {
+    switch (entry) {
+    case 0x80062374u: /* graphics bring-up */
+    case 0x800623CCu: /* and shutdown */
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void serialize_machine(StateIO *io) {
+    cpu_serialize(io);
+    bios_serialize(io);
+    irq_serialize(io);
+    timers_serialize(io);
+    dma_serialize(io);
+    gpu_serialize(io);
+    spu_serialize(io);
+    cdrom_serialize(io);
+    mdec_serialize(io);
+}
+
+static void restore_machine(StateIO *io) {
+    io->loading = true;
+    io->pos = 0;
+    serialize_machine(io);
+    io->loading = false;
+}
+
+static bool same(const StateIO *a, const StateIO *b) {
+    return !a->error && !b->error && a->len == b->len && !memcmp(a->buf, b->buf, a->len);
+}
+
+static bool compare_machine(CPUState start, u32 entry, bool (*routine)(CPUState *)) {
+    StateIO base = {0}, before = {0}, after = {0}, native = {0}, guest = {0};
+    nc_cpu = start;
+    serialize_machine(&base);
+    restore_machine(&base);
+    nc_cpu.budget = 1;
+    serialize_machine(&before);
+    bool ok = !routine(&nc_cpu);
+    serialize_machine(&after);
+    ok = ok && same(&before, &after);
+    restore_machine(&base);
+    ok = ok && routine(&nc_cpu);
+    serialize_machine(&native);
+    restore_machine(&base);
+    interp_call(&nc_cpu, entry);
+    serialize_machine(&guest);
+    ok = ok && same(&native, &guest);
+    free(base.buf);
+    free(before.buf);
+    free(after.buf);
+    free(native.buf);
+    free(guest.buf);
+    return ok;
+}
+
 static bool check(const Routine *r) {
     static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
+    static const int machine_budgets[] = {2, 5, 19, 1000, 1 << 20};
+    const bool machine = drives_hardware(r->entry);
+    const int *list = machine ? machine_budgets : budgets;
+    const unsigned count = machine ? 5 : sizeof budgets / sizeof budgets[0];
     if (getenv("NC_TEST_VERBOSE")) {
         printf("checking psx2_exe %08X\n", r->entry);
         fflush(stdout);
     }
-    for (unsigned s = 1; s <= 24; s++)
-        for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
+    for (unsigned s = 1; s <= (machine ? 4u : 24u); s++)
+        for (unsigned b = 0; b < count; b++) {
             seed = s * 7919u + r->entry;
             fill_region(s & 1);
-            CPUState start = state(budgets[b]);
+            CPUState start = state(list[b]);
             prepare(r->entry, &start);
-            if (!compare(start, r->entry, r->routine, 1)) {
-                printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s,
-                        budgets[b]);
+            const bool ok = machine ? compare_machine(start, r->entry, r->routine)
+                                    : compare(start, r->entry, r->routine, 1);
+            if (!ok) {
+                printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s, list[b]);
                 return false;
             }
         }
@@ -144,8 +218,15 @@ int main(int argc, char **argv) {
         return 1;
     memcpy(globals, nc_ram + (GLOBALS & (RAM_SIZE - 1)), sizeof globals);
     bool pass = declines();
-    for (unsigned i = 0; pass && i < sizeof routines / sizeof routines[0]; i++)
+    /* NC_TEST_ONLY=8001D040,8001F5B8 checks just those routines (declines are always all). */
+    const char *only = getenv("NC_TEST_ONLY");
+    for (unsigned i = 0; pass && i < sizeof routines / sizeof routines[0]; i++) {
+        char name[9];
+        snprintf(name, sizeof name, "%08X", routines[i].entry);
+        if (only && !strstr(only, name))
+            continue;
         pass = check(&routines[i]);
+    }
     printf("%u PSX2.EXE game routines checked\n", (unsigned)(sizeof routines / sizeof routines[0]));
     return pass ? 0 : 1;
 }

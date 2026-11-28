@@ -2598,3 +2598,209 @@ bool nc_psx2_80056F94(CPUState *c) {
     guest_leave_ra(c, 0x20, 0x18);
     return true;
 }
+
+enum {
+    RESET_CALLBACK = 0x80074218,
+    VSYNC_CALLBACK = 0x800742a8,
+    STOP_CALLBACK = 0x8007430c,
+    RESET_GRAPH = 0x800759b0,
+    SPU_QUIT = 0x8007c798,
+};
+
+/* jal target; nop: a call with an empty delay slot. */
+static void call(CPUState *c, u32 target, u32 resume) {
+    guest_call(c, target, resume);
+}
+
+/* Clear the 200 48-byte records at 0x800CC468 (first halfword) and reset the tables of
+ * 8005EC5C, 8006070C and 8005E600. */
+bool nc_psx2_800573C0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(RA));
+    set_reg(c, V0, 0x2550);
+    bool again;
+    do {
+        set_reg(c, AT, guest_hi(0x800cc468));
+        set_reg(c, AT, R(AT) + R(V0));
+        store_half(c, R(AT) + lo(0x800cc468), 0);
+        set_reg(c, V0, R(V0) - 0x30);
+        again = (s32)R(V0) >= 0;
+    } while (guest_branch(c, again));
+    call(c, 0x8005ec5c, 0x800573ec);
+    call(c, 0x8006070c, 0x800573f4);
+    call(c, 0x8005e600, 0x800573fc);
+    guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* Bring up the graphics side: callbacks, ResetGraph(3), the display and geometry setup, and
+ * the frame-timing VSync callback 800615B0. */
+bool nc_psx2_80062374(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(RA));
+    call(c, RESET_CALLBACK, 0x80062384);
+    R(A0) = 3;
+    guest_call(c, RESET_GRAPH, 0x8006238c);
+    call(c, 0x800705ec, 0x80062394);
+    call(c, 0x80079fc8, 0x8006239c);
+    call(c, 0x8006febc, 0x800623a4);
+    call(c, 0x8007ba24, 0x800623ac);
+    set_address(c, A0, 0x800615b0);
+    call(c, VSYNC_CALLBACK, 0x800623bc);
+    guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* ...and take it down again before leaving the game module. */
+bool nc_psx2_800623CC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(RA));
+    call(c, 0x80062224, 0x800623dc);
+    R(A0) = 0;
+    guest_call(c, VSYNC_CALLBACK, 0x800623e4);
+    call(c, SPU_QUIT, 0x800623ec);
+    call(c, 0x8006ff0c, 0x800623f4);
+    call(c, 0x8007076c, 0x800623fc);
+    R(A0) = 3;
+    guest_call(c, RESET_GRAPH, 0x80062404);
+    call(c, RESET_CALLBACK, 0x8006240c);
+    call(c, STOP_CALLBACK, 0x80062414);
+    guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* Allocate a0 bytes (rounded up to a word) through 8006F1C8 and zero them; 0 when out of
+ * memory. */
+bool nc_psx2_80062424(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    enum { S1 = 17 };
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x14, R(S1));
+    set_reg(c, S1, R(A0));
+    set_reg(c, V0, R(S1) & 3);
+    store_word(c, R(SP) + 0x18, R(RA));
+    const bool aligned = R(V0) == 0;
+    MEM_W32(R(SP) + 0x10, R(S0));
+    if (!guest_branch(c, aligned)) {
+        set_reg(c, V1, R(S1) + 4);
+        set_reg(c, V0, (u32)-4);
+        set_reg(c, S1, R(V1) & R(V0));
+    }
+    R(A0) = R(S1);
+    guest_call(c, 0x8006f1c8, 0x80062454);
+    set_reg(c, S0, R(V0));
+    const bool got = R(S0) != 0;
+    R(A0) = R(S0);
+    if (!guest_branch(c, got)) {
+        R(V0) = 0;
+        guest_branch(c, true); /* j and its delay slot */
+    } else {
+        set_reg(c, A1, 0);
+        R(A2) = R(S1);
+        guest_call(c, MEMSET, 0x80062474);
+        set_reg(c, V0, R(S0));
+    }
+    guest_leave(c, 0x20, 0x18, S0, S1, 0x10);
+    return true;
+}
+
+/* Reset the 32-entry map table at 0x800D7B60 (cleared from its last entry down) and mark
+ * the first 5 (or 10 under global flag 0x20000000) cells of both map rows at 0x800D7AE4,
+ * then clear the cell list (80062730). */
+bool nc_psx2_80062698(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x18, R(RA));
+    set_reg(c, V1, 0x1f);
+    set_address(c, V0, 0x800d7b60);
+    bool again;
+    do {
+        store_word(c, R(V0), 0);
+        set_reg(c, V1, R(V1) - 1);
+        again = (s32)R(V1) >= 0;
+        R(V0) -= 4;
+    } while (guest_branch(c, again));
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, 0x20000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool small = R(V0) == 0;
+        R(A3) = 5;
+        if (!guest_branch(c, small))
+            set_reg(c, A3, 0xa);
+    }
+    {
+        const bool none = R(A3) == 0;
+        R(V1) = 0;
+        if (!guest_branch(c, none)) {
+            set_reg(c, A2, 0x400000);
+            set_reg(c, A2, R(A2) | 0x100);
+            set_address(c, V0, 0x800d7ae4);
+            set_reg(c, A1, R(V0) + 0x40);
+            set_reg(c, A0, R(V0));
+            do {
+                store_word(c, R(A0), R(A2));
+                store_word(c, R(A1), R(A2));
+                set_reg(c, A1, R(A1) + 4);
+                set_reg(c, V1, R(V1) + 1);
+                set_reg(c, V0, (s32)R(V1) < (s32)R(A3));
+                again = R(V0) != 0;
+                R(A0) += 4;
+            } while (guest_branch(c, again));
+        }
+    }
+    call(c, 0x80062730, 0x80062720);
+    guest_leave_ra(c, 0x20, 0x18);
+    return true;
+}
+
+/* A textured model primitive (flag 0x800CF6C8) with a random mirror bit from 8002B5FC. */
+bool nc_psx2_8005793C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word_hi(c, V0, 0x800cf6c8);
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(A1));
+    store_word(c, R(SP) + 0x14, R(RA));
+    const bool off = R(V0) == 0;
+    MEM_W32(R(S0) + 0xc, R(V0));
+    if (!guest_branch(c, off)) {
+        set_reg(c, V0, 1);
+        store_half(c, R(S0), R(V0));
+        set_reg(c, V0, 3);
+        store_half(c, R(S0) + 2, R(V0));
+        load_half(c, V0, R(A0));
+        guest_nop(c);
+        store_half(c, R(S0) + 0x10, R(V0));
+        load_half(c, V0, R(A0) + 2);
+        guest_nop(c);
+        store_half(c, R(S0) + 0x12, R(V0));
+        load_half(c, V1, R(A0) + 4);
+        set_reg(c, V0, 0x100);
+        store_half(c, R(S0) + 0x2c, R(V0));
+        store_half(c, R(S0) + 0x2a, R(V0));
+        store_half(c, R(S0) + 0x28, R(V0));
+        store_word(c, R(S0) + 0x40, R(A2));
+        store_word(c, R(S0) + 0x3c, 0);
+        store_half(c, R(S0) + 0x30, 0);
+        MEM_W16(R(S0) + 0x14, (u16)R(V1)); /* in the delay slot of the jal */
+        guest_call(c, 0x8002b5fc, 0x800579ac);
+        load_word(c, V1, R(S0) + 0xc);
+        set_reg(c, V0, R(V0) & 1);
+        store_half(c, R(S0) + 0x3a, R(V0));
+        model_primitive_tail(c, 0x800579c4);
+    }
+    guest_leave(c, 0x18, 0x14, S0, S0, 0x10);
+    return true;
+}

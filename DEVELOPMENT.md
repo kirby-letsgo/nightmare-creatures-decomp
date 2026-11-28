@@ -371,7 +371,7 @@ Game routines with no twin elsewhere go in `src/decomp/psx2_game*.c` as
 `guest_ops.h` helpers (each charges its instruction's cycles where the interpreter does).
 `tools/psx2_game_index.py` generates their header, splice rows, test table and coverage ranges;
 `tests/psx2_game.c` checks every one against the interpreter on randomized states (registers,
-a pointer-rich RAM region, and on odd seeds the game's globals) at many budgets. Run the index
+a pointer-rich RAM region, and on odd seeds the game's globals) at many budgets. `NC_TEST_ONLY=<ADDR>,<ADDR>` limits it to some routines and `NC_TEST_VERBOSE=1` names each one; routines that only terminate on realistic inputs get them in `prepare()`, and routines that drive hardware are compared on the whole machine (`drives_hardware()`). Run the index
 tool after adding a routine; `--check` runs in CI and `make verify`.
 
 ### Ported twins
