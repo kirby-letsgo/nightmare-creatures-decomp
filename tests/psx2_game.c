@@ -1173,11 +1173,38 @@ static const char *shadow_only(u32 entry) {
 }
 
 
-static bool check(const Routine *r) {
+enum { CHECK_PASSED, CHECK_MISMATCH, CHECK_UNCHECKED };
+
+/* The interpreter is the reference, so an input only counts if it finishes there: random data
+ * can send it through a garbage function pointer (an unimplemented instruction) or into a loop
+ * that never ends. Run it alone in a child process to find out. */
+static bool reference_finishes(CPUState start, u32 entry) {
+#ifndef _WIN32
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        freopen("/dev/null", "w", stderr);
+        alarm(20);
+        nc_cpu = start;
+        interp_call(&nc_cpu, entry);
+        _exit(0);
+    }
+    int status = 0;
+    if (child < 0 || waitpid(child, &status, 0) < 0)
+        return true;
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#else
+    (void)start;
+    (void)entry;
+    return true;
+#endif
+}
+
+static int check(const Routine *r) {
     const char *why = shadow_only(r->entry);
     if (why) {
         printf("psx2_exe %08X: skipped (%s)\n", r->entry, why);
-        return true;
+        return CHECK_PASSED;
     }
     static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
     static const int machine_budgets[] = {2, 5, 19, 1000, 1 << 20};
@@ -1190,20 +1217,35 @@ static bool check(const Routine *r) {
     }
     memcpy(nc_ram, image, sizeof image);
     memcpy(nc_scratch, scratch_image, sizeof scratch_image);
-    for (unsigned s = 1; s <= (machine ? 4u : 24u); s++)
-        for (unsigned b = 0; b < count; b++) {
+    const unsigned seeds = machine ? 4u : 24u;
+    unsigned valid = 0;
+    for (unsigned s = 1; s <= seeds; s++) {
+        bool usable = true;
+        for (unsigned b = 0; b < count && usable; b++) {
             seed = s * 7919u + r->entry;
             fill_region(s & 1);
             CPUState start = state(list[b]);
             prepare(r->entry, &start);
+            usable = reference_finishes(start, r->entry);
+            if (!usable)
+                break;
             const bool ok = machine ? compare_machine(start, r->entry, r->routine)
                                     : compare(start, r->entry, r->routine, 1);
             if (!ok) {
                 printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s, list[b]);
-                return false;
+                return CHECK_MISMATCH;
             }
         }
-    return true;
+        valid += usable;
+    }
+    /* Random inputs the interpreter cannot finish say nothing about the C; a routine needs a
+     * few inputs it can finish (prepare() shapes them) before it counts as checked. */
+    if (valid < (machine ? 1u : 4u)) {
+        printf("psx2_exe %08X: unchecked (the interpreter finishes %u of %u inputs)\n", r->entry,
+               valid, seeds);
+        return CHECK_UNCHECKED;
+    }
+    return CHECK_PASSED;
 }
 
 /* Check a routine in a child process (where fork exists), so a routine that crashes or hangs
@@ -1213,18 +1255,18 @@ static bool isolated_check(const Routine *r) {
     fflush(stdout);
     pid_t child = fork();
     if (child == 0) {
-        alarm(300); /* a routine that hangs on random state fails as SIGALRM */
-        _exit(check(r) ? 0 : 1);
+        alarm(600); /* a routine that hangs where the interpreter finished fails as SIGALRM */
+        _exit(check(r));
     }
     int status = 0;
     if (child < 0 || waitpid(child, &status, 0) < 0)
-        return check(r);
+        return check(r) == CHECK_PASSED;
     if (WIFEXITED(status))
-        return WEXITSTATUS(status) == 0;
+        return WEXITSTATUS(status) == CHECK_PASSED;
     printf("psx2_exe %08X: crashed (signal %d)\n", r->entry, WTERMSIG(status));
     return false;
 #else
-    return check(r);
+    return check(r) == CHECK_PASSED;
 #endif
 }
 
