@@ -332,6 +332,147 @@ static u32 relocatable_tree(const CPUState *c, unsigned depth) {
     return node;
 }
 
+/* --- G4: shaping for the G3 CD, sound, card, menu and level routines ---------------------- */
+
+/* The uninitialized globals as loaded (what even seeds have), for routines whose libraries
+ * (libcd, libgpu, the heap, the level state) cannot run on random contents. */
+static void g4_loaded_globals(void) {
+    memcpy(nc_ram + (GLOBALS & (RAM_SIZE - 1)), globals, sizeof globals);
+}
+
+/* Run the guest routine `entry` (a0, a1) on the machine before the comparison starts, as the
+ * game would have before calling the routine under test; its effects on RAM, the BIOS and the
+ * peripherals become part of the starting state. Returns its v0. */
+static u32 g4_run(const CPUState *c, u32 entry, u32 a0, u32 a1) {
+    const CPUState saved = nc_cpu;
+    nc_cpu = *c;
+    nc_cpu.r[4] = a0;
+    nc_cpu.r[5] = a1;
+    nc_cpu.r[31] = 0x80010000;
+    nc_cpu.budget = 1 << 20;
+    interp_call(&nc_cpu, entry);
+    const u32 v0 = nc_cpu.r[2];
+    nc_cpu = saved;
+    return v0;
+}
+
+/* libcd brought up (CdInit, which also resets the interrupt callbacks), so CD commands get
+ * their interrupts instead of waiting out libcd's timeouts. */
+static void g4_cd_ready(const CPUState *c) {
+    g4_loaded_globals();
+    g4_run(c, 0x8007df14u, 0, 0); /* CdInit */
+}
+
+/* The game's heap (0x8006EF9C, as 0x8001F5E0's case sets it up) of `size` bytes. */
+static void g4_heap(const CPUState *c, u32 size) {
+    CPUState heap = *c;
+    heap.r[4] = REGION + 0x8000;
+    heap.r[5] = size;
+    heap.budget = 1 << 20;
+    nc_psx2_8006EF9C(&heap);
+}
+
+/* An allocation of `size` bytes from that heap (0x80062424), or 0. */
+static u32 g4_allocate(const CPUState *c, u32 size) {
+    CPUState alloc = *c;
+    alloc.r[4] = size;
+    alloc.r[5] = 0;
+    alloc.budget = 1 << 20;
+    nc_psx2_80062424(&alloc);
+    return alloc.r[2];
+}
+
+static void g4_string(u32 at, const char *s) {
+    do
+        MEM_W8(at++, (u8)*s);
+    while (*s++);
+}
+
+/* A free stretch of the region (clear of the grids, render buffers and alternate stack the
+ * other helpers use) for menus and file names. */
+enum { G4_AREA = REGION + 0x36000u, G4_DRAW = REGION + 0x4000u };
+
+/* A menu record as 80063548 lays it out: the items at +0, their count (s16) at +4; 0x1C-byte
+ * items with a text pointer at +0 (a short string in its own 0x40-byte buffer) and flags at
+ * +4. The flags keep to the kinds whose texts come from the settings or fixed strings, not
+ * 0x100, 0x200 and 0x2000, which print strings found through lookups (0x80052BD8, 0x80052C40
+ * and the one-entry table at 0x800818E8) that random settings would send anywhere. One item
+ * more than the count, as kind 0x80 prints into the next item's text. */
+static u32 g4_menu(void) {
+    static const u32 kinds[] = {0x02000000, 0x20,  0x40,  0x20000,  0x80,
+                                0x800,      0x1000, 0x400, 0x100000, 0x200000};
+    const u32 menu = G4_AREA, items = G4_AREA + 0x10, texts = G4_AREA + 0x100;
+    const unsigned n = next() % 6;
+    MEM_W32(menu, items);
+    MEM_W16(menu + 4, (u16)n);
+    for (unsigned i = 0; i <= n; i++) {
+        const u32 item = items + 0x1c * i, text = texts + 0x40 * i;
+        u32 flags = next() & 0xc000001f; /* bits no kind tests */
+        for (unsigned k = 0; k < sizeof kinds / sizeof kinds[0]; k++)
+            if (next() % 4 == 0)
+                flags |= kinds[k];
+        const unsigned length = next() % 8;
+        for (unsigned j = 0; j < length; j++)
+            MEM_W8(text + j, (u8)('A' + next() % 26));
+        MEM_W8(text + length, 0);
+        MEM_W32(item, text);
+        MEM_W32(item + 4, flags);
+    }
+    return menu;
+}
+
+/* The settings record at *(gp+0x244), in the region. */
+static u32 g4_settings(const CPUState *c) {
+    const u32 settings = pointer();
+    MEM_W32(c->r[28] + 0x244, settings);
+    return settings;
+}
+
+/* Open and enable the eight memory card events libcard's waits test (0x80070864/0x8007096C):
+ * the software ones at gp+0x3A8/3B0/3B4/3BC and the hardware ones at gp+0x400..0x40C, for
+ * I/O end, error, timeout and new card. The HLE BIOS's _card_info/_card_load then deliver I/O
+ * end or timeout to both classes, so the waits end. The previous case's events are closed
+ * first so the BIOS's 32 slots do not run out. */
+static void g4_card_events(const CPUState *c) {
+    static const u32 specs[] = {0x0004, 0x8000, 0x0100, 0x2000};
+    static const u32 sw[] = {0x3a8, 0x3b0, 0x3b4, 0x3bc}, hw[] = {0x400, 0x404, 0x408, 0x40c};
+    CPUState b = *c;
+    for (u32 i = 0; i < 32; i++) {
+        b.r[9] = 0x09; /* CloseEvent */
+        b.r[4] = 0xf1000000u | i;
+        bios_call(&b, 0xB0);
+    }
+    for (unsigned k = 0; k < 8; k++) {
+        b.r[9] = 0x08; /* OpenEvent(class, spec, EvMdNOINTR, 0) */
+        b.r[4] = k < 4 ? 0xf4000001u : 0xf0000011u;
+        b.r[5] = specs[k % 4];
+        b.r[6] = 0x2000;
+        b.r[7] = 0;
+        bios_call(&b, 0xB0);
+        const u32 event = b.r[2];
+        MEM_W32(c->r[28] + (k < 4 ? sw[k] : hw[k - 4]), event);
+        b.r[9] = 0x0c; /* EnableEvent */
+        b.r[4] = event;
+        bios_call(&b, 0xB0);
+    }
+}
+
+/* The level loaders on the state of a fresh boot: loaded globals, a small heap in which the
+ * 80 KB display buffer allocations (0x8001F5E0) fail, so 0x8006E164 reports a failed load
+ * instead of reading a level from the CD, settings in the region, no pending allocation
+ * (gp+0x228), no player, and the start position (0x8008F078/7C) inside a level grid. */
+static void g4_level(const CPUState *c) {
+    g4_loaded_globals();
+    g4_heap(c, 0x8000);
+    g4_settings(c);
+    MEM_W32(c->r[28] + 0x228, 0);
+    MEM_W32(0x800ce9c4u, 0);
+    const u32 x = coordinate(), y = coordinate();
+    MEM_W16(0x8008f078u, (u16)x);
+    MEM_W16(0x8008f07cu, (u16)y);
+    level_grid(x, y);
+}
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -799,6 +940,147 @@ static void prepare(u32 entry, CPUState *c) {
         MEM_W32(c->r[4], relocatable(c, model));
         break;
     }
+    /* G4: the G3 routines that wait on the CD, the SPU, the memory card or the GPU, with their
+     * library brought up and small files and counts. */
+    case 0x8006A91Cu: /* CdPlay of track a0 */
+        g4_cd_ready(c);
+        c->r[4] = next() % 30;
+        break;
+    case 0x8006BA44u: /* load the 70-byte \SYSTEM.CNF;1 (or a missing file) into a1 */
+        g4_cd_ready(c);
+        g4_string(G4_AREA, next() % 4 ? "\\SYSTEM.CNF;1" : "\\MISSING.BIN;1");
+        c->r[4] = G4_AREA;
+        c->r[5] = REGION + 0x8000;
+        break;
+    case 0x8006BB28u: /* start reading SYSTEM.CNF (prefix "\" at gp+0x218) at byte a2 */
+        g4_cd_ready(c);
+        MEM_W16(c->r[28] + 0x218, '\\');
+        g4_string(G4_AREA, next() % 4 ? "SYSTEM.CNF" : "MISSING.BIN");
+        c->r[4] = G4_AREA;
+        c->r[5] = REGION + 0x8000;
+        c->r[6] = next() % 0x40;
+        c->r[7] = pointer();
+        break;
+    case 0x8006BC18u: /* load all of SYSTEM.CNF into an allocation; a missing file would run
+                       * the 0x8006B9FC disc error screen, so the file is always there */
+        g4_cd_ready(c);
+        g4_heap(c, 0x30000);
+        MEM_W16(c->r[28] + 0x218, '\\');
+        g4_string(G4_AREA, "SYSTEM.CNF");
+        c->r[4] = G4_AREA;
+        break;
+    case 0x8006BB18u: /* CdReadCallback target: two instructions on gp, nothing to shape */
+        break;
+    case 0x8006CDE4u: { /* install a sound bank of up to three small samples; the bank is a
+                         * heap allocation, which the routine frees */
+        g4_loaded_globals();
+        g4_heap(c, 0x30000);
+        const u32 bank = g4_allocate(c, 0x400);
+        const unsigned samples = next() % 4;
+        MEM_W32(bank, samples);
+        u32 sample = bank + 0xc0;
+        for (unsigned i = 0; i < samples; i++) {
+            const u32 size = 0x10 * (1 + next() % 4);
+            MEM_W32(sample + 0xc, size);
+            sample += size + 0x30;
+        }
+        c->r[4] = bank;
+        break;
+    }
+    case 0x80072314u: { /* name the save after the card's state: card events that end */
+        g4_card_events(c);
+        const u32 record = pointer();
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], record);
+        MEM_W32(record + 0x70, pointer());
+        break;
+    }
+    case 0x80072448u: /* MoveImage on a reset GPU */
+        g4_loaded_globals();
+        g4_run(c, 0x800759b0u, 0, 0); /* ResetGraph(0) */
+        break;
+    /* G4: G3 routines that follow record pointers. */
+    case 0x8006965Cu: /* text record a0 of the table at 0x800D4D10: a menu */
+        c->r[4] = next() % 4;
+        MEM_W32(0x800d4d10u + 4 * c->r[4], g4_menu());
+        if (next() % 2)
+            MEM_W32(c->r[28] + 0x190, c->r[4]);
+        g4_settings(c);
+        break;
+    case 0x80063548u: /* lay out the menu a0 */
+        c->r[4] = g4_menu();
+        g4_settings(c);
+        break;
+    case 0x80064F28u: /* G4: draw the menu a1 into the primitive buffer a0 (0x14200 bytes) */
+        c->r[4] = G4_DRAW;
+        c->r[5] = g4_menu();
+        g4_settings(c);
+        render_buffers();
+        break;
+    case 0x80063B70u: /* run the menu a1 for the input bits a2: lay it out (1), draw it into
+                       * the buffer a0 (2), move (4, 8), or 0x80063CCC for the rest */
+        c->r[4] = G4_DRAW;
+        c->r[5] = g4_menu();
+        c->r[6] = next() & 0xfff;
+        g4_settings(c);
+        alternate_stack();
+        triggers();
+        player_in_level();
+        render_buffers();
+        break;
+    case 0x800727C0u: /* only the path the settings disable (0x40000000) is compared: the
+                       * other installs a VSync callback through VSyncCallback, which reaches
+                       * BIOS A0:00, not implemented by the HLE BIOS; shadow mode checks it */
+        MEM_W32(g4_settings(c), next() | 0x40000000u);
+        break;
+    case 0x80072818u: /* the default settings record */
+        g4_settings(c);
+        break;
+    case 0x8006F470u: /* stun the actor a0: a quiet actor with a model tree */
+        c->r[4] = pointer();
+        quiet_actor(c->r[4]);
+        break;
+    case 0x800690F4u: { /* the event log: five events (0x800CA7E4, 0x14 bytes) whose actors
+                         * (+0 and +4) have types (+0x388) inside the 38-name table at
+                         * 0x80081850; the player in the level; drawn through 0x80063B70 into
+                         * the buffer a0 */
+        for (u32 k = 0; k < 5; k++) {
+            const u32 event = 0x800ca7e4u + 0x14 * k;
+            for (u32 w = 0; w < 8; w += 4) {
+                u32 actor = 0;
+                if (next() % 3) {
+                    actor = pointer();
+                    MEM_W8(actor + 0x388, next() % 38);
+                }
+                MEM_W32(event + w, actor);
+            }
+        }
+        c->r[4] = G4_DRAW;
+        g4_settings(c);
+        player_in_level();
+        render_buffers();
+        break;
+    }
+    /* G4: the G3 level loaders, on a fresh boot's state (see g4_level). */
+    case 0x8006D11Cu:
+    case 0x8006E088u: /* also resets the display settings at *(gp+0x244) */
+    case 0x8006E164u:
+        g4_level(c);
+        c->r[4] = next() % 12;
+        c->r[5] = next() % 4;
+        break;
+    case 0x8006E1F8u:
+    case 0x8006DE98u:
+    case 0x8006DA40u:
+        g4_level(c);
+        break;
+    case 0x8006DAF4u: /* frees the pending allocation at gp+0x228, if any */
+        g4_level(c);
+        if (next() % 2) {
+            g4_heap(c, 0x30000);
+            MEM_W32(c->r[28] + 0x228, g4_allocate(c, 0x100));
+        }
+        break;
     default:
         break;
     }

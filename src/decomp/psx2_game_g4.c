@@ -45,11 +45,11 @@ static u32 sra(u32 value, unsigned shift) {
     return (u32)((s32)value >> shift);
 }
 
-/* --- level set-up ------------------------------------------------------------------------ */
+/* --- menus ------------------------------------------------------------------------------- */
 
-/* Set up the level from the loaded level data at a0 (its sections at fixed offsets, 0x10b70,
- * 0x13f70, 0x14040, 0x14088 and on) for a1: grids, actors, sounds and the camera, calling the
- * set-up routines in the game's order. */
+/* Draw the menu a1 (laid out by 80063548) into the display buffer a0, whose primitive areas
+ * sit at fixed offsets (0x10b70, 0x13f70, 0x14040, 0x14088 and on); 80063B70 calls it for
+ * input bit 2. */
 bool nc_psx2_80064F28(CPUState *c) {
     if (c->budget <= 1)
         return false;
