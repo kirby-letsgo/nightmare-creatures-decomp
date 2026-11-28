@@ -1,6 +1,7 @@
 #include "decomp/guest_ops.h"
 #include "decomp/psx2_game.h"
 #include "port/patches.h"
+#include "port/shadow.h"
 
 /* PSX2.EXE game routines with no twin in another executable,
  * written instruction for instruction like those in psx2_game.c: every register a routine
@@ -49323,6 +49324,388 @@ L_80068FE4:;
     load_word(c, S1, R(SP) + 0x24);
     load_word(c, S0, R(SP) + 0x20);
     set_reg(c, SP, R(SP) + 0x48);
+    guest_return(c);
+    return true;
+}
+
+/* Save-state safe points in the level loop (config/hooks.txt). The interpreter runs them before
+ * the instruction at their address, uncharged; a hook may load a save state, so the code after
+ * it rereads every register and word from the machine. */
+void nc_hook_savestate_paused_point(CPUState *c);
+void nc_hook_savestate_point(CPUState *c);
+
+/* The level's main loop. */
+bool nc_psx2_8006E38C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    set_reg(c, A0, 0x1f800000);
+    set_reg(c, A0, R(A0) | 0x3fc);
+    store_word(c, R(SP) + 0x24, R(RA));
+    store_word(c, R(SP) + 0x20, R(S4));
+    store_word(c, R(SP) + 0x1c, R(S3));
+    store_word(c, R(SP) + 0x18, R(S2));
+    store_word(c, R(SP) + 0x14, R(S1));
+    MEM_W32(R(SP) + 0x10, R(S0));
+    guest_call(c, 0x80073dac, 0x8006e3b4);
+    store_word_at(c, 0x8008f050, R(V0));
+    R(S1) = 0x02000000;
+    guest_call(c, 0x8006e240, 0x8006e3c4);
+    set_address(c, A0, 0x800d7c30);
+    set_reg(c, S4, R(A0) - 0x2c);
+    set_reg(c, S2, 0x1e);
+    load_word(c, A1, R(GP) + 0x244);
+    set_reg(c, S3, R(A0) - 0xa);
+    load_word(c, V0, R(A1) + 0x4);
+    set_reg(c, V1, 0x01000000);
+    set_reg(c, V0, R(V0) | R(V1));
+    store_word(c, R(A1) + 0x4, R(V0));
+    MEM_W16(R(A0), (u16)0);
+    guest_call(c, 0x80062c28, 0x8006e3f4);
+L_8006E3F4:;
+    guest_call(c, 0x80042d9c, 0x8006e3fc);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E938;
+    guest_call(c, 0x8006dc1c, 0x8006e40c);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_8006E938;
+    set_address(c, A0, 0x800a1004);
+    load_word(c, V0, R(GP) + 0x2e8);
+    load_word(c, V1, R(GP) + 0x2d0);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V0, R(V0) & 0x1);
+    store_word(c, R(GP) + 0x2e8, R(V0));
+    {
+        const bool taken = R(V1) != R(A0);
+        R(V0) = 0x00010000;
+        if (guest_branch(c, taken))
+            goto L_8006E440;
+    }
+    set_reg(c, V0, R(V0) | 0x4130);
+    set_reg(c, A0, R(A0) + R(V0));
+L_8006E440:;
+    store_word(c, R(GP) + 0x2d0, R(A0));
+    guest_call(c, 0x800271b8, 0x8006e44c);
+    guest_call(c, 0x8006ecf8, 0x8006e454);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x3;
+        if (guest_branch(c, taken))
+            goto L_8006E574;
+    }
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A0) = R(A0) + 0x70;
+    guest_call(c, 0x80076358, 0x8006e47c);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x8006ddf0, 0x8006e488);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, 0x00100000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E4AC;
+    guest_call(c, 0x8006a0f0, 0x8006e4ac);
+L_8006E4AC:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(S1));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_8006E50C;
+    set_reg(c, A0, R(S4));
+    R(A1) = 0x1;
+    guest_call(c, 0x80070050, 0x8006e4d4);
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A1) = R(V0);
+    guest_call(c, 0x80065eac, 0x8006e4e0);
+    store_word(c, R(GP) + 0x3c4, R(V0));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E50C;
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) | R(S1));
+    store_word(c, R(V1) + 0x4, R(V0));
+    store_half_at(c, 0x800d7c30, R(S2));
+L_8006E50C:;
+    NC_SHADOW_HOST_EFFECT("hook");
+    nc_hook_savestate_paused_point(c); /* may load a save state: reread everything */
+    guest_call(c, 0x8006ccdc, 0x8006e514);
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A1) = 0x3;
+    guest_call(c, 0x8006e988, 0x8006e520);
+    R(A0) = 0;
+    guest_call(c, 0x80075e50, 0x8006e528);
+    R(A0) = 0x2;
+    guest_call(c, 0x80073fd4, 0x8006e530);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, A2, 0x00080000);
+    set_reg(c, A0, R(V0) & 0x10);
+    set_reg(c, A1, R(V0) & 0x20);
+    R(A2) = R(V0) & R(A2);
+    guest_call(c, 0x800615d0, 0x8006e550);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x800764c4, 0x8006e55c);
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A0) = R(A0) + 0x5c;
+    guest_call(c, 0x8007669c, 0x8006e568);
+    load_word(c, A0, R(GP) + 0x36c);
+    guest_branch(c, true);
+    goto L_8006E928;
+L_8006E574:;
+    load_word(c, A0, R(GP) + 0x2d0);
+    set_reg(c, A1, 0x8eb);
+    R(A0) = R(A0) + 0x70;
+    guest_call(c, 0x80076358, 0x8006e584);
+    load_signed_half(c, V0, R(S3));
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E634;
+    load_word_hi(c, S0, 0x800ce9c4);
+    guest_nop(c);
+    if (guest_branch(c, R(S0) == 0))
+        goto L_8006E634;
+    R(A0) = R(S0);
+    guest_call(c, 0x8004fe88, 0x8006e5b0);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E5E8;
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(S1));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x2;
+        if (guest_branch(c, taken))
+            goto L_8006E5E8;
+    }
+    load_word(c, V1, R(A0) + 0x4);
+    store_word(c, R(GP) + 0x3c4, R(V0));
+    set_reg(c, V1, R(V1) | R(S1));
+    store_word(c, R(A0) + 0x4, R(V1));
+    store_half(c, R(S3) + 0xa, R(S2));
+L_8006E5E8:;
+    guest_call(c, 0x80053494, 0x8006e5f0);
+    R(A0) = R(S0);
+    guest_call(c, 0x80050398, 0x8006e5f8);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(S1));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_8006E61C;
+    R(A0) = R(S0);
+    guest_call(c, 0x80044724, 0x8006e61c);
+L_8006E61C:;
+    R(A0) = R(S0);
+    guest_call(c, 0x80042f68, 0x8006e624);
+    R(A0) = R(S0);
+    guest_call(c, 0x80038f3c, 0x8006e62c);
+    R(A0) = R(S0);
+    guest_call(c, 0x80040be4, 0x8006e634);
+L_8006E634:;
+    guest_call(c, 0x800600f4, 0x8006e63c);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x8006ddf0, 0x8006e648);
+    set_address(c, A0, 0x800d7630);
+    guest_call(c, 0x8002b3d0, 0x8006e658);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x80056778, 0x8006e664);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x80056018, 0x8006e670);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x800571e4, 0x8006e67c);
+    guest_call(c, 0x800694cc, 0x8006e684);
+    guest_call(c, 0x800696fc, 0x8006e68c);
+    set_reg(c, A0, 0xa0);
+    R(A1) = 0x78;
+    guest_call(c, 0x8007a470, 0x8006e698);
+    guest_call(c, 0x80057028, 0x8006e6a0);
+    load_word_hi(c, V0, 0x8008ef18);
+    store_word_at(c, 0x800cc02c, R(V0));
+    guest_call(c, 0x80024e70, 0x8006e6b8);
+    guest_call(c, 0x8001f298, 0x8006e6c0);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E6D0;
+    guest_call(c, 0x8001f31c, 0x8006e6d0);
+L_8006E6D0:;
+    guest_call(c, 0x8002d248, 0x8006e6d8);
+    guest_call(c, 0x80031f1c, 0x8006e6e0);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x8005e680, 0x8006e6ec);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x8005fa8c, 0x8006e6f8);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x04000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E720;
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x800690f4, 0x8006e720);
+L_8006E720:;
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x30);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E758;
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(S1));
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_8006E7AC;
+    }
+    guest_branch(c, true);
+    goto L_8006E76C;
+L_8006E758:;
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(S1));
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S4);
+        if (guest_branch(c, taken))
+            goto L_8006E7AC;
+    }
+L_8006E76C:;
+    R(A1) = 0x1;
+    guest_call(c, 0x80070050, 0x8006e774);
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A1) = R(V0);
+    guest_call(c, 0x80065eac, 0x8006e780);
+    store_word(c, R(GP) + 0x3c4, R(V0));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E7AC;
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) | R(S1));
+    store_word(c, R(V1) + 0x4, R(V0));
+    store_half_at(c, 0x800d7c30, R(S2));
+L_8006E7AC:;
+    set_address(c, S0, 0x800d7630);
+    R(A0) = R(S0);
+    guest_call(c, 0x80028ecc, 0x8006e7bc);
+    R(A0) = R(S0);
+    guest_call(c, 0x80034070, 0x8006e7c4);
+    R(A0) = R(S0);
+    guest_call(c, 0x8003b2c0, 0x8006e7cc);
+    R(A0) = R(S0);
+    guest_call(c, 0x80046008, 0x8006e7d4);
+    guest_call(c, 0x8003c838, 0x8006e7dc);
+    R(A0) = R(S0);
+    guest_call(c, 0x8004680c, 0x8006e7e4);
+    R(A0) = R(S0);
+    guest_call(c, 0x80046b1c, 0x8006e7ec);
+    NC_SHADOW_HOST_EFFECT("hook");
+    nc_hook_savestate_point(c); /* may load a save state: reread everything */
+    guest_call(c, 0x8006ccdc, 0x8006e7f4);
+    guest_call(c, 0x80061cb8, 0x8006e7fc);
+    guest_call(c, 0x8005e298, 0x8006e804);
+    guest_call(c, 0x8005f330, 0x8006e80c);
+    guest_call(c, 0x8005f630, 0x8006e814);
+    guest_call(c, 0x8005f014, 0x8006e81c);
+    guest_call(c, 0x8006142c, 0x8006e824);
+    guest_call(c, 0x8004521c, 0x8006e82c);
+    load_word_hi(c, V0, 0x8009a73c);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) != 0;
+        R(V1) = 0x00200000;
+        if (guest_branch(c, taken))
+            goto L_8006E8CC;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006E8CC;
+    load_word_hi(c, V0, 0x8008ef14);
+    guest_nop(c);
+    set_reg(c, V0, (s32)R(V0) < 3);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x80;
+        if (guest_branch(c, taken))
+            goto L_8006E89C;
+    }
+    store_byte_at(c, 0x800a101d, R(V0));
+    store_byte_at(c, 0x800a101e, 0);
+    store_byte_at(c, 0x800a101f, 0);
+    store_byte_at(c, 0x800b514d, R(V0));
+    guest_branch(c, true);
+    goto L_8006E8BC;
+L_8006E89C:;
+    store_byte_at(c, 0x800a101d, 0);
+    store_byte_at(c, 0x800a101e, 0);
+    store_byte_at(c, 0x800a101f, 0);
+    store_byte_at(c, 0x800b514d, 0);
+L_8006E8BC:;
+    store_byte_at(c, 0x800b514e, 0);
+    store_byte_at(c, 0x800b514f, 0);
+L_8006E8CC:;
+    guest_call(c, 0x8003de6c, 0x8006e8d4);
+    guest_call(c, 0x800573b0, 0x8006e8dc);
+    R(A0) = 0;
+    guest_call(c, 0x80075e50, 0x8006e8e4);
+    R(A0) = 0x2;
+    guest_call(c, 0x80073fd4, 0x8006e8ec);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, A2, 0x00080000);
+    set_reg(c, A0, R(V0) & 0x10);
+    set_reg(c, A1, R(V0) & 0x20);
+    R(A2) = R(V0) & R(A2);
+    guest_call(c, 0x800615d0, 0x8006e90c);
+    load_word(c, A0, R(GP) + 0x2d0);
+    guest_call(c, 0x800764c4, 0x8006e918);
+    load_word(c, A0, R(GP) + 0x2d0);
+    R(A0) = R(A0) + 0x5c;
+    guest_call(c, 0x8007669c, 0x8006e924);
+    load_word(c, A0, R(GP) + 0x2d0);
+L_8006E928:;
+    R(A0) = R(A0) + 0x206c;
+    guest_call(c, 0x80076450, 0x8006e930);
+    guest_branch(c, true);
+    goto L_8006E3F4;
+L_8006E938:;
+    guest_call(c, 0x80062224, 0x8006e940);
+    set_reg(c, A0, 0);
+    set_reg(c, A1, 0x00ff0000);
+    R(A1) = R(A1) | 0xffff;
+    guest_call(c, 0x8007ce88, 0x8006e950);
+    load_word_hi(c, A0, 0x8008f050);
+    guest_call(c, 0x80073dac, 0x8006e960);
+    load_word(c, V0, R(GP) + 0x3c4);
+    load_word(c, RA, R(SP) + 0x24);
+    load_word(c, S4, R(SP) + 0x20);
+    load_word(c, S3, R(SP) + 0x1c);
+    load_word(c, S2, R(SP) + 0x18);
+    load_word(c, S1, R(SP) + 0x14);
+    load_word(c, S0, R(SP) + 0x10);
+    set_reg(c, SP, R(SP) + 0x28);
     guest_return(c);
     return true;
 }

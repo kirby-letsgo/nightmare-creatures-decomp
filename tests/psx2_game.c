@@ -1165,6 +1165,8 @@ static const char *shadow_only(u32 entry) {
         return "graphics shutdown: library callees need BIOS services the test does not emulate";
     case 0x8006D2CCu:
         return "a frame loop that runs until its fade state ends";
+    case 0x8006E38Cu:
+        return "the level's main loop never returns";
     default:
         return NULL;
     }
