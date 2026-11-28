@@ -1,4 +1,5 @@
 #include "decomp/psx_gpu.h"
+#include "decomp/gte_patch.h"
 #include "decomp/sdk_gpu.h"
 
 /* PSX.EXE links the same libgpu as CREDITS.EXE, its code 0x1558 bytes later. */
@@ -161,47 +162,18 @@ bool nc_psx_set_geom_offset(CPUState *c) {
     return true;
 }
 
-/* _patch_gte: copy the GTE-aware exception prologue over the start of the BIOS
- * exception handler (the C0 table's handler), with interrupts disabled. */
+/* _patch_gte: the GTE-aware exception prologue (src/decomp/gte_patch.h). */
 bool nc_psx_patch_gte(CPUState *c) {
-    if (c->budget <= 4)
-        return false;
-    set_reg(c, 1, 0x80020000);
-    MEM_W32(0x80027c24, R(31));
-    NC_POLL(c, NC_INSN_CYCLES);
-    R(31) = 0x80021a78;
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    nc_call(c, 0x8001b7a4); /* EnterCriticalSection */
-    set_reg(c, 10, 0xb0);
-    R(31) = 0x80021a84;
-    R(9) = 0x56;
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    nc_call(c, R(10)); /* GetC0Table */
-
-    set_reg(c, 10, 0x80020000);
-    set_reg(c, 9, 0x80020000);
-    load_word(c, 2, R(2) + 0x18);
-    set_reg(c, 10, 0x80021ad0);
-    set_reg(c, 9, 0x80021b08);
-    bool more;
-    do {
-        load_word(c, 3, R(10));
-        set_reg(c, 10, R(10) + 4);
-        set_reg(c, 2, R(2) + 4);
-        more = R(10) != R(9);
-        MEM_W32(R(2) - 4, R(3));
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-    } while (more);
-    R(31) = 0x80021ab4;
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    nc_call(c, 0x8001b9ac); /* FlushCache */
-    R(31) = 0x80021abc;
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    nc_call(c, 0x8001b7b4); /* ExitCriticalSection */
-    set_reg(c, 31, 0x80020000);
-    load_word(c, 31, 0x80027c24);
-    NC_POLL(c, 3 * NC_INSN_CYCLES);
-    return true;
+    static const GtePatchLayout layout = {
+        .entry = 0x80021a68,
+        .saved_ra = 0x80027c24,
+        .code = 0x80021ad0,
+        .code_end = 0x80021b08,
+        .enter_critical = 0x8001b7a4,
+        .exit_critical = 0x8001b7b4,
+        .flush_cache = 0x8001b9ac,
+    };
+    return gte_patch(c, &layout);
 }
 
 bool nc_psx_set_graph_queue(CPUState *c) {

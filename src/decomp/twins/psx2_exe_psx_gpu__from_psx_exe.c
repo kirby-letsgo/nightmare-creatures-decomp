@@ -8,6 +8,8 @@
 
 #include "decomp/psx_gpu.h"
 
+#include "decomp/gte_patch.h"
+
 #include "decomp/sdk_gpu.h"
 
 bool nc_psx_set_geom_offset__psx2_exe_8007A470(CPUState *c) {

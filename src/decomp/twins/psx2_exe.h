@@ -21,6 +21,7 @@
 #include "decomp/credits.h"
 #include "decomp/display_buffers.h"
 #include "decomp/frame_timer.h"
+#include "decomp/gte_patch.h"
 #include "decomp/heap.h"
 #include "decomp/interrupt_dispatch.h"
 #include "decomp/interrupt_driver.h"
