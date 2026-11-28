@@ -4506,3 +4506,322 @@ out:
     guest_return(c);
     return true;
 }
+
+/* --- GTE helpers for the map routines --------------------------------------------------- */
+
+static void ctc2(CPUState *c, int reg, unsigned from) {
+    gte_write_ctrl(c, reg, R(from));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+
+static void lwc2(CPUState *c, int reg, u32 address) {
+    gte_write_data(c, reg, MEM_R32(address));
+    NC_POLL(c, NC_LOAD_CYCLES);
+}
+
+static void swc2(CPUState *c, u32 address, int reg) {
+    MEM_W32(address, gte_read_data(c, reg));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+
+static void gte_op(CPUState *c, u32 command) {
+    gte_command(c, command);
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+
+/* Load the rotation matrix at s5 into the GTE, as SetRotMatrix's inlined copy does. */
+static void load_rotation_s5(CPUState *c) {
+    load_word(c, T4, R(S5));
+    load_word(c, T5, R(S5) + 4);
+    ctc2(c, 0, T4);
+    ctc2(c, 1, T5);
+    load_word(c, T4, R(S5) + 8);
+    load_word(c, T5, R(S5) + 0xc);
+    load_word(c, T6, R(S5) + 0x10);
+    ctc2(c, 2, T4);
+    ctc2(c, 3, T5);
+    ctc2(c, 4, T6);
+}
+
+/* Rotate the SVECTOR whose address is (first) sp+`in`, kept at sp+`in_slot`, into the
+ * VECTOR at sp+`out`, kept at sp+`out_slot`; later passes reload both addresses. */
+static void rotate_vector(CPUState *c, bool first, u32 in, u32 in_slot, u32 out, u32 out_slot) {
+    if (first) {
+        set_reg(c, T0, R(SP) + in);
+        store_word(c, R(SP) + in_slot, R(T0));
+    } else {
+        load_word(c, T0, R(SP) + in_slot);
+        guest_nop(c);
+    }
+    lwc2(c, 0, R(T0));
+    lwc2(c, 1, R(T0) + 4);
+    guest_nop(c);
+    guest_nop(c);
+    gte_op(c, 0x0486012); /* MVMVA rotation * V0 */
+    if (first) {
+        set_reg(c, T0, R(SP) + out);
+        store_word(c, R(SP) + out_slot, R(T0));
+    } else {
+        load_word(c, T0, R(SP) + out_slot);
+        guest_nop(c);
+    }
+    swc2(c, R(T0), 25);
+    swc2(c, R(T0) + 4, 26);
+    swc2(c, R(T0) + 8, 27);
+}
+
+static void guest_mult_regs(CPUState *c, unsigned a, unsigned b) {
+    nc_mult(c, R(a), R(b));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+
+/* The four map edges of a wall from (a1, a2) at angle a3 with length sp+0x10: each corner
+ * relative to the map origin (gp+0x290/0x294), scaled by gp+0x20c, rotated by the matrix a0
+ * and centered on (160, 120), then added to the edge list with tag sp+0x14 counting up.
+ * Returns the next tag. */
+bool nc_psx2_80069B3C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0xa0);
+    store_word(c, R(SP) + 0x8c, R(S5));
+    set_reg(c, S5, R(A0));
+    store_word(c, R(SP) + 0x78, R(S0));
+    set_reg(c, S0, R(A1));
+    store_word(c, R(SP) + 0x80, R(S2));
+    set_reg(c, S2, R(A2));
+    store_word(c, R(SP) + 0x84, R(S3));
+    set_reg(c, S3, R(A3));
+    store_word(c, R(SP) + 0x7c, R(S1));
+    set_reg(c, S1, R(S3) << 16);
+    store_word(c, R(SP) + 0x98, R(FP));
+    load_word(c, FP, R(SP) + 0xb4);
+    set_reg(c, S1, sra(R(S1), 16));
+    store_word(c, R(SP) + 0x88, R(S4));
+    load_word(c, S4, R(SP) + 0xb0);
+    set_reg(c, A0, R(S1));
+    store_word(c, R(SP) + 0x9c, R(RA));
+    store_word(c, R(SP) + 0x94, R(S7));
+    MEM_W32(R(SP) + 0x90, R(S6));
+    guest_call(c, 0x80035338, 0x80069b90); /* rsin */
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 16));
+    guest_mult_regs(c, V0, S4);
+    set_reg(c, A0, R(S1));
+    set_reg(c, V1, c->lo);
+    set_reg(c, S1, sra(R(V1), 14));
+    R(S1) = R(S0) + R(S1);
+    guest_call(c, 0x8003531c, 0x80069bb0); /* rcos */
+    set_reg(c, S0, R(S0) << 16);
+    set_reg(c, S0, sra(R(S0), 16));
+    load_word(c, V1, R(GP) + 0x290);
+    load_word(c, A1, R(GP) + 0x20c);
+    set_reg(c, S0, R(S0) - R(V1));
+    guest_mult_regs(c, S0, A1);
+    load_word(c, A0, R(GP) + 0x294);
+    set_reg(c, V1, R(S2) << 16);
+    set_reg(c, A2, c->lo);
+    set_reg(c, V1, sra(R(V1), 16));
+    set_reg(c, V1, R(V1) - R(A0));
+    guest_mult_regs(c, V1, A1);
+    set_reg(c, V1, c->lo);
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 16));
+    guest_mult_regs(c, V0, S4);
+    set_reg(c, V0, sra(R(A2), 8));
+    store_half(c, R(SP) + 0x20, R(V0));
+    set_reg(c, V0, sra(R(V1), 8));
+    store_half(c, R(SP) + 0x22, R(V0));
+    set_reg(c, T1, c->lo);
+    set_reg(c, V0, sra(R(T1), 14));
+    set_reg(c, S2, R(S2) + R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, true, 0x20, 0x50, 0x30, 0x58);
+    /* Corner 2: (s1, s2). */
+    set_reg(c, S7, R(S1) << 16);
+    set_reg(c, S7, sra(R(S7), 16));
+    load_word(c, V0, R(GP) + 0x290);
+    load_word(c, V1, R(GP) + 0x20c);
+    set_reg(c, V0, R(S7) - R(V0));
+    guest_mult_regs(c, V0, V1);
+    set_reg(c, S6, R(S2) << 16);
+    load_word(c, V0, R(GP) + 0x294);
+    set_reg(c, A0, c->lo);
+    set_reg(c, S6, sra(R(S6), 16));
+    set_reg(c, V0, R(S6) - R(V0));
+    guest_mult_regs(c, V0, V1);
+    load_word(c, V0, R(SP) + 0x30);
+    set_reg(c, T0, 0xa0);
+    set_reg(c, V0, R(T0) - R(V0));
+    store_half(c, R(SP) + 0x18, R(V0));
+    load_word(c, V0, R(SP) + 0x34);
+    set_reg(c, S4, 0x78);
+    set_reg(c, V0, R(S4) - R(V0));
+    store_half(c, R(SP) + 0x1a, R(V0));
+    set_reg(c, V0, sra(R(A0), 8));
+    store_half(c, R(SP) + 0x28, R(V0));
+    set_reg(c, V1, c->lo);
+    set_reg(c, V0, sra(R(V1), 8));
+    store_half(c, R(SP) + 0x2a, R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, true, 0x28, 0x60, 0x40, 0x68);
+    store_word(c, R(SP) + 0x10, R(FP));
+    set_reg(c, FP, R(FP) + 1);
+    set_reg(c, A0, R(SP) + 0x10);
+    set_reg(c, A1, 1);
+    set_reg(c, T0, 0xa0);
+    load_word(c, V0, R(SP) + 0x40);
+    load_word(c, V1, R(SP) + 0x44);
+    set_reg(c, V0, R(T0) - R(V0));
+    set_reg(c, V1, R(S4) - R(V1));
+    store_half(c, R(SP) + 0x1c, R(V0));
+    MEM_W16(R(SP) + 0x1e, (u16)R(V1));
+    guest_call(c, 0x80069990, 0x80069d50);
+    /* Corner 3: the far end, rotated by -0x6aab around the first. */
+    set_reg(c, S0, 0xffff0000);
+    set_reg(c, S0, 0xffff6aab);
+    set_reg(c, S0, R(S3) + R(S0));
+    set_reg(c, S0, R(S0) << 16);
+    set_reg(c, S0, sra(R(S0), 16));
+    R(A0) = R(S0);
+    guest_call(c, 0x80035338, 0x80069d6c);
+    set_reg(c, A0, R(S0));
+    set_reg(c, S0, R(V0) << 16);
+    set_reg(c, S0, sra(R(S0), 23));
+    R(S0) = R(S1) + R(S0);
+    guest_call(c, 0x8003531c, 0x80069d80);
+    set_reg(c, S0, R(S0) << 16);
+    set_reg(c, S0, sra(R(S0), 16));
+    load_word(c, V1, R(GP) + 0x290);
+    load_word(c, A0, R(GP) + 0x20c);
+    set_reg(c, S0, R(S0) - R(V1));
+    guest_mult_regs(c, S0, A0);
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 23));
+    set_reg(c, V0, R(S2) + R(V0));
+    set_reg(c, V0, R(V0) << 16);
+    load_word(c, V1, R(GP) + 0x294);
+    set_reg(c, A1, c->lo);
+    set_reg(c, V0, sra(R(V0), 16));
+    set_reg(c, V0, R(V0) - R(V1));
+    guest_mult_regs(c, V0, A0);
+    set_reg(c, V0, sra(R(A1), 8));
+    store_half(c, R(SP) + 0x20, R(V0));
+    set_reg(c, V1, c->lo);
+    set_reg(c, V0, sra(R(V1), 8));
+    store_half(c, R(SP) + 0x22, R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, false, 0x20, 0x50, 0x30, 0x58);
+    load_word(c, V0, R(GP) + 0x290);
+    load_word(c, V1, R(GP) + 0x20c);
+    set_reg(c, V0, R(S7) - R(V0));
+    guest_mult_regs(c, V0, V1);
+    load_word(c, V0, R(GP) + 0x294);
+    set_reg(c, A0, c->lo);
+    set_reg(c, V0, R(S6) - R(V0));
+    guest_nop(c);
+    guest_mult_regs(c, V0, V1);
+    set_reg(c, T0, 0xa0);
+    load_word(c, V0, R(SP) + 0x30);
+    load_word(c, V1, R(SP) + 0x34);
+    set_reg(c, V0, R(T0) - R(V0));
+    set_reg(c, V1, R(S4) - R(V1));
+    store_half(c, R(SP) + 0x18, R(V0));
+    set_reg(c, V0, sra(R(A0), 8));
+    store_half(c, R(SP) + 0x1a, R(V1));
+    store_half(c, R(SP) + 0x28, R(V0));
+    set_reg(c, T1, c->lo);
+    set_reg(c, V0, sra(R(T1), 8));
+    store_half(c, R(SP) + 0x2a, R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, false, 0x28, 0x60, 0x40, 0x68);
+    store_word(c, R(SP) + 0x10, R(FP));
+    set_reg(c, FP, R(FP) + 1);
+    set_reg(c, A0, R(SP) + 0x10);
+    set_reg(c, A1, 1);
+    set_reg(c, T0, 0xa0);
+    load_word(c, V0, R(SP) + 0x40);
+    load_word(c, V1, R(SP) + 0x44);
+    set_reg(c, V0, R(T0) - R(V0));
+    set_reg(c, V1, R(S4) - R(V1));
+    store_half(c, R(SP) + 0x1c, R(V0));
+    MEM_W16(R(SP) + 0x1e, (u16)R(V1));
+    guest_call(c, 0x80069990, 0x80069f04);
+    /* Corner 4: the second side, from the original corner. */
+    set_reg(c, S3, R(S3) - 0x6aab);
+    set_reg(c, S3, R(S3) << 16);
+    set_reg(c, S3, sra(R(S3), 16));
+    R(A0) = R(S3);
+    guest_call(c, 0x80035338, 0x80069f18);
+    set_reg(c, A0, R(S3));
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 23));
+    R(S1) += R(V0);
+    guest_call(c, 0x8003531c, 0x80069f2c);
+    set_reg(c, S1, R(S1) << 16);
+    set_reg(c, S1, sra(R(S1), 16));
+    load_word(c, V1, R(GP) + 0x290);
+    load_word(c, A0, R(GP) + 0x20c);
+    set_reg(c, S1, R(S1) - R(V1));
+    guest_mult_regs(c, S1, A0);
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 23));
+    set_reg(c, S2, R(S2) + R(V0));
+    set_reg(c, S2, R(S2) << 16);
+    load_word(c, V0, R(GP) + 0x294);
+    set_reg(c, V1, c->lo);
+    set_reg(c, S2, sra(R(S2), 16));
+    set_reg(c, S2, R(S2) - R(V0));
+    guest_mult_regs(c, S2, A0);
+    set_reg(c, V0, sra(R(V1), 8));
+    store_half(c, R(SP) + 0x20, R(V0));
+    set_reg(c, T1, c->lo);
+    set_reg(c, V0, sra(R(T1), 8));
+    store_half(c, R(SP) + 0x22, R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, false, 0x20, 0x50, 0x30, 0x58);
+    load_word(c, V0, R(GP) + 0x290);
+    load_word(c, V1, R(GP) + 0x20c);
+    set_reg(c, S7, R(S7) - R(V0));
+    guest_mult_regs(c, S7, V1);
+    load_word(c, V0, R(GP) + 0x294);
+    set_reg(c, A0, c->lo);
+    set_reg(c, S6, R(S6) - R(V0));
+    guest_nop(c);
+    guest_mult_regs(c, S6, V1);
+    load_word(c, V0, R(SP) + 0x30);
+    set_reg(c, T0, 0xa0);
+    set_reg(c, V0, R(T0) - R(V0));
+    store_half(c, R(SP) + 0x18, R(V0));
+    load_word(c, V1, R(SP) + 0x34);
+    set_reg(c, V0, sra(R(A0), 8));
+    store_half(c, R(SP) + 0x28, R(V0));
+    set_reg(c, V1, R(S4) - R(V1));
+    store_half(c, R(SP) + 0x1a, R(V1));
+    set_reg(c, T1, c->lo);
+    set_reg(c, V0, sra(R(T1), 8));
+    store_half(c, R(SP) + 0x2a, R(V0));
+    load_rotation_s5(c);
+    rotate_vector(c, false, 0x28, 0x60, 0x40, 0x68);
+    store_word(c, R(SP) + 0x10, R(FP));
+    set_reg(c, FP, R(FP) + 1);
+    set_reg(c, A0, R(SP) + 0x10);
+    set_reg(c, A1, 1);
+    set_reg(c, T0, 0xa0);
+    load_word(c, V0, R(SP) + 0x40);
+    load_word(c, V1, R(SP) + 0x44);
+    set_reg(c, T0, R(T0) - R(V0));
+    store_word(c, R(SP) + 0x70, R(T0));
+    load_half(c, T0, R(SP) + 0x70);
+    set_reg(c, S4, R(S4) - R(V1));
+    store_half(c, R(SP) + 0x1e, R(S4));
+    MEM_W16(R(SP) + 0x1c, (u16)R(T0));
+    guest_call(c, 0x80069990, 0x8006a0b8);
+    set_reg(c, V0, R(FP));
+    load_word(c, RA, R(SP) + 0x9c);
+    load_word(c, FP, R(SP) + 0x98);
+    for (unsigned reg = S7; reg + 1 > S0; reg--)
+        load_word(c, reg, R(SP) + 0x78 + 4 * (reg - S0));
+    set_reg(c, SP, R(SP) + 0xa0);
+    guest_return(c);
+    return true;
+}
