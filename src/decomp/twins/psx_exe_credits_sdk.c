@@ -20,6 +20,8 @@
 
 #include "decomp/cd_irq.h"
 
+#include "decomp/cd_play.h"
+
 #include "decomp/cd_position.h"
 
 #include "decomp/cd_read.h"

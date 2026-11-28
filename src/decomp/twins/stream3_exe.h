@@ -10,6 +10,7 @@
 #include "decomp/cd_interrupt_callback.h"
 #include "decomp/cd_irq.h"
 #include "decomp/cd_load_file.h"
+#include "decomp/cd_play.h"
 #include "decomp/cd_position.h"
 #include "decomp/cd_read.h"
 #include "decomp/cd_read_retry.h"

@@ -1,0 +1,8 @@
+# Handwritten code from src/decomp/psx2_cdplay.* spliced into generated functions.
+
+include decomp/psx2_cdplay.h
+
+psx2_exe  80080E14  entry  nc_psx2_cd_play(c)
+psx2_exe  80081004  entry  nc_psx2_cd_audio_ready(c)
+psx2_exe  800810CC  entry  nc_psx2_cd_play_track(c)
+psx2_exe  80081218  entry  nc_psx2_cd_read_toc(c)

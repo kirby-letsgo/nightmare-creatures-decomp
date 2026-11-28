@@ -5,6 +5,7 @@
 #include "decomp/cd_init.h"
 #include "decomp/cd_interrupt_callback.h"
 #include "decomp/cd_irq.h"
+#include "decomp/cd_play.h"
 #include "decomp/cd_position.h"
 #include "decomp/cd_read.h"
 #include "decomp/cd_read_retry.h"
@@ -2287,584 +2288,54 @@ bool nc_credits_cd_flush_controller(CPUState *c) {
     return cd_flush_controller(c, 0x80024a20);
 }
 
-static void store_playback_word(CPUState *c, u32 address, u32 value) {
-    set_reg(c, 1, 0x80020000);
-    MEM_W32(address, value);
-    NC_POLL(c, 1);
-}
-
-static void play_and_read_index(CPUState *c) {
-    R(31) = 0x80022e98;
-    NC_POLL(c, 2);
-    nc_call(c, 0x80022f84); /* play */
-    load_cd_port(c, 2, 0x80024c34);
-}
-
-static void poll_cd_playback(CPUState *c) {
-    load_cd_port(c, 3, 0x80024c34);
-    set_reg(c, 2, UINT32_MAX);
-    bool stopped = R(3) == R(2);
-    R(4) = 1;
-    NC_POLL(c, 2);
-    if (stopped)
-        return;
-    R(31) = 0x80022d10;
-    R(5) = R(29) + 24;
-    NC_POLL(c, 2);
-    nc_call(c, 0x8001ff3c); /* CdSync */
-    bool ready = R(2) != 0;
-    NC_POLL(c, 2);
-    if (ready) {
-        R(3) = MEM_R8(R(29) + 24);
-        NC_POLL(c, NC_LOAD_CYCLES);
-        NC_POLL(c, 1);
-        set_reg(c, 2, R(3) & 0xc0);
-        bool idle = R(2) == 0;
-        R(2) = 1;
-        NC_POLL(c, 2);
-        if (idle)
-            store_playback_word(c, 0x80024c38, R(2));
-        load_cd_port(c, 2, 0x80024c38);
-        NC_POLL(c, 1);
-        bool resume = R(2) != 0;
-        R(4) = 1;
-        NC_POLL(c, 2);
-        if (resume) {
-            set_reg(c, 2, R(3) & 0x10);
-            bool lid_closed = R(2) == 0;
-            NC_POLL(c, 2);
-            if (lid_closed) {
-                play_and_read_index(c);
-                return;
-            }
-        }
-        R(31) = 0x80022d5c;
-        R(5) = 0;
-        NC_POLL(c, 2);
-        nc_call(c, 0x800200e4); /* CdControlF(CdlNop) */
-        NC_POLL(c, 2);
-    }
-    load_cd_port(c, 2, 0x80024c34);
-}
-
-static void start_cd_playlist(CPUState *c) {
-    set_reg(c, 4, 0x80020000);
-    set_reg(c, 4, 0x80027254);
-    R(31) = 0x80022db0;
-    NC_POLL(c, 2);
-    nc_call(c, 0x800230ac); /* CdGetToc */
-    store_playback_word(c, 0x800273e4, R(2));
-    bool have_toc = R(2) != 0;
-    R(2) = R(16) ^ 1;
-    NC_POLL(c, 2);
-    if (!have_toc) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018bd4);
-        R(31) = 0x80022dd0;
-        NC_POLL(c, 2);
-        nc_call(c, 0x80019a60);
-        set_reg(c, 2, UINT32_MAX);
-        store_playback_word(c, 0x80024c34, R(2));
-        NC_POLL(c, 2);
-        return;
-    }
-
-    set_reg(c, 2, R(2) != 0);
-    store_playback_word(c, 0x80024c3c, R(2));
-    set_reg(c, 3, 0); /* number of playlist entries */
-    set_reg(c, 4, 0x80020000);
-    set_reg(c, 4, 0x80024aa4);
-    set_reg(c, 5, R(18));
-    for (;;) {
-        load_word(c, 2, R(5));
-        NC_POLL(c, 1);
-        bool terminator = R(2) == 0;
-        NC_POLL(c, 2);
-        if (terminator)
-            break;
-        MEM_W32(R(4), R(2));
-        NC_POLL(c, 1);
-        set_reg(c, 4, R(4) + 4);
-        set_reg(c, 3, R(3) + 1);
-        set_reg(c, 2, (s32)R(3) < 99);
-        bool room = R(2) != 0;
-        R(5) += 4;
-        NC_POLL(c, 2);
-        if (!room)
-            break;
-    }
-    set_reg(c, 2, R(3) << 2);
-    set_reg(c, 1, 0x80020000);
-    set_reg(c, 1, R(1) + R(2));
-    MEM_W32(R(1) + 0x4aa4, 0);
-    NC_POLL(c, 1);
-    store_playback_word(c, 0x80024c34, R(17));
-    bool negative = (s32)R(17) < 0;
-    R(7) = R(17);
-    NC_POLL(c, 2);
-    if (negative) {
-        set_reg(c, 7, 0);
-        set_reg(c, 4, 14);
-    } else {
-        set_reg(c, 2, (s32)R(3) < (s32)R(7));
-        bool past_end = R(2) != 0;
-        R(4) = 14;
-        NC_POLL(c, 2);
-        if (past_end) {
-            R(7) = R(3);
-            NC_POLL(c, 2);
-        }
-    }
-    set_reg(c, 5, R(29) + 16);
-    set_reg(c, 6, 0);
-    set_reg(c, 2, 3);
-    store_playback_word(c, 0x80024c34, R(7));
-    R(31) = 0x80022e80;
-    MEM_W8(R(29) + 16, (u8)R(2));
-    NC_POLL(c, 2);
-    nc_call(c, 0x8001ffac); /* CdControl(CdlSetmode) */
-    set_reg(c, 4, 0x80020000);
-    set_reg(c, 4, 0x80022ebc);
-    R(31) = 0x80022e90;
-    NC_POLL(c, 2);
-    nc_call(c, 0x8001ff94); /* install cbdataready */
-    play_and_read_index(c);
-}
+static const CdPlayLayout credits_cd_play = {
+    .control = 0x80022ccc,
+    .audio_ready = 0x80022ebc,
+    .play = 0x80022f84,
+    .get_toc = 0x800230ac,
+    .read_toc = 0x800230d0,
+    .printf = 0x80019a60,
+    .vsync = 0x8001a454,
+    .interrupt_name = 0x8001ff08,
+    .sync = 0x8001ff3c,
+    .sync_callback = 0x8001ff7c,
+    .ready_callback = 0x8001ff94,
+    .command = 0x8001ffac,
+    .command_f = 0x800200e4,
+    .command_b = 0x80020210,
+    .debug = 0x80024768,
+    .plays = 0x80024aa0,
+    .playlist = 0x80024aa4,
+    .index = 0x80024c34,
+    .resume = 0x80024c38,
+    .repeat = 0x80024c3c,
+    .toc = 0x80027254,
+    .tracks = 0x800273e4,
+    .no_toc_message = 0x80018bd4,
+    .track_end_format = 0x80018bfc,
+    .interrupt_format = 0x80018c28,
+    .beyond_disc_format = 0x80018c38,
+    .track_range_format = 0x80018c4c,
+    .track_position_format = 0x80018c5c,
+    .toc_error_message = 0x80018c78,
+};
 
 bool nc_credits_control_cd_playback(CPUState *c) {
-    if (c->budget <= 10)
-        return false;
-    R(29) -= 48;
-    c->budget--;
-    MEM_W32(R(29) + 32, R(16));
-    R(16) = R(4); /* mode */
-    c->budget -= 2;
-    MEM_W32(R(29) + 40, R(18));
-    R(18) = R(5); /* playlist */
-    c->budget -= 2;
-    MEM_W32(R(29) + 36, R(17));
-    R(17) = R(6); /* starting index */
-    R(2) = 3;
-    c->budget -= 3;
-    bool poll = R(16) == R(2);
-    MEM_W32(R(29) + 44, R(31));
-    c->budget -= 2;
-    if (poll) {
-        poll_cd_playback(c);
-    } else {
-        bool start = R(16) != 0;
-        NC_POLL(c, 2);
-        if (start) {
-            start_cd_playlist(c);
-        } else {
-            store_playback_word(c, 0x80024c38, 0);
-            R(31) = 0x80022d7c;
-            R(4) = 0;
-            NC_POLL(c, 2);
-            nc_call(c, 0x8001ff94); /* clear ready callback */
-            set_reg(c, 4, 9);       /* CdlPause */
-            set_reg(c, 5, 0);
-            R(31) = 0x80022d8c;
-            R(6) = 0;
-            NC_POLL(c, 2);
-            nc_call(c, 0x8001ffac);
-            set_reg(c, 3, UINT32_MAX);
-            store_playback_word(c, 0x80024c34, R(3));
-            R(2) = UINT32_MAX;
-            NC_POLL(c, 2);
-        }
-    }
-    load_word(c, 31, R(29) + 44);
-    for (unsigned reg = 18; reg >= 16; reg--)
-        load_word(c, reg, R(29) + 32 + 4 * (reg - 16));
-    set_reg(c, 29, R(29) + 48);
-    NC_POLL(c, 2);
-    return true;
+    return cd_play_control(c, &credits_cd_play);
 }
 
 /* Handle a CD audio interrupt and resume playback when the status allows it. */
 bool nc_credits_cd_audio_ready(CPUState *c) {
-    if (c->budget <= 7)
-        return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(5); /* drive response */
-    R(4) &= 0xff;
-    R(2) = 4;
-    c->budget -= 4;
-    MEM_W32(R(29) + 20, R(31));
-    c->budget -= 2;
-    bool resume = false;
-    if (R(4) == 4) { /* CdlDataEnd */
-        R(31) = 0x80022ee0;
-        R(4) = UINT32_MAX;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x8001a454); /* VSync(-1) */
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018bfc);
-        set_reg(c, 5, 0x80020000);
-        load_word(c, 5, 0x80024c34);
-        R(31) = 0x80022ef8;
-        R(6) = R(2);
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x80019a60); /* report track and frame */
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024c34);
-        NC_POLL(c, NC_INSN_CYCLES);
-        set_reg(c, 2, R(2) + 1);
-        set_reg(c, 1, 0x80020000);
-        MEM_W32(0x80024c34, R(2));
-        NC_POLL(c, NC_INSN_CYCLES);
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        resume = true;
-    } else {
-        R(2) = MEM_R8(R(16));
-        NC_POLL(c, NC_LOAD_CYCLES);
-        NC_POLL(c, NC_INSN_CYCLES);
-        set_reg(c, 2, R(2) & 1);
-        const bool error = R(2) != 0;
-        R(2) = 1;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        if (!error) {
-            set_reg(c, 1, 0x80020000);
-            MEM_W32(0x80024c38, R(2));
-            NC_POLL(c, NC_INSN_CYCLES);
-            R(31) = 0x80022f3c;
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x8001ff08); /* CdIntstr */
-            set_reg(c, 4, 0x80020000);
-            set_reg(c, 4, 0x80018c28);
-            R(6) = MEM_R8(R(16));
-            NC_POLL(c, NC_LOAD_CYCLES);
-            R(7) = MEM_R8(R(16) + 1);
-            NC_POLL(c, NC_LOAD_CYCLES);
-            R(31) = 0x80022f54;
-            R(5) = R(2);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x80019a60);
-            R(2) = MEM_R8(R(16));
-            NC_POLL(c, NC_LOAD_CYCLES);
-            NC_POLL(c, NC_INSN_CYCLES);
-            set_reg(c, 2, R(2) & 0x11); /* error or shell open */
-            resume = R(2) == 0;
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-        }
-    }
-    if (resume) {
-        R(31) = 0x80022f70;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x80022f84); /* play */
-    }
-    load_word(c, 31, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 24);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
+    return cd_play_audio_ready(c, &credits_cd_play);
 }
 
 /* Select a playlist entry and issue CdlPlay using its table-of-contents position. */
 bool nc_credits_cd_play_track(CPUState *c) {
-    const u32 index = 0x80024c34, playlist = 0x80024aa4, last_track = 0x800273e4;
-    if (c->budget <= 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES)
-        return false;
-    c->budget--;
-    R(2) = MEM_R32(index);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 28, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(16));
-    R(2) <<= 2;
-    R(1) = 0x80020000 + R(2);
-    c->budget -= 4;
-    R(2) = MEM_R32(R(1) + 0x4aa4);
-    R(1) = 0x80020000;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(0x80024c38, 0);
-    c->budget -= 3;
-    if (!R(2)) {
-        /* At the terminator, restart at zero or mark playback stopped. */
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024c3c);
-        NC_POLL(c, NC_INSN_CYCLES);
-        const bool repeat = R(2) != 0;
-        R(2) = UINT32_MAX;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        set_reg(c, 1, 0x80020000);
-        MEM_W32(index, repeat ? 0 : R(2));
-        NC_POLL(c, NC_INSN_CYCLES);
-        if (repeat)
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-    }
-    set_reg(c, 3, 0x80020000);
-    load_word(c, 3, index);
-    NC_POLL(c, NC_INSN_CYCLES);
-    const bool active = (s32)R(3) >= 0;
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    if (active) {
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024aa0);
-        NC_POLL(c, NC_INSN_CYCLES);
-        set_reg(c, 2, R(2) + 1);
-        set_reg(c, 1, 0x80020000);
-        MEM_W32(0x80024aa0, R(2));
-        NC_POLL(c, NC_INSN_CYCLES);
-        set_reg(c, 2, R(3) << 2);
-        set_reg(c, 1, 0x80020000);
-        set_reg(c, 1, R(1) + R(2));
-        load_word(c, 5, R(1) + 0x4aa4);
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, last_track);
-        set_reg(c, 16, 0x80020000);
-        set_reg(c, 16, playlist);
-        set_reg(c, 2, (s32)R(2) < (s32)R(5));
-        const bool beyond_disc = R(2) != 0;
-        R(4) = 3;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        if (beyond_disc) {
-            set_reg(c, 4, 0x80020000);
-            set_reg(c, 4, 0x80018c38);
-            R(31) = 0x8002304c;
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x80019a60); /* printf */
-            set_reg(c, 2, 0x80020000);
-            load_word(c, 2, index);
-            set_reg(c, 3, 0x80020000);
-            load_word(c, 3, last_track);
-            set_reg(c, 2, R(2) << 2);
-            set_reg(c, 2, R(2) + R(16));
-            MEM_W32(R(2), R(3));
-            NC_POLL(c, NC_INSN_CYCLES);
-            set_reg(c, 4, 3);
-        }
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, index);
-        set_reg(c, 6, 0);
-        set_reg(c, 2, R(2) << 2);
-        set_reg(c, 2, R(2) + R(16));
-        load_word(c, 5, R(2));
-        set_reg(c, 2, 0x80020000);
-        set_reg(c, 2, 0x80027254);
-        set_reg(c, 5, R(5) << 2);
-        R(31) = 0x80023098;
-        R(5) += R(2);
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x8001ffac); /* CdControl(CdlPlay, position, NULL) */
-    }
-    load_word(c, 31, R(29) + 28);
-    load_word(c, 16, R(29) + 24);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
-}
-
-/* Track numbers in both the GetTN reply and GetTD command are packed BCD. */
-static void decode_toc_track_range(CPUState *c) {
-    load_cd_byte(c, 4, R(29) + 25);
-    load_cd_byte(c, 5, R(29) + 26);
-    set_reg(c, 3, R(4) >> 4);
-    set_reg(c, 2, R(3) << 2);
-    set_reg(c, 2, R(2) + R(3));
-    set_reg(c, 2, R(2) << 1);
-    set_reg(c, 4, R(4) & 15);
-    set_reg(c, 16, R(2) + R(4)); /* first track */
-    set_reg(c, 2, R(5) >> 4);
-    set_reg(c, 3, R(2) << 2);
-    set_reg(c, 3, R(3) + R(2));
-    set_reg(c, 3, R(3) << 1);
-    set_reg(c, 5, R(5) & 15);
-    load_cd_port(c, 2, 0x80024768); /* debug level */
-    NC_POLL(c, 1);
-    set_reg(c, 2, (s32)R(2) < 2);
-    bool verbose = !R(2);
-    R(19) = R(3) + R(5); /* last track */
-    NC_POLL(c, 2);
-    if (verbose) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018c4c);
-        set_reg(c, 5, R(16));
-        R(31) = 0x80023184;
-        R(6) = R(19);
-        NC_POLL(c, 2);
-        nc_call(c, 0x80019a60);
-    }
-}
-
-static void request_numbered_track(CPUState *c) {
-    /* The divide-by-ten multiply also leaves a guest-visible HI/LO pair. */
-    set_reg(c, 2, 0x66660000);
-    set_reg(c, 2, 0x66666667);
-    nc_mult(c, R(16), R(2));
-    NC_POLL(c, 1);
-    set_reg(c, 4, 0x14); /* CdlGetTD */
-    set_reg(c, 5, R(29) + 16);
-    set_reg(c, 6, R(29) + 24);
-    set_reg(c, 2, (u32)((s32)R(16) >> 31));
-    set_reg(c, 3, c->hi);
-    set_reg(c, 3, (u32)((s32)R(3) >> 2));
-    set_reg(c, 3, R(3) - R(2)); /* tens */
-    set_reg(c, 7, R(3) << 4);
-    set_reg(c, 2, R(3) << 2);
-    set_reg(c, 2, R(2) + R(3));
-    set_reg(c, 2, R(2) << 1);
-    set_reg(c, 2, R(16) - R(2)); /* units */
-    set_reg(c, 7, R(7) + R(2));
-    R(31) = 0x80023210;
-    MEM_W8(R(29) + 16, (u8)R(7));
-    NC_POLL(c, 2);
-    nc_call(c, 0x80020210);
-}
-
-static bool read_toc_positions(CPUState *c) {
-    decode_toc_track_range(c);
-    MEM_W8(R(29) + 16, 0); /* GetTD(0) returns the lead-out position */
-    NC_POLL(c, 1);
-    set_reg(c, 4, 0x14);
-    set_reg(c, 5, R(29) + 16);
-    R(31) = 0x80023198;
-    R(6) = R(17);
-    NC_POLL(c, 2);
-    nc_call(c, 0x80020210);
-    bool received = R(2) != 0;
-    NC_POLL(c, 2);
-    if (!received)
-        return false;
-
-    load_cd_byte(c, 2, R(29) + 25);
-    NC_POLL(c, 1);
-    MEM_W8(R(20), (u8)R(2));
-    NC_POLL(c, 1);
-    load_cd_byte(c, 2, R(29) + 26);
-    MEM_W8(R(20) + 2, 0);
-    NC_POLL(c, 1);
-    MEM_W8(R(20) + 1, (u8)R(2));
-    NC_POLL(c, 1);
-    set_reg(c, 2, (s32)R(19) < (s32)R(16));
-    bool more = !R(2);
-    R(18) = 1; /* number of positions, including lead-out */
-    NC_POLL(c, 2);
-    if (more)
-        set_reg(c, 17, R(20) + 4);
-    while (more) {
-        request_numbered_track(c);
-        received = R(2) != 0;
-        R(18)++;
-        NC_POLL(c, 2);
-        if (!received)
-            return false;
-        load_cd_byte(c, 2, R(29) + 25);
-        NC_POLL(c, 1);
-        MEM_W8(R(17), (u8)R(2));
-        NC_POLL(c, 1);
-        load_cd_byte(c, 2, R(29) + 26);
-        set_reg(c, 16, R(16) + 1);
-        MEM_W8(R(17) + 2, 0);
-        NC_POLL(c, 1);
-        MEM_W8(R(17) + 1, (u8)R(2));
-        NC_POLL(c, 1);
-        set_reg(c, 2, (s32)R(19) < (s32)R(16));
-        more = !R(2);
-        R(17) += 4;
-        NC_POLL(c, 2);
-    }
-    return true;
-}
-
-static void finish_toc_positions(CPUState *c) {
-    load_cd_port(c, 2, 0x80024768);
-    NC_POLL(c, 1);
-    set_reg(c, 2, (s32)R(2) < 2);
-    bool verbose = !R(2);
-    R(17) = R(18) - 1;
-    NC_POLL(c, 2);
-    if (verbose) {
-        bool print_position = (s32)R(17) >= 0;
-        R(18) = 0;
-        NC_POLL(c, 2);
-        if (print_position)
-            set_reg(c, 16, R(20));
-        while (print_position) {
-            set_reg(c, 4, 0x80020000);
-            set_reg(c, 4, 0x80018c5c);
-            load_cd_byte(c, 5, R(16));
-            load_cd_byte(c, 6, R(16) + 1);
-            set_reg(c, 16, R(16) + 4);
-            R(31) = 0x80023280;
-            R(18)++;
-            NC_POLL(c, 2);
-            nc_call(c, 0x80019a60);
-            set_reg(c, 2, (s32)R(17) < (s32)R(18));
-            print_position = !R(2);
-            NC_POLL(c, 2);
-        }
-    }
-    R(31) = 0x80023294;
-    R(4) = R(21);
-    NC_POLL(c, 2);
-    nc_call(c, 0x8001ff7c); /* restore sync callback */
-    R(2) = R(17);
-    NC_POLL(c, 2);
+    return cd_play_track(c, &credits_cd_play);
 }
 
 bool nc_credits_read_track_positions(CPUState *c) {
-    if (c->budget <= 11)
-        return false;
-    R(29) -= 64;
-    c->budget--;
-    MEM_W32(R(29) + 48, R(20));
-    R(20) = R(5); /* caller's position table */
-    R(2) = 1;
-    R(4) = 0;
-    c->budget -= 4;
-    MEM_W32(R(29) + 56, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 52, R(21));
-    c->budget--;
-    for (unsigned reg = 19; reg >= 16; reg--) {
-        MEM_W32(R(29) + 32 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
-    R(31) = 0x80023104;
-    MEM_W8(R(29) + 16, (u8)R(2));
-    NC_POLL(c, 2);
-    nc_call(c, 0x8001ff7c); /* disable sync callback during blocking commands */
-    set_reg(c, 4, 0x13);    /* CdlGetTN */
-    set_reg(c, 5, 0);
-    set_reg(c, 17, R(29) + 24);
-    set_reg(c, 6, R(17));
-    R(31) = 0x8002311c;
-    R(21) = R(2);
-    NC_POLL(c, 2);
-    nc_call(c, 0x80020210);
-    bool received = R(2) != 0;
-    NC_POLL(c, 2);
-    if (received && read_toc_positions(c)) {
-        finish_toc_positions(c);
-    } else {
-        load_cd_port(c, 2, 0x80024768);
-        NC_POLL(c, 1);
-        bool report = R(2) != 0;
-        NC_POLL(c, 2);
-        if (report) {
-            set_reg(c, 4, 0x80020000);
-            set_reg(c, 4, 0x80018c78);
-            R(31) = 0x800232c0;
-            NC_POLL(c, 2);
-            nc_call(c, 0x80019a60);
-        }
-        R(31) = 0x800232c8;
-        R(4) = R(21);
-        NC_POLL(c, 2);
-        nc_call(c, 0x8001ff7c);
-        set_reg(c, 2, 0);
-    }
-    load_word(c, 31, R(29) + 56);
-    for (unsigned reg = 21; reg >= 16; reg--)
-        load_word(c, reg, R(29) + 32 + 4 * (reg - 16));
-    set_reg(c, 29, R(29) + 64);
-    NC_POLL(c, 2);
-    return true;
+    return cd_play_read_toc(c, &credits_cd_play);
 }
 
 /* CdGetToc forwards the caller's track-position buffer to CdGetToc2(1, buffer). */

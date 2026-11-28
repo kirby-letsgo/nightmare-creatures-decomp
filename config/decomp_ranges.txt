@@ -1529,6 +1529,10 @@ psx2_exe     80081550    80081580         psx2_libc.c
 psx2_exe     80081608    800816C0         psx2_libc.c
 psx2_exe     800816C0    80081744         psx2_libc.c
 psx2_exe     80081750    800817D0         psx2_libc.c
+psx2_exe     80080E14    80081004         psx2_cdplay.c
+psx2_exe     80081004    800810CC         psx2_cdplay.c
+psx2_exe     800810CC    800811F4         psx2_cdplay.c
+psx2_exe     80081218    8008143C         psx2_cdplay.c
 
 psx2_exe     80061FF0    80062118         psx2_system.c
 psx2_exe     80062118    800621DC         psx2_system.c
