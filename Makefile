@@ -66,6 +66,7 @@ verify: lint
 	$(PYTHON) tools/recomp/recomp.py
 	$(PYTHON) tools/decomp_state.py --check-inventory
 	$(PYTHON) tools/port_twins.py --check
+	$(PYTHON) tools/psx2_game_index.py --check
 	$(PYTHON) tools/decomp_state.py
 	$(MAKE) build build-native
 	ctest --test-dir build/cmake -j8 --output-on-failure

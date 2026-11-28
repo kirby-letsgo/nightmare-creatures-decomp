@@ -364,6 +364,16 @@ including the cycle budget. Readable names come later.
 5. Add the covered range to `config/decomp_ranges.txt`, then run `make verify` (it includes the
    shadow run).
 
+### PSX2.EXE game routines
+
+Game routines with no twin elsewhere go in `src/decomp/psx2_game*.c` as
+`bool nc_psx2_<ADDR>(CPUState *c)`, written instruction for instruction with the
+`guest_ops.h` helpers (each charges its instruction's cycles where the interpreter does).
+`tools/psx2_game_index.py` generates their header, splice rows, test table and coverage ranges;
+`tests/psx2_game.c` checks every one against the interpreter on randomized states (registers,
+a pointer-rich RAM region, and on odd seeds the game's globals) at many budgets. Run the index
+tool after adding a routine; `--check` runs in CI and `make verify`.
+
 ### Ported twins
 
 Much of the Psy-Q library code appears instruction for instruction in several executables,

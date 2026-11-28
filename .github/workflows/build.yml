@@ -37,6 +37,7 @@ jobs:
         run: |
           python tools/gen_registry.py "$RUNNER_TEMP/native_registry.c"
           python tools/port_twins.py --check
+          python tools/psx2_game_index.py --check
 
       - name: Progress
         run: |
