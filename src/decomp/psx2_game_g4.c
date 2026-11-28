@@ -1255,7 +1255,6 @@ L_80065E78:
     return true;
 }
 
-
 /* --- a screen's frame loop --------------------------------------------------------------- */
 
 /* Load file 0x15 through 8006D11C and run its screen frame by frame until its fade state
@@ -1824,4 +1823,3 @@ L_8006DA0C:
     guest_branch(c, true);
     return true;
 }
-
