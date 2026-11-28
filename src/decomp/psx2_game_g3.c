@@ -4825,3 +4825,1600 @@ bool nc_psx2_80069B3C(CPUState *c) {
     guest_return(c);
     return true;
 }
+/* Play CD track a0, repeating unless it is one of tracks 11-25. */
+bool nc_psx2_8006A91C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    store_word(c, R(SP) + 0x14, R(RA));
+    R(S0) = R(A0);
+    guest_call(c, 0x8006a914, 0x8006a930);
+    set_address(c, A1, 0x8008f1b8);
+    store_word(c, R(GP) + 0x418, R(S0));
+    set_reg(c, S0, R(S0) - 0xb);
+    set_reg(c, S0, R(S0) < 0xf);
+    const bool repeat = R(S0) == 0;
+    R(A0) = 2;
+    if (!guest_branch(c, repeat))
+        set_reg(c, A0, 1);
+    R(A2) = 0;
+    guest_call(c, CD_PLAY, 0x8006a958);
+    guest_leave(c, 0x18, 0x14, 16, 16, 0x10);
+    return true;
+}
+
+/* Load the CD file a0 (CdlFILE kept at sp+0x30, a2/a3 seeded there) into a1 with up to ten
+ * read attempts; its size, or 0 when the file is missing or cannot be seeked. */
+bool nc_psx2_8006BA44(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    set_reg(c, V0, R(A0));
+    store_word(c, R(SP) + 0x20, R(S4));
+    set_reg(c, S4, R(A1));
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(SP) + 0x30);
+    set_reg(c, A0, R(S0));
+    set_reg(c, A1, R(V0));
+    store_word(c, R(SP) + 0x24, R(RA));
+    store_word(c, R(SP) + 0x1c, R(S3));
+    store_word(c, R(SP) + 0x18, R(S2));
+    store_word(c, R(SP) + 0x14, R(S1));
+    store_word(c, R(SP) + 0x30, R(A2));
+    MEM_W32(R(SP) + 0x34, R(A3));
+    guest_call(c, 0x8007fe60, 0x8006ba80); /* CdSearchFile */
+    bool missing = R(V0) == 0;
+    R(A0) = 2;
+    if (!guest_branch(c, missing)) {
+        set_reg(c, A1, R(S0));
+        load_word(c, S1, R(SP) + 0x34);
+        R(A2) = 0;
+        guest_call(c, 0x8007e43c, 0x8006ba98); /* CdControlB(CdlSetloc) */
+        missing = R(V0) == 0;
+        R(A0) = R(S1) + 0x7ff;
+        if (!missing) {
+            guest_branch(c, true);
+            const bool positive = (s32)R(A0) >= 0;
+            R(S2) = sra(R(A0), 11);
+            if (!guest_branch(c, positive)) {
+                set_reg(c, A0, R(S1) + 0xffe);
+                set_reg(c, S2, sra(R(A0), 11));
+            }
+            set_reg(c, S3, 0x80);
+            set_reg(c, S0, 0xa);
+            for (;;) {
+                set_reg(c, A0, R(S2));
+                set_reg(c, A1, R(S4));
+                R(A2) = R(S3);
+                guest_call(c, 0x80080c28, 0x8006bad0); /* CdRead */
+                const bool started = R(V0) != 0;
+                R(A0) = 1;
+                if (guest_branch(c, started))
+                    break;
+                const bool retry = R(S0) != 0;
+                R(S0) -= 1;
+                if (!guest_branch(c, retry))
+                    break;
+            }
+            bool busy;
+            do {
+                R(A1) = 0;
+                guest_call(c, 0x80080d30, 0x8006bae8); /* CdReadSync */
+                busy = (s32)R(V0) > 0;
+                R(A0) = 1;
+            } while (guest_branch(c, busy));
+            set_reg(c, V0, R(S1));
+            guest_leave(c, 0x28, 0x24, 16, 20, 0x10);
+            return true;
+        }
+        guest_branch(c, false);
+    }
+    R(V0) = 0;
+    guest_branch(c, true); /* j and its delay slot */
+    guest_leave(c, 0x28, 0x24, 16, 20, 0x10);
+    return true;
+}
+
+/* The CdReadCallback of 8006BB28: flag the read done. */
+bool nc_psx2_8006BB18(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, V0, 1);
+    store_word(c, R(GP) + 0x214, R(V0));
+    guest_return(c);
+    return true;
+}
+
+/* Start reading the part of the CD file (prefix at gp+0x218, then a0, then the suffix at
+ * 0x8008efbc) that holds byte a2 into a1 - (a2 - start), storing its sector in *a3; the
+ * destination on success, else 0. */
+bool nc_psx2_8006BB28(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x68);
+    set_reg(c, V1, R(A0));
+    store_word(c, R(SP) + 0x58, R(S2));
+    set_reg(c, S2, R(A1));
+    store_word(c, R(SP) + 0x54, R(S1));
+    set_reg(c, S1, R(A2));
+    store_word(c, R(SP) + 0x5c, R(S3));
+    set_reg(c, S3, R(A3));
+    store_word(c, R(SP) + 0x50, R(S0));
+    set_reg(c, S0, R(SP) + 0x28);
+    set_reg(c, A0, R(S0));
+    load_half(c, V0, R(GP) + 0x218);
+    set_reg(c, A1, R(V1));
+    store_word(c, R(SP) + 0x60, R(RA));
+    MEM_W16(R(SP) + 0x28, (u16)R(V0));
+    guest_call(c, 0x8007297c, 0x8006bb68); /* strcat */
+    set_address(c, A1, 0x8008efbc);
+    R(A0) = R(S0);
+    guest_call(c, 0x8007297c, 0x8006bb78);
+    set_reg(c, A0, R(SP) + 0x10);
+    R(A1) = R(S0);
+    guest_call(c, 0x8007fe60, 0x8006bb84); /* CdSearchFile */
+    bool missing = R(V0) == 0;
+    R(A0) = 0x15;
+    if (!guest_branch(c, missing)) {
+        set_reg(c, A1, R(SP) + 0x10);
+        load_word(c, S0, R(SP) + 0x14);
+        set_reg(c, A2, 0);
+        set_reg(c, V0, R(S1) - R(S0));
+        R(S1) = R(S2) + R(V0);
+        guest_call(c, 0x8007e43c, 0x8006bba4); /* CdControlB(CdlSeekL) */
+        missing = R(V0) == 0;
+        R(V0) = R(S0) + 0x7ff;
+        if (!guest_branch(c, !missing)) {
+            /* fall through to the failure path */
+        } else {
+            if (!guest_branch(c, (s32)R(V0) >= 0))
+                set_reg(c, V0, R(S0) + 0xffe);
+            set_address(c, A0, 0x8006bb18);
+            set_reg(c, V0, sra(R(V0), 11));
+            store_word(c, R(S3), R(V0));
+            store_word(c, R(GP) + 0x214, 0);
+            guest_call(c, 0x80080dfc, 0x8006bbdc); /* CdReadCallback */
+            set_reg(c, A1, R(S1));
+            load_word(c, A0, R(S3));
+            R(A2) = 0x80;
+            guest_call(c, 0x80080c28, 0x8006bbec); /* CdRead */
+            set_reg(c, V0, 0 < R(V0));
+            set_reg(c, V0, -R(V0));
+            set_reg(c, V0, R(S1) & R(V0));
+            guest_leave(c, 0x68, 0x60, 16, 19, 0x50);
+            return true;
+        }
+    }
+    R(V0) = 0;
+    guest_branch(c, true); /* j and its delay slot */
+    guest_leave(c, 0x68, 0x60, 16, 19, 0x50);
+    return true;
+}
+/* Unless the settings disable it (0x40000000), install the VSync callback 0x800615b0, put the
+ * draw environment at 0x800b5134 and run 800724F0. */
+bool nc_psx2_800727C0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(RA));
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, 0x40000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (!guest_branch(c, R(V0) != 0)) {
+        set_address(c, A0, 0x800615b0);
+        guest_call(c, 0x800742a8, 0x800727f0); /* VSyncCallback */
+        set_address(c, A0, 0x800b5134);
+        guest_call(c, 0x800764c4, 0x80072800); /* PutDrawEnv */
+        guest_call(c, 0x800724f0, 0x80072808);
+    }
+    guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* The default settings record at gp+0x244. */
+bool nc_psx2_80072818(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x22, 0);
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, A0, 0xa);
+    store_word(c, R(V0), 0);
+    store_word(c, R(V0) + 4, 0);
+    set_reg(c, V0, 0x80);
+    store_half(c, R(V1) + 0xc, 0);
+    store_half(c, R(V1) + 8, R(V0));
+    store_half(c, R(V1) + 0xa, R(V0));
+    store_half(c, R(V1) + 0x10, R(V0));
+    store_half(c, R(V1) + 0x16, R(V0));
+    store_byte(c, R(V1) + 0x18, R(A0));
+    static const struct {
+        u32 value, offset;
+    } bytes[] = {{5, 0x19}, {0x4d, 0x1a}, {0x13, 0x1e}, {0x4c, 0x1b}};
+    for (unsigned i = 0; i < 4; i++) {
+        load_word(c, V1, R(GP) + 0x244);
+        set_reg(c, V0, bytes[i].value);
+        store_byte(c, R(V1) + bytes[i].offset, R(V0));
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1f, R(A0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, 0xb2);
+    store_byte(c, R(V1) + 0x1c, R(V0));
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, A0, 0xec);
+    store_byte(c, R(V0) + 0x20, R(A0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, 0xb1);
+    store_byte(c, R(V1) + 0x1d, R(V0));
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x21, R(A0));
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0) + 4);
+    set_reg(c, V1, 0x08000000);
+    store_word(c, R(A0) + 0x24, 0);
+    set_reg(c, V0, R(V0) | R(V1));
+    MEM_W32(R(A0) + 4, R(V0));
+    guest_return(c);
+    return true;
+}
+/* Show text record a0 (of the table at 0x800d4d10) unless it is already showing. */
+bool nc_psx2_8006965C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, V1, R(A0));
+    const bool other = R(V0) != R(V1);
+    MEM_W32(R(SP) + 0x18, R(RA));
+    bool show = guest_branch(c, other);
+    if (!show) {
+        load_word(c, V0, R(GP) + 0x244);
+        guest_nop(c);
+        load_word(c, V0, R(V0) + 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x10);
+        show = !guest_branch(c, R(V0) != 0);
+    }
+    if (show) {
+        set_reg(c, V0, R(V1) << 2);
+        set_reg(c, AT, guest_hi(0x800d4d10));
+        set_reg(c, AT, R(AT) + R(V0));
+        load_word(c, A0, R(AT) + lo(0x800d4d10));
+        store_word(c, R(GP) + 0x190, R(V1));
+        guest_call(c, 0x80063548, 0x800696a8);
+        load_word(c, V0, R(GP) + 0x190);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) << 2);
+        set_reg(c, AT, guest_hi(0x800d4d10));
+        set_reg(c, AT, R(AT) + R(V0));
+        load_word(c, A0, R(AT) + lo(0x800d4d10));
+        R(A1) = 0x10;
+        guest_call(c, 0x80063058, 0x800696c8);
+        load_word(c, V1, R(GP) + 0x244);
+        guest_nop(c);
+        load_word(c, V0, R(V1) + 4);
+        load_word_hi(c, A0, 0x8008ef10);
+        set_reg(c, V0, R(V0) | 0x10);
+        store_word(c, R(V1) + 4, R(V0));
+        store_word_at(c, 0x800cc040, R(A0));
+    }
+    guest_leave_ra(c, 0x20, 0x18);
+    return true;
+}
+/* Enter level a0: reset the mode words and load it, falling back to 8006E1F8; then start it
+ * with 8006DAF4. Whether a level is running. */
+bool nc_psx2_8006D11C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x40);
+    store_word(c, R(SP) + 0x38, R(S0));
+    store_word(c, R(SP) + 0x3c, R(RA));
+    R(S0) = R(A0);
+    guest_call(c, 0x80062698, 0x8006d130);
+    set_reg(c, V0, 1);
+    store_half_at(c, 0x800d7c20, R(S0));
+    set_reg(c, S0, R(S0) << 16);
+    store_half_at(c, 0x800d7c22, 0);
+    store_word_at(c, 0x800d4bdc, R(V0));
+    R(A0) = sra(R(S0), 16);
+    guest_call(c, 0x8006e164, 0x8006d158);
+    bool start = guest_branch(c, R(V0) != 0);
+    if (!start) {
+        guest_call(c, 0x8006e1f8, 0x8006d168);
+        const bool failed = R(V0) == 0;
+        R(V0) = 0;
+        start = !guest_branch(c, failed);
+    }
+    if (start) {
+        guest_call(c, 0x8006daf4, 0x8006d178);
+        set_reg(c, V0, 1);
+    }
+    guest_leave(c, 0x40, 0x3c, 16, 16, 0x38);
+    return true;
+}
+
+/* Start level a0 in mode a1 from the front end: reset the display settings and buffers, then
+ * load and start it like 8006D11C. */
+bool nc_psx2_8006E088(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(A0));
+    set_reg(c, V1, 0xfff70000);
+    set_reg(c, V1, 0xfff77ff8);
+    set_reg(c, T0, 0xfcff0000);
+    set_reg(c, T0, 0xfcffffff);
+    set_reg(c, T1, 0xffff0000);
+    set_reg(c, T1, 0xffff57ff);
+    load_word(c, A2, R(GP) + 0x244);
+    set_reg(c, A3, 0xe7ff0000);
+    store_word(c, R(SP) + 0x14, R(RA));
+    load_word(c, V0, R(A2));
+    set_reg(c, A3, 0xe7ffffff);
+    set_reg(c, V0, R(V0) & R(V1));
+    load_word(c, V1, R(A2) + 4);
+    set_reg(c, A0, 0x140);
+    store_word(c, R(A2), R(V0));
+    load_word(c, V0, R(A2));
+    set_reg(c, V1, R(V1) & R(T0));
+    set_reg(c, V0, R(V0) & R(T1));
+    set_reg(c, V0, R(V0) & R(A3));
+    set_reg(c, V0, R(V0) | 1);
+    store_word(c, R(A2) + 4, R(V1));
+    store_word(c, R(A2), R(V0));
+    store_half_at(c, 0x800d7c22, R(A1));
+    set_reg(c, A1, 0xf0);
+    store_byte_at(c, 0x80081a64, 0);
+    R(A2) = 0xfa;
+    guest_call(c, 0x80061ff0, 0x8006e108);
+    guest_call(c, 0x800621dc, 0x8006e110);
+    guest_call(c, 0x80062698, 0x8006e118);
+    set_reg(c, V0, 1);
+    store_word_at(c, 0x800d4bdc, R(V0));
+    R(A0) = R(S0);
+    guest_call(c, 0x8006e164, 0x8006e12c);
+    bool start = guest_branch(c, R(V0) != 0);
+    if (!start) {
+        guest_call(c, 0x8006e1f8, 0x8006e13c);
+        const bool failed = R(V0) == 0;
+        R(V0) = 0;
+        start = !guest_branch(c, failed);
+    }
+    if (start) {
+        guest_call(c, 0x8006daf4, 0x8006e14c);
+        set_reg(c, V0, 1);
+    }
+    guest_leave(c, 0x18, 0x14, 16, 16, 0x10);
+    return true;
+}
+
+/* Set level a0 and prepare both display buffers for it; whether loading failed. */
+bool nc_psx2_8006E164(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0xa0);
+    store_word(c, R(SP) + 0x98, R(S2));
+    set_address(c, S2, 0x800d7c20);
+    store_word(c, R(SP) + 0x94, R(S1));
+    set_address(c, S1, 0x800a1004);
+    store_word(c, R(SP) + 0x9c, R(RA));
+    store_word(c, R(SP) + 0x90, R(S0));
+    store_half(c, R(S2), R(A0));
+    R(A0) = R(S1);
+    guest_call(c, 0x8001f5e0, 0x8006e194);
+    bool failed = R(V0) != 0;
+    R(V0) = 1;
+    if (!guest_branch(c, failed)) {
+        set_address(c, S0, 0x800b5134);
+        R(A0) = R(S0);
+        guest_call(c, 0x8001f5e0, 0x8006e1ac);
+        failed = R(V0) != 0;
+        R(V0) = 1;
+        if (!guest_branch(c, failed)) {
+            R(A0) = R(S1);
+            guest_call(c, 0x80024a78, 0x8006e1bc);
+            R(A0) = R(S0);
+            guest_call(c, 0x80024a78, 0x8006e1c4);
+            load_signed_half(c, A0, R(S2));
+            set_reg(c, A1, guest_hi(0x800d7c22));
+            load_signed_half(c, A1, 0x800d7c22);
+            guest_call(c, 0x8006b078, 0x8006e1d8);
+            set_reg(c, V0, 0 < R(V0));
+        }
+    }
+    guest_leave(c, 0xa0, 0x9c, 16, 18, 0x90);
+    return true;
+}
+
+/* Release both display buffers' resources and run 8006DE98; whether it succeeded. */
+bool nc_psx2_8006E1F8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    set_address(c, A0, 0x800a1004);
+    store_word(c, R(SP) + 0x10, R(RA));
+    store_half_at(c, 0x800cbff8, 0);
+    guest_call(c, 0x80054a74, 0x8006e218);
+    set_address(c, A0, 0x800b5134);
+    guest_call(c, 0x80054a74, 0x8006e228);
+    guest_call(c, 0x8006de98, 0x8006e230);
+    load_word(c, RA, R(SP) + 0x10);
+    set_reg(c, V0, 0 < R(V0));
+    R(SP) += 0x18;
+    guest_return(c);
+    return true;
+}
+
+/* Start the loaded level: free the pending allocation at gp+0x228 and reset the game
+ * systems. */
+bool nc_psx2_8006DAF4(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, A0, R(GP) + 0x228);
+    set_reg(c, SP, R(SP) - 0x18);
+    const bool none = R(A0) == 0;
+    MEM_W32(R(SP) + 0x10, R(RA));
+    if (!guest_branch(c, none)) {
+        guest_call(c, 0x800624b0, 0x8006db0c);
+        store_word(c, R(GP) + 0x228, 0);
+    }
+    guest_call(c, 0x80045208, 0x8006db18);
+    set_address(c, A0, 0x800a1004);
+    guest_call(c, 0x8001f4ec, 0x8006db28);
+    set_address(c, A0, 0x800b5134);
+    guest_call(c, 0x8001f4ec, 0x8006db38);
+    guest_call(c, 0x8001f5b8, 0x8006db40);
+    guest_call(c, 0x80032864, 0x8006db48);
+    guest_call(c, 0x800573c0, 0x8006db50);
+    guest_call(c, 0x8006bcf0, 0x8006db58);
+    store_byte_at(c, 0x8008eed4, 0);
+    store_word_at(c, 0x800d7c08, 0);
+    guest_call(c, 0x80066910, 0x8006db70);
+    guest_call(c, 0x800571b4, 0x8006db78);
+    guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* Reset the level state: clear the 0x63cc bytes at 0x800ce9c4 around the game systems'
+ * resets. */
+bool nc_psx2_8006DA40(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_address(c, S0, 0x800ce9c4);
+    set_reg(c, A0, R(S0));
+    set_reg(c, A1, 0);
+    store_word(c, R(SP) + 0x14, R(RA));
+    store_word(c, R(GP) + 0x228, 0);
+    R(A2) = 0x63cc;
+    guest_call(c, 0x80072910, 0x8006da68); /* memset */
+    set_address(c, A0, 0x800a1004);
+    guest_call(c, 0x8001f4ac, 0x8006da78);
+    set_address(c, A0, 0x800b5134);
+    guest_call(c, 0x8001f4ac, 0x8006da88);
+    guest_call(c, 0x80032864, 0x8006da90);
+    guest_call(c, 0x8006bcf0, 0x8006da98);
+    guest_call(c, 0x800573c0, 0x8006daa0);
+    guest_call(c, 0x80054344, 0x8006daa8);
+    set_reg(c, A0, R(S0));
+    set_reg(c, A1, 0);
+    R(A2) = 0x63cc;
+    guest_call(c, 0x80072910, 0x8006dab8);
+    guest_call(c, 0x8003a3e0, 0x8006dac0);
+    guest_call(c, 0x8001d8cc, 0x8006dac8);
+    guest_call(c, 0x80054468, 0x8006dad0);
+    store_word_at(c, 0x800d7c08, 0);
+    store_byte_at(c, 0x8008eed4, 0);
+    guest_leave(c, 0x18, 0x14, 16, 16, 0x10);
+    return true;
+}
+/* Build the level once both buffers are loaded: models, camera, lights and fog, the player's
+ * start position and pose, then the camera target. */
+bool nc_psx2_8006DE98(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x38);
+    store_word(c, R(SP) + 0x2c, R(S1));
+    set_address(c, S1, 0x800a1004);
+    set_reg(c, A0, R(S1));
+    store_word(c, R(SP) + 0x30, R(RA));
+    MEM_W32(R(SP) + 0x28, R(S0));
+    guest_call(c, 0x80027104, 0x8006deb8);
+    set_address(c, S0, 0x800b5134);
+    R(A0) = R(S0);
+    guest_call(c, 0x80027104, 0x8006dec8);
+    R(A0) = R(S1);
+    guest_call(c, 0x80062de8, 0x8006ded0);
+    R(A0) = R(S0);
+    guest_call(c, 0x80062de8, 0x8006ded8);
+    guest_call(c, 0x8002b62c, 0x8006dee0);
+    guest_call(c, 0x8002d554, 0x8006dee8);
+    set_address(c, S0, 0x800d7630);
+    R(A0) = R(S0);
+    guest_call(c, 0x8002ac70, 0x8006def8);
+    R(A0) = R(S0);
+    guest_call(c, 0x8002ada0, 0x8006df00);
+    set_address(c, A0, 0x8008899c);
+    guest_call(c, 0x8007a400, 0x8006df10); /* SetColorMatrix */
+    set_reg(c, A0, 0x88);
+    set_reg(c, A1, 0);
+    set_reg(c, A2, 0);
+    set_reg(c, V0, guest_hi(0x8008f07c));
+    load_half(c, V0, 0x8008f07c);
+    set_reg(c, A3, guest_hi(0x8008f078));
+    load_signed_half(c, A3, 0x8008f078);
+    set_reg(c, V1, 0x1f4);
+    store_word(c, R(SP) + 0x10, R(V1));
+    set_reg(c, V0, -R(V0));
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, sra(R(V0), 16));
+    MEM_W32(R(SP) + 0x14, R(V0));
+    guest_call(c, 0x8002ad3c, 0x8006df48);
+    set_reg(c, A0, guest_hi(0x8008f078));
+    load_half(c, A0, 0x8008f078);
+    set_reg(c, A1, guest_hi(0x8008f07c));
+    load_half(c, A1, 0x8008f07c);
+    R(A2) = R(SP) + 0x18;
+    guest_call(c, 0x80024b70, 0x8006df60);
+    if (!guest_branch(c, R(V0) == 0)) {
+        load_half(c, V0, R(SP) + 0x20);
+        store_half_at(c, 0x800d7632, R(V0));
+        store_half_at(c, 0x800d764a, R(V0));
+    }
+    load_word_hi(c, S0, 0x800ce9c4);
+    guest_nop(c);
+    if (!guest_branch(c, R(S0) == 0)) {
+        load_byte(c, V0, R(S0) + 0x388);
+        load_word(c, V1, R(GP) + 0x244);
+        set_reg(c, V0, R(V0) << 5);
+        set_reg(c, AT, guest_hi(0x800ceb44));
+        set_reg(c, AT, R(AT) + R(V0));
+        load_word(c, V0, R(AT) + lo(0x800ceb44));
+        guest_nop(c);
+        store_word(c, R(S0) + 0x20, R(V0));
+        load_word(c, V0, R(V1));
+        set_reg(c, V1, 0x40000000);
+        set_reg(c, V0, R(V0) & R(V1));
+        const bool normal = R(V0) == 0;
+        R(A1) = 0;
+        if (!guest_branch(c, normal)) {
+            set_reg(c, A0, R(S0));
+            set_reg(c, A1, 1);
+            R(A2) = 0;
+            guest_call(c, 0x80043cbc, 0x8006dfd4);
+            R(A0) = R(S0);
+            guest_branch(c, true); /* j and its delay slot */
+        } else {
+            set_reg(c, A0, R(S0));
+            R(A2) = 0;
+            guest_call(c, 0x80043cbc, 0x8006dfe8);
+            set_reg(c, V1, guest_hi(0x8008f078));
+            load_half(c, V1, 0x8008f078);
+            set_reg(c, A0, guest_hi(0x8008f0bc));
+            load_half(c, A0, 0x8008f0bc);
+            set_reg(c, V0, guest_hi(0x8008f07c));
+            load_half(c, V0, 0x8008f07c);
+            set_reg(c, A1, guest_hi(0x8008f0c0));
+            load_half(c, A1, 0x8008f0c0);
+            set_reg(c, A0, R(V1) - R(A0));
+            R(A1) = R(V0) - R(A1);
+            guest_call(c, 0x80047684, 0x8006e014); /* ratan2 */
+            load_word(c, V1, R(S0) + 0x20);
+            set_reg(c, V0, R(V0) << 4);
+            store_word(c, R(V1) + 0x48, R(V0));
+            set_reg(c, A0, R(S0));
+        }
+        set_reg(c, A1, 0);
+        set_reg(c, V0, guest_hi(0x8008f078));
+        load_half(c, V0, 0x8008f078);
+        set_reg(c, V1, guest_hi(0x8008f07c));
+        load_half(c, V1, 0x8008f07c);
+        set_reg(c, V0, R(V0) << 8);
+        set_reg(c, V1, R(V1) << 8);
+        store_word(c, R(S0) + 0x27c, R(V0));
+        MEM_W32(R(S0) + 0x284, R(V1));
+        guest_call(c, 0x80039f00, 0x8006e04c);
+        set_address(c, A1, 0x800d7630);
+        R(A0) = R(S0);
+        guest_call(c, 0x800470dc, 0x8006e05c);
+    }
+    set_address(c, A0, 0x800d7630);
+    guest_call(c, 0x8002b3d0, 0x8006e06c);
+    set_reg(c, V0, 0);
+    guest_leave(c, 0x38, 0x30, 16, 17, 0x28);
+    return true;
+}
+/* Load the whole CD file named by the prefix at gp+0x218, a0 and the suffix at 0x8008efbc
+ * into a new allocation rounded to sectors; the allocation, or 0. */
+bool nc_psx2_8006BC18(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x70);
+    set_reg(c, A1, R(A0));
+    store_word(c, R(SP) + 0x64, R(S1));
+    set_reg(c, S1, R(SP) + 0x38);
+    load_half(c, V0, R(GP) + 0x218);
+    set_reg(c, A0, R(S1));
+    store_word(c, R(SP) + 0x68, R(RA));
+    store_word(c, R(SP) + 0x60, R(S0));
+    MEM_W16(R(SP) + 0x38, (u16)R(V0));
+    guest_call(c, 0x8007297c, 0x8006bc40); /* strcat */
+    set_address(c, A1, 0x8008efbc);
+    R(A0) = R(S1);
+    guest_call(c, 0x8007297c, 0x8006bc50);
+    set_reg(c, A0, R(SP) + 0x20);
+    R(A1) = R(S1);
+    guest_call(c, 0x8007fe60, 0x8006bc5c); /* CdSearchFile */
+    if (!guest_branch(c, R(V0) != 0))
+        guest_call(c, 0x8006b9fc, 0x8006bc6c);
+    load_word(c, V0, R(SP) + 0x24);
+    guest_nop(c);
+    set_reg(c, A0, R(V0) + 0x7ff);
+    const bool positive = (s32)R(A0) >= 0;
+    R(A0) = sra(R(A0), 11);
+    if (!guest_branch(c, positive)) {
+        set_reg(c, A0, R(V0) + 0xffe);
+        set_reg(c, A0, sra(R(A0), 11));
+    }
+    set_reg(c, A0, R(A0) << 11);
+    R(A1) = 0;
+    guest_call(c, 0x80062424, 0x8006bc94);
+    set_reg(c, S0, R(V0));
+    const bool failed = R(S0) == 0;
+    R(V0) = R(S0);
+    if (!guest_branch(c, failed)) {
+        load_word(c, V0, R(SP) + 0x28);
+        load_word(c, V1, R(SP) + 0x2c);
+        load_word(c, A0, R(SP) + 0x30);
+        load_word(c, A1, R(SP) + 0x34);
+        store_word(c, R(SP) + 0x10, R(V0));
+        store_word(c, R(SP) + 0x14, R(V1));
+        store_word(c, R(SP) + 0x18, R(A0));
+        store_word(c, R(SP) + 0x1c, R(A1));
+        set_reg(c, A0, R(S1));
+        load_word(c, A2, R(SP) + 0x20);
+        load_word(c, A3, R(SP) + 0x24);
+        R(A1) = R(S0);
+        guest_call(c, 0x8006ba44, 0x8006bcd4);
+        set_reg(c, V0, R(S0));
+    }
+    guest_leave(c, 0x70, 0x68, 16, 17, 0x60);
+    return true;
+}
+
+/* Install the sound bank at a0: copy its 0xb8-byte header to 0x800d7c38 (word or unaligned
+ * copy), reset the SPU, upload each of its *a0 samples (12-byte entries at 0x80091944) and
+ * free the bank. */
+bool nc_psx2_8006CDE4(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x38);
+    store_word(c, R(SP) + 0x30, R(S6));
+    set_reg(c, S6, R(A0));
+    set_address(c, A3, 0x800d7c38);
+    set_reg(c, A2, R(S6) + 8);
+    set_reg(c, V0, R(A2) | R(A3));
+    set_reg(c, V0, R(V0) & 3);
+    store_word(c, R(SP) + 0x34, R(RA));
+    for (unsigned reg = S5; reg >= S1; reg--)
+        store_word(c, R(SP) + 0x18 + 4 * (reg - S0), R(reg));
+    const bool aligned = R(V0) == 0;
+    MEM_W32(R(SP) + 0x18, R(S0));
+    const unsigned regs[4] = {V0, V1, A0, A1};
+    if (!guest_branch(c, aligned)) {
+        set_reg(c, T0, R(S6) + 0xb8);
+        bool more;
+        do {
+            for (unsigned i = 0; i < 4; i++) {
+                load_left(c, regs[i], R(A2) + 4 * i + 3);
+                load_right(c, regs[i], R(A2) + 4 * i);
+            }
+            for (unsigned i = 0; i < 4; i++) {
+                store_left(c, R(A3) + 4 * i + 3, R(regs[i]));
+                store_right(c, R(A3) + 4 * i, R(regs[i]));
+            }
+            set_reg(c, A2, R(A2) + 0x10);
+            more = R(A2) != R(T0);
+            R(A3) += 0x10;
+        } while (guest_branch(c, more));
+        guest_branch(c, true); /* j and its nop delay slot */
+    } else {
+        set_reg(c, T0, R(S6) + 0xb8);
+        bool more;
+        do {
+            for (unsigned i = 0; i < 4; i++)
+                load_word(c, regs[i], R(A2) + 4 * i);
+            for (unsigned i = 0; i < 4; i++)
+                store_word(c, R(A3) + 4 * i, R(regs[i]));
+            set_reg(c, A2, R(A2) + 0x10);
+            more = R(A2) != R(T0);
+            R(A3) += 0x10;
+        } while (guest_branch(c, more));
+    }
+    load_left(c, V0, R(A2) + 3);
+    load_right(c, V0, R(A2));
+    load_left(c, V1, R(A2) + 7);
+    load_right(c, V1, R(A2) + 4);
+    store_left(c, R(A3) + 3, R(V0));
+    store_right(c, R(A3), R(V0));
+    store_left(c, R(A3) + 7, R(V1));
+    nc_swr(c, R(A3) + 4, R(V1));
+    guest_call(c, 0x8006bdfc, 0x8006ced0);
+    set_reg(c, S1, R(S6) + 0xc0);
+    load_word(c, S5, R(S6));
+    guest_nop(c);
+    const bool empty = R(S5) == 0;
+    R(S2) = 0;
+    if (!guest_branch(c, empty)) {
+        set_address(c, S0, 0x80091944);
+        set_reg(c, S4, 0);
+        bool more;
+        do {
+            set_reg(c, AT, guest_hi(0x80091948));
+            set_reg(c, AT, R(AT) + R(S4));
+            store_word(c, R(AT) + lo(0x80091948), R(S1));
+            load_word(c, S3, R(S1) + 0xc);
+            R(A0) = R(S0);
+            guest_call(c, 0x8006bef8, 0x8006cf08);
+            const bool failed = R(V0) == 0;
+            R(V0) = R(S1) + R(S3);
+            if (!guest_branch(c, failed)) {
+                R(A0) = R(S0);
+                guest_call(c, 0x8006be58, 0x8006cf18);
+                set_reg(c, V0, R(S1) + R(S3));
+            }
+            set_reg(c, S1, R(V0) + 0x30);
+            set_reg(c, S0, R(S0) + 0xc);
+            set_reg(c, S2, R(S2) + 1);
+            set_reg(c, V0, R(S2) < R(S5));
+            more = R(V0) != 0;
+            R(S4) += 0xc;
+        } while (guest_branch(c, more));
+    }
+    R(A0) = R(S6);
+    guest_call(c, 0x800624b0, 0x8006cf3c);
+    guest_leave(c, 0x38, 0x34, 16, 22, 0x18);
+    return true;
+}
+
+/* Stun the actor a0 (unless it is one of types 0x10 and 0x16, or already stunned): stop it,
+ * push it back, and play its stun sound. */
+bool nc_psx2_8006F470(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    store_word(c, R(SP) + 0x18, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x20, R(RA));
+    store_word(c, R(SP) + 0x1c, R(S1));
+    load_byte(c, V1, R(S0) + 0x388);
+    set_reg(c, V0, 0x10);
+    bool immune = R(V1) == R(V0);
+    R(V0) = 0x16;
+    if (!guest_branch(c, immune)) {
+        immune = R(V1) == R(V0);
+        R(S1) = 0x20000000;
+        if (!guest_branch(c, immune)) {
+            load_word(c, V0, R(S0) + 0x2cc);
+            guest_nop(c);
+            set_reg(c, V0, R(V0) & R(S1));
+            if (!guest_branch(c, R(V0) != 0)) {
+                guest_call(c, 0x8003c778, 0x8006f4b8);
+                set_reg(c, A0, R(S0));
+                set_reg(c, A2, 0x4000);
+                load_word(c, V0, R(S0) + 0x2cc);
+                load_word_hi(c, A1, 0x8008ef10);
+                set_reg(c, V0, R(V0) | R(S1));
+                store_word(c, R(S0) + 0x2cc, R(V0));
+                load_word(c, V0, R(S0) + 0x330);
+                set_reg(c, V1, 0x02000000);
+                store_half(c, R(S0) + 0x35a, 0);
+                store_word(c, R(S0) + 0x314, R(A1));
+                set_reg(c, V0, R(V0) | R(V1));
+                store_word(c, R(S0) + 0x330, R(V0));
+                set_reg(c, V0, 0x1f00);
+                store_word(c, R(SP) + 0x10, R(V0));
+                load_word(c, A1, R(S0) + 0x20);
+                R(A3) = 0;
+                guest_call(c, 0x8005162c, 0x8006f500);
+                set_reg(c, A0, R(S0));
+                set_reg(c, A1, 0x4000);
+                R(A2) = 0x1f00;
+                guest_call(c, 0x800513b4, 0x8006f510);
+                set_reg(c, A1, 0x2fff);
+                set_reg(c, A2, 2);
+                set_reg(c, A0, guest_hi(0x800d7c64));
+                load_signed_half(c, A0, 0x800d7c64);
+                R(A3) = 0;
+                guest_call(c, 0x8006c2e4, 0x8006f528);
+            }
+            store_half(c, R(S0) + 0x2a0, 0);
+            store_half(c, R(S0) + 0x29c, 0);
+        }
+    }
+    guest_leave(c, 0x28, 0x20, 16, 17, 0x18);
+    return true;
+}
+
+/* Name the save file on port 0 after the card's state: the new-save name when 80070A3C reports
+ * an unformatted card (0x10) that formats, the plain name otherwise. */
+bool nc_psx2_80072314(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, 0);
+    store_word(c, R(SP) + 0x18, R(RA));
+    store_word(c, R(SP) + 0x14, R(S1));
+    load_word(c, S1, R(A0));
+    R(A0) = 0;
+    guest_call(c, 0x80070a3c, 0x80072334);
+    set_reg(c, V0, R(V0) & 0xff);
+    set_reg(c, V1, 0x10);
+    const bool other = R(V0) != R(V1);
+    R(V0) = R(S0) & 0xff;
+    if (!guest_branch(c, other)) {
+        R(A0) = 0;
+        guest_call(c, 0x80070bec, 0x8007234c);
+        set_reg(c, S0, R(V0));
+        set_reg(c, V0, R(S0) & 0xff);
+    }
+    if (!guest_branch(c, R(V0) == 0)) {
+        load_word(c, V0, R(S1) + 0x70);
+        set_address(c, A2, 0x800194d8);
+        const unsigned regs[3] = {V1, A0, A1};
+        for (unsigned i = 0; i < 3; i++) {
+            load_left(c, regs[i], R(A2) + 4 * i + 3);
+            load_right(c, regs[i], R(A2) + 4 * i);
+        }
+        for (unsigned i = 0; i < 3; i++) {
+            store_left(c, R(V0) + 4 * i + 3, R(regs[i]));
+            store_right(c, R(V0) + 4 * i, R(regs[i]));
+        }
+        load_left(c, V1, R(A2) + 0xf);
+        load_right(c, V1, R(A2) + 0xc);
+        load_signed_byte(c, A0, R(A2) + 0x10);
+        store_left(c, R(V0) + 0xf, R(V1));
+        store_right(c, R(V0) + 0xc, R(V1));
+        store_byte(c, R(V0) + 0x10, R(A0));
+        guest_branch(c, true); /* j and its nop delay slot */
+    } else {
+        load_word(c, V0, R(S1) + 0x70);
+        set_address(c, A2, 0x800194ec);
+        const unsigned regs[3] = {V1, A0, A1};
+        for (unsigned k = 0; k < 2; k++) {
+            for (unsigned i = 0; i < 3; i++) {
+                load_left(c, regs[i], R(A2) + 0xc * k + 4 * i + 3);
+                load_right(c, regs[i], R(A2) + 0xc * k + 4 * i);
+            }
+            for (unsigned i = 0; i < 3; i++) {
+                store_left(c, R(V0) + 0xc * k + 4 * i + 3, R(regs[i]));
+                store_right(c, R(V0) + 0xc * k + 4 * i, R(regs[i]));
+            }
+        }
+        load_signed_byte(c, V1, R(A2) + 0x18);
+        guest_nop(c);
+        store_byte(c, R(V0) + 0x18, R(V1));
+    }
+    guest_leave(c, 0x20, 0x18, 16, 17, 0x10);
+    return true;
+}
+
+/* Copy one 40x40 tile of the loading animation per even frame (counter at gp+0x2c0, 96 steps)
+ * from the frame buffer at (260, 180). */
+bool nc_psx2_80072448(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_byte(c, V1, R(GP) + 0x2c0);
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x18, R(RA));
+    set_reg(c, A0, R(V1) >> 1);
+    set_reg(c, V0, R(V1) & 1);
+    const bool even = R(V0) == 0;
+    R(A1) = R(A0);
+    if (!guest_branch(c, even)) {
+        set_reg(c, V0, R(V1) + 1);
+        store_byte(c, R(GP) + 0x2c0, R(V0));
+        set_reg(c, V0, R(V0) & 0xff);
+        R(V1) = 0x60;
+        guest_branch(c, true); /* j and its delay slot */
+    } else {
+        set_reg(c, V1, R(A0) & 7);
+        set_reg(c, V0, R(V1) << 2);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, R(V0) << 3);
+        set_reg(c, V1, R(A1) >> 3);
+        store_half(c, R(SP) + 0x10, R(V0));
+        set_reg(c, V0, R(V1) << 2);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, R(V0) << 3);
+        set_reg(c, V0, R(V0) + 0x100);
+        store_half(c, R(SP) + 0x12, R(V0));
+        set_reg(c, V0, 0x28);
+        set_reg(c, A0, R(SP) + 0x10);
+        set_reg(c, A1, 0x104);
+        set_reg(c, A2, 0xb4);
+        store_half(c, R(SP) + 0x14, R(V0));
+        MEM_W16(R(SP) + 0x16, (u16)R(V0));
+        guest_call(c, 0x800761dc, 0x800724c0); /* MoveImage */
+        load_byte(c, V0, R(GP) + 0x2c0);
+        set_reg(c, V1, 0x60);
+        set_reg(c, V0, R(V0) + 1);
+        store_byte(c, R(GP) + 0x2c0, R(V0));
+        set_reg(c, V0, R(V0) & 0xff);
+    }
+    if (!guest_branch(c, R(V0) != R(V1)))
+        store_byte(c, R(GP) + 0x2c0, 0);
+    guest_leave_ra(c, 0x20, 0x18);
+    return true;
+}
+/* Draw the event log: sort the five events at 0x800ca7e4 newest first, print the player's
+ * map cell and one line per event (who, by whom) into the text records at 0x800887bc,
+ * dropping events older than 6000 frames, and show the list when nothing hides it. */
+bool nc_psx2_800690F4(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x80);
+    store_word(c, R(SP) + 0x78, R(FP));
+    set_reg(c, FP, R(A0));
+    store_word(c, R(SP) + 0x6c, R(S5));
+    set_reg(c, S5, 0x14);
+    store_word(c, R(SP) + 0x68, R(S4));
+    set_address(c, S4, 0x800ca7e4);
+    store_word(c, R(SP) + 0x60, R(S2));
+    set_reg(c, S2, 0);
+    set_reg(c, T1, R(S4));
+    set_reg(c, A3, R(S4));
+    set_reg(c, T0, 0);
+    store_word(c, R(SP) + 0x7c, R(RA));
+    store_word(c, R(SP) + 0x74, R(S7));
+    store_word(c, R(SP) + 0x70, R(S6));
+    store_word(c, R(SP) + 0x64, R(S3));
+    store_word(c, R(SP) + 0x5c, R(S1));
+    store_word(c, R(SP) + 0x58, R(S0));
+    bool again;
+    do {
+        set_reg(c, AT, guest_hi(0x800ca7e8));
+        set_reg(c, AT, R(AT) + R(T0));
+        load_word(c, V0, R(AT) + lo(0x800ca7e8));
+        guest_nop(c);
+        if (!guest_branch(c, R(V0) == 0)) {
+            set_reg(c, S1, R(S2) + 1);
+            set_reg(c, V0, (s32)R(S1) < 5);
+            const bool last = R(V0) == 0;
+            R(A1) = R(S2);
+            if (!guest_branch(c, last)) {
+                set_reg(c, V0, R(S1) << 2);
+                set_reg(c, V0, R(V0) + R(S1));
+                set_reg(c, A0, R(V0) << 2);
+                bool more;
+                do {
+                    set_reg(c, AT, guest_hi(0x800ca7e8));
+                    set_reg(c, AT, R(AT) + R(A0));
+                    load_word(c, V0, R(AT) + lo(0x800ca7e8));
+                    guest_nop(c);
+                    const bool empty = R(V0) == 0;
+                    R(V0) = R(A1) << 2;
+                    if (!guest_branch(c, empty)) {
+                        set_reg(c, V0, R(V0) + R(A1));
+                        set_reg(c, V0, R(V0) << 2);
+                        set_reg(c, AT, guest_hi(0x800ca7f4));
+                        set_reg(c, AT, R(AT) + R(A0));
+                        load_word(c, V1, R(AT) + lo(0x800ca7f4));
+                        set_reg(c, AT, guest_hi(0x800ca7f4));
+                        set_reg(c, AT, R(AT) + R(V0));
+                        load_word(c, V0, R(AT) + lo(0x800ca7f4));
+                        guest_nop(c);
+                        set_reg(c, V1, (s32)R(V1) < (s32)R(V0));
+                        if (!guest_branch(c, R(V1) == 0))
+                            set_reg(c, A1, R(S1));
+                    }
+                    set_reg(c, S1, R(S1) + 1);
+                    set_reg(c, V0, (s32)R(S1) < 5);
+                    more = R(V0) != 0;
+                    R(A0) += 0x14;
+                } while (guest_branch(c, more));
+            }
+            /* Swap the newest remaining event into slot s2. */
+            set_reg(c, V0, R(A1) << 2);
+            set_reg(c, V0, R(V0) + R(A1));
+            set_reg(c, V0, R(V0) << 2);
+            set_reg(c, V0, R(V0) + R(T1));
+            const u32 newest = R(V0), slot = R(A3), temp = R(SP) + 0x38;
+            copy_event(c, temp, newest);
+            copy_event(c, newest, slot);
+            const unsigned regs[4] = {V0, V1, A0, A1};
+            for (unsigned i = 0; i < 4; i++)
+                load_word(c, regs[i], temp + 4 * i);
+            for (unsigned i = 0; i < 4; i++)
+                store_word(c, slot + 4 * i, R(regs[i]));
+            load_word(c, V0, temp + 0x10);
+            guest_nop(c);
+            store_word(c, slot + 0x10, R(V0));
+        }
+        set_reg(c, A3, R(A3) + 0x14);
+        set_reg(c, S2, R(S2) + 1);
+        set_reg(c, V0, (s32)R(S2) < 5);
+        again = R(V0) != 0;
+        R(T0) += 0x14;
+    } while (guest_branch(c, again));
+    /* The player's map cell. */
+    load_word_hi(c, V1, 0x800ce9c4);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x27c);
+    guest_nop(c);
+    set_reg(c, A2, sra(R(V0), 8));
+    if (!guest_branch(c, (s32)R(A2) >= 0))
+        set_reg(c, A2, R(A2) + 0x3ff);
+    load_word(c, V0, R(V1) + 0x284);
+    guest_nop(c);
+    set_reg(c, V0, sra(R(V0), 8));
+    {
+        const bool positive = (s32)R(V0) >= 0;
+        R(A2) = sra(R(A2), 10);
+        if (!guest_branch(c, positive))
+            set_reg(c, V0, R(V0) + 0x3ff);
+    }
+    set_address(c, A1, 0x80018f84);
+    set_reg(c, A3, sra(R(V0), 10));
+    set_reg(c, S1, 1);
+    set_reg(c, S2, 0);
+    set_reg(c, S6, R(SP) + 0x28);
+    set_address(c, S7, 0x80081850);
+    load_word_hi(c, A0, 0x800887bc);
+    R(S0) = R(S4) + 4;
+    guest_call(c, SPRINTF, 0x800692e4);
+    load_word_hi(c, V0, 0x800887c0);
+    set_reg(c, S3, 0x1c);
+    store_half_at(c, 0x800887c4, R(S5));
+    set_reg(c, S5, R(S5) + 0x12);
+    set_reg(c, V0, R(V0) | 1);
+    store_word_at(c, 0x800887c0, R(V0));
+    do {
+        load_word(c, V0, R(S0));
+        guest_nop(c);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_byte(c, V0, R(V0) + 0x388);
+            guest_nop(c);
+            set_reg(c, V0, R(V0) << 2);
+            set_reg(c, V0, R(V0) + R(S7));
+            load_word(c, A1, R(V0));
+            R(A0) = R(S6);
+            guest_call(c, STRCPY, 0x80069334);
+            load_word(c, V0, R(S4));
+            guest_nop(c);
+            const bool alone = R(V0) == 0;
+            R(A3) = R(S6);
+            if (!guest_branch(c, alone)) {
+                load_byte(c, V0, R(V0) + 0x388);
+                guest_nop(c);
+                set_reg(c, V0, R(V0) << 2);
+                set_reg(c, V0, R(V0) + R(S7));
+                load_word(c, A1, R(V0));
+                R(A0) = R(SP) + 0x18;
+                guest_call(c, STRCPY, 0x80069360);
+                set_reg(c, AT, guest_hi(0x800887bc));
+                set_reg(c, AT, R(AT) + R(S3));
+                load_word(c, A0, R(AT) + lo(0x800887bc));
+                store_word(c, R(SP) + 0x10, R(S6));
+                load_word(c, V0, R(S0) + 8);
+                set_address(c, A1, 0x80018f94);
+                store_word(c, R(SP) + 0x14, R(V0));
+                load_word(c, A2, R(S0) + 4);
+                R(A3) = R(SP) + 0x18;
+                guest_branch(c, true); /* j and its delay slot */
+            } else {
+                set_reg(c, AT, guest_hi(0x800887bc));
+                set_reg(c, AT, R(AT) + R(S3));
+                load_word(c, A0, R(AT) + lo(0x800887bc));
+                load_word(c, V0, R(S0) + 8);
+                set_address(c, A1, 0x80018fa4);
+                store_word(c, R(SP) + 0x10, R(V0));
+                load_word(c, A2, R(S0) + 4);
+            }
+            guest_call(c, SPRINTF, 0x800693b4);
+            load_word_hi(c, V0, 0x8008ef10);
+            load_word(c, V1, R(S0) + 0xc);
+            guest_nop(c);
+            set_reg(c, V0, R(V0) - R(V1));
+            set_reg(c, V0, (s32)R(V0) < 0x1771);
+            if (!guest_branch(c, R(V0) != 0))
+                store_word(c, R(S0), 0);
+            set_reg(c, AT, guest_hi(0x800887c4));
+            set_reg(c, AT, R(AT) + R(S3));
+            store_half(c, R(AT) + lo(0x800887c4), R(S5));
+            set_reg(c, S3, R(S3) + 0x1c);
+            set_reg(c, S1, R(S1) + 1);
+            set_reg(c, S5, R(S5) + 0x12);
+        }
+        set_reg(c, S2, R(S2) + 1);
+        set_reg(c, S0, R(S0) + 0x14);
+        set_reg(c, V0, (s32)R(S2) < 5);
+        again = R(V0) != 0;
+        R(S4) += 0x14;
+    } while (guest_branch(c, again));
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(A0) + 4);
+    set_reg(c, V0, 0x03000000);
+    set_reg(c, V0, R(V1) & R(V0));
+    if (guest_branch(c, R(V0) != 0))
+        goto out;
+    load_word(c, A0, R(A0));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x30);
+    {
+        const bool busy = R(V0) != 0;
+        R(V0) = 0xc0000000;
+        if (guest_branch(c, busy))
+            goto out;
+    }
+    set_reg(c, V0, 0xc0009840);
+    set_reg(c, V0, R(A0) & R(V0));
+    {
+        const bool busy = R(V0) != 0;
+        R(V0) = R(V1) & 0x40;
+        if (guest_branch(c, busy))
+            goto out;
+        const bool paused = R(V0) != 0;
+        R(V0) = R(V1) & 0x10;
+        if (guest_branch(c, paused))
+            goto out;
+        const bool shown = R(V0) != 0;
+        R(A0) = R(FP);
+        if (guest_branch(c, shown))
+            goto out;
+    }
+    set_address(c, A1, 0x80088868);
+    store_half(c, R(A1), R(S1));
+    set_reg(c, A1, R(A1) - 4);
+    R(A2) = 2;
+    guest_call(c, 0x80063b70, 0x8006946c);
+    {
+        const bool none = (s32)R(S1) <= 0;
+        R(S2) = 0;
+        if (!guest_branch(c, none)) {
+            set_reg(c, A0, UINT32_MAX);
+            set_reg(c, V1, 0);
+            bool more;
+            do {
+                set_reg(c, AT, guest_hi(0x800887d0));
+                set_reg(c, AT, R(AT) + R(V1));
+                store_word(c, R(AT) + lo(0x800887d0), R(A0));
+                set_reg(c, S2, R(S2) + 1);
+                set_reg(c, V0, (s32)R(S2) < (s32)R(S1));
+                more = R(V0) != 0;
+                R(V1) += 0x1c;
+            } while (guest_branch(c, more));
+        }
+    }
+out:
+    load_word(c, RA, R(SP) + 0x7c);
+    load_word(c, FP, R(SP) + 0x78);
+    for (unsigned reg = S7; reg + 1 > S0; reg--)
+        load_word(c, reg, R(SP) + 0x58 + 4 * (reg - S0));
+    set_reg(c, SP, R(SP) + 0x80);
+    guest_return(c);
+    return true;
+}
+/* sprintf(*s1, format, a2) after `routine` returns the value: one option line of 80063548. */
+static void format_option(CPUState *c, u32 routine, u32 resume, u32 format) {
+    guest_call(c, routine, resume);
+    load_word(c, A0, R(S1));
+    set_address(c, A1, format);
+    R(A2) = R(V0);
+    guest_call(c, SPRINTF, resume + 0x14);
+}
+
+/* a0 % 7 through the 0x92492493 reciprocal in s6, then 80063388(a0 & 0xff, *s1, which): one
+ * digit of the date line. a0 holds the dividend; `resume` follows the jal. */
+static void date_digit(CPUState *c, u32 which, u32 resume) {
+    nc_mult(c, R(A0), R(S6));
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, A2, which);
+    load_word(c, A1, R(S1));
+    set_reg(c, V0, sra(R(A0), 31));
+    set_reg(c, T0, c->hi);
+    set_reg(c, V1, R(T0) + R(A0));
+    set_reg(c, V1, sra(R(V1), 2));
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, A0, R(A0) - R(V0));
+    R(A0) &= 0xff;
+    guest_call(c, 0x80063388, resume);
+}
+
+/* Lay out the menu a0 (count at +4, 28-byte items at *a0): center the visible items
+ * vertically, fill in each item's value from the settings or the game state, format the
+ * dynamic texts, measure every line with the glyph widths and center it. */
+bool nc_psx2_80063548(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x58);
+    store_word(c, R(SP) + 0x44, R(S5));
+    set_reg(c, S5, R(A0));
+    store_word(c, R(SP) + 0x4c, R(S7));
+    set_reg(c, S7, 0x140);
+    store_word(c, R(SP) + 0x50, R(FP));
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, V1, 0x20000000);
+    store_word(c, R(SP) + 0x54, R(RA));
+    store_word(c, R(SP) + 0x48, R(S6));
+    for (unsigned reg = S4; reg + 1 > S0; reg--)
+        store_word(c, R(SP) + 0x30 + 4 * (reg - S0), R(reg));
+    load_word(c, V0, R(V0));
+    load_signed_half(c, A0, R(S5) + 4);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool narrow = R(V0) == 0;
+        R(FP) = 0x84;
+        if (!guest_branch(c, narrow)) {
+            set_reg(c, S7, 0x280);
+            set_reg(c, FP, 0x108);
+        }
+    }
+    load_word(c, S1, R(S5));
+    {
+        const bool empty = (s32)R(A0) <= 0;
+        R(S2) = 0;
+        if (!guest_branch(c, empty)) {
+            set_reg(c, A1, 0x02000000);
+            set_reg(c, V1, R(A0));
+            bool more;
+            do {
+                load_word(c, V0, R(S1) + 4);
+                guest_nop(c);
+                set_reg(c, V0, R(V0) & R(A1));
+                if (!guest_branch(c, R(V0) == 0))
+                    set_reg(c, A0, R(A0) - 1);
+                set_reg(c, S2, R(S2) + 1);
+                set_reg(c, V0, (s32)R(S2) < (s32)R(V1));
+                more = R(V0) != 0;
+                R(S1) += 0x1c;
+            } while (guest_branch(c, more));
+        }
+    }
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, V0, R(V0) + R(A0));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) - R(A0));
+    set_reg(c, V0, R(V0) << 1);
+    set_reg(c, V1, 0xf0);
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V1, sra(R(V1), 1));
+    set_reg(c, V0, R(V1) << 16);
+    set_reg(c, S3, sra(R(V0), 16));
+    load_word(c, S1, R(S5));
+    load_signed_half(c, V0, R(S5) + 4);
+    set_reg(c, S2, 0);
+    {
+        const bool empty = (s32)R(V0) <= 0;
+        MEM_W16(R(S5) + 8, (u16)R(V1));
+        if (guest_branch(c, empty))
+            goto done;
+    }
+    set_address(c, S4, 0x800cc006);
+    set_reg(c, S6, 0x92490000);
+    set_reg(c, S6, 0x92492493);
+    set_reg(c, S0, R(S1) + 8);
+    bool again;
+    do {
+        load_word(c, V1, R(S0) - 4);
+        set_reg(c, V0, 0x02000000);
+        set_reg(c, V0, R(V1) & R(V0));
+        {
+            const bool hidden = R(V0) != 0;
+            R(V0) = R(V1) & 0x20;
+            if (guest_branch(c, hidden))
+                goto next;
+        }
+        {
+            const bool plain = R(V0) == 0;
+            R(V0) = R(V1) & 0x40;
+            if (!guest_branch(c, plain)) {
+                /* A slider: its value from the settings, then centered with a fixed width. */
+                if (!guest_branch(c, R(V0) == 0)) {
+                    load_word(c, V0, R(GP) + 0x244);
+                    guest_nop(c);
+                    load_half(c, V0, R(V0) + 8);
+                    guest_nop(c);
+                    store_half(c, R(S0) + 8, R(V0));
+                }
+                load_word(c, V0, R(S0) - 4);
+                set_reg(c, V1, 0x00020000);
+                set_reg(c, V0, R(V0) & R(V1));
+                if (!guest_branch(c, R(V0) == 0)) {
+                    load_word(c, V0, R(GP) + 0x244);
+                    guest_nop(c);
+                    load_half(c, V0, R(V0) + 0xa);
+                    guest_nop(c);
+                    store_half(c, R(S0) + 8, R(V0));
+                }
+                load_word(c, V0, R(S0) - 4);
+                guest_nop(c);
+                set_reg(c, V0, R(V0) & 0x80);
+                const bool no_text = R(V0) == 0;
+                R(V1) = R(S3) + 6;
+                if (!guest_branch(c, no_text)) {
+                    load_word(c, V0, R(GP) + 0x244);
+                    set_address(c, A1, 0x8008ef68);
+                    load_half(c, V0, R(V0) + 0xc);
+                    load_word(c, A0, R(S0) + 0x14);
+                    set_reg(c, A2, R(V0) << 16);
+                    set_reg(c, A2, sra(R(A2), 16));
+                    MEM_W16(R(S0) + 8, (u16)R(V0));
+                    guest_call(c, SPRINTF, 0x800636c4);
+                    set_reg(c, V1, R(S3) + 6);
+                }
+                set_reg(c, S3, R(S3) + 0x16);
+                set_reg(c, V0, R(S7) - R(FP));
+                set_reg(c, V0, sra(R(V0), 1));
+                store_half(c, R(S0) + 2, R(V0));
+                MEM_W16(R(S0), (u16)R(V1));
+                guest_branch(c, true); /* j and its delay slot */
+                goto next;
+            }
+        }
+        set_reg(c, V0, R(V1) & 0x800);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_word(c, V0, R(GP) + 0x244);
+            guest_nop(c);
+            load_byte(c, V0, R(V0) + 0x18);
+            guest_nop(c);
+            store_half(c, R(S0) + 8, R(V0));
+        }
+        load_word(c, V0, R(S0) - 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x1000);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_word(c, V0, R(GP) + 0x244);
+            guest_nop(c);
+            load_byte(c, V0, R(V0) + 0x19);
+            guest_nop(c);
+            store_half(c, R(S0) + 0xa, R(V0));
+        }
+        load_word(c, V0, R(S0) - 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x200);
+        if (!guest_branch(c, R(V0) == 0))
+            format_option(c, 0x80052c40, 0x80063744, 0x80018e2c);
+        load_word(c, V0, R(S0) - 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x100);
+        if (!guest_branch(c, R(V0) == 0))
+            format_option(c, 0x80052bd8, 0x80063774, 0x80018e40);
+        load_word(c, V0, R(S0) - 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x400);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_word(c, A0, R(S1));
+            set_reg(c, A2, guest_hi(0x800cc014));
+            load_signed_half(c, A2, 0x800cc014);
+            set_reg(c, A3, guest_hi(0x800cc016));
+            load_signed_half(c, A3, 0x800cc016);
+            set_address(c, A1, 0x80018e50);
+            guest_call(c, SPRINTF, 0x800637c0);
+        }
+        load_word(c, V0, R(S0) - 4);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) & 0x2000);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_signed_half(c, V1, R(S0) + 8);
+            load_word(c, A0, R(S1));
+            set_reg(c, V0, R(V1) << 1);
+            set_reg(c, V0, R(V0) + R(V1));
+            set_reg(c, V0, R(V0) << 2);
+            set_reg(c, AT, guest_hi(0x800818e8));
+            set_reg(c, AT, R(AT) + R(V0));
+            load_word(c, A2, R(AT) + lo(0x800818e8));
+            set_address(c, A1, 0x80018e14);
+            guest_call(c, SPRINTF, 0x80063804);
+        }
+        load_word(c, V0, R(S0) - 4);
+        set_reg(c, V1, 0x00100000);
+        set_reg(c, V0, R(V0) & R(V1));
+        {
+            const bool no_date = R(V0) == 0;
+            R(A2) = 0;
+            if (!guest_branch(c, no_date)) {
+                /* The cheat code line: eight digits from the frame count and settings. */
+                set_reg(c, V0, guest_hi(0x800d7c22));
+                load_byte(c, V0, 0x800d7c22);
+                load_word(c, A1, R(S1));
+                set_reg(c, A0, guest_hi(0x8008ee9c));
+                load_signed_half(c, A0, 0x8008ee9c);
+                set_reg(c, V0, R(V0) & 1);
+                set_reg(c, V0, R(V0) << 2);
+                set_reg(c, A0, R(A0) + 1);
+                set_reg(c, A0, R(A0) & 0x18);
+                set_reg(c, A0, sra(R(A0), 3));
+                R(A0) |= R(V0);
+                guest_call(c, 0x80063388, 0x80063848);
+                set_reg(c, A2, 1);
+                set_reg(c, A0, guest_hi(0x8008ee9c));
+                load_byte(c, A0, 0x8008ee9c);
+                load_word(c, A1, R(S1));
+                set_reg(c, A0, R(A0) + 1);
+                R(A0) &= 7;
+                guest_call(c, 0x80063388, 0x80063864);
+                load_signed_half(c, V0, R(S4));
+                guest_nop(c);
+                set_reg(c, V0, (s32)R(V0) < 0x20);
+                const bool small = R(V0) != 0;
+                R(A2) = 2;
+                if (!guest_branch(c, small)) {
+                    set_reg(c, V0, 0x1f);
+                    store_half(c, R(S4), R(V0));
+                }
+                load_half(c, A0, R(S4));
+                load_word(c, A1, R(S1));
+                set_reg(c, A0, R(A0) & 0x1c);
+                R(A0) >>= 2;
+                guest_call(c, 0x80063388, 0x80063894);
+                set_reg(c, A2, 3);
+                load_byte(c, V0, R(S4));
+                load_word(c, A1, R(S1));
+                load_half(c, A0, R(S4) - 0x10);
+                set_reg(c, V0, R(V0) & 3);
+                set_reg(c, V0, R(V0) << 1);
+                set_reg(c, A0, R(A0) & 2);
+                set_reg(c, A0, 0 < R(A0));
+                R(A0) |= R(V0);
+                guest_call(c, 0x80063388, 0x800638bc);
+                load_byte(c, V0, R(S4) - 0x10);
+                guest_nop(c);
+                set_reg(c, A1, R(V0) & 1);
+                load_word(c, V0, R(GP) + 0x244);
+                set_reg(c, V1, 0x08000000);
+                load_word(c, V0, R(V0) + 4);
+                guest_nop(c);
+                set_reg(c, V0, R(V0) & R(V1));
+                const bool plain = R(V0) == 0;
+                R(A0) = R(A1);
+                if (!guest_branch(c, plain))
+                    set_reg(c, A0, R(A1) | 4);
+                set_reg(c, A0, R(A0) & 0xff);
+                load_word(c, A1, R(S1));
+                R(A2) = 4;
+                guest_call(c, 0x80063388, 0x800638f8);
+                set_reg(c, A0, guest_hi(0x8008ee9c));
+                load_signed_half(c, A0, 0x8008ee9c);
+                load_signed_half(c, V0, R(S4));
+                guest_nop(c);
+                set_reg(c, A0, R(A0) + R(V0));
+                date_digit(c, 5, 0x80063940);
+                set_reg(c, V0, guest_hi(0x800cbff6));
+                load_signed_half(c, V0, 0x800cbff6);
+                set_reg(c, A0, guest_hi(0x8008ee9c));
+                load_signed_half(c, A0, 0x8008ee9c);
+                set_reg(c, V0, R(V0) + 2);
+                set_reg(c, A0, R(A0) + R(V0));
+                date_digit(c, 6, 0x8006398c);
+                load_signed_half(c, A0, R(S4));
+                set_reg(c, V0, guest_hi(0x800cbff6));
+                load_signed_half(c, V0, 0x800cbff6);
+                guest_nop(c);
+                set_reg(c, A0, R(A0) + R(V0));
+                date_digit(c, 7, 0x800639d4);
+                load_word(c, V0, R(S1));
+                guest_nop(c);
+                store_byte(c, R(V0) + 8, 0);
+            }
+        }
+        load_word(c, V0, R(S0) - 4);
+        set_reg(c, V1, 0x00200000);
+        set_reg(c, V0, R(V0) & R(V1));
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_word(c, V0, R(S1));
+            set_address(c, A2, 0x80018e64);
+            const unsigned regs[3] = {V1, A0, A1};
+            for (unsigned i = 0; i < 3; i++) {
+                load_left(c, regs[i], R(A2) + 4 * i + 3);
+                load_right(c, regs[i], R(A2) + 4 * i);
+            }
+            for (unsigned i = 0; i < 3; i++) {
+                store_left(c, R(V0) + 4 * i + 3, R(regs[i]));
+                store_right(c, R(V0) + 4 * i, R(regs[i]));
+            }
+            load_signed_byte(c, V1, R(A2) + 0xc);
+            load_signed_byte(c, A0, R(A2) + 0xd);
+            store_byte(c, R(V0) + 0xc, R(V1));
+            store_byte(c, R(V0) + 0xd, R(A0));
+            load_word(c, V0, R(GP) + 0x244);
+            guest_nop(c);
+            load_word(c, V0, R(V0) + 4);
+            set_reg(c, V1, 0x08000000);
+            set_reg(c, V0, R(V0) & R(V1));
+            if (!guest_branch(c, R(V0) == 0)) {
+                load_word(c, A0, R(S1));
+                set_address(c, A1, 0x8008ef70);
+                guest_branch(c, true); /* j and its nop delay slot */
+            } else {
+                load_word(c, A0, R(S1));
+                set_address(c, A1, 0x8008ef78);
+            }
+            guest_call(c, 0x8007297c, 0x80063a84); /* strcat */
+        }
+        /* Measure the line and center it. */
+        load_word(c, V1, R(S1));
+        set_reg(c, A1, 0);
+        load_byte(c, A0, R(V1));
+        guest_nop(c);
+        {
+            const bool empty = R(A0) == 0;
+            R(V1) += 1;
+            if (!guest_branch(c, empty)) {
+                bool more;
+                do {
+                    set_reg(c, V0, R(A0) & 0xff);
+                    load_byte(c, A0, R(V1));
+                    set_reg(c, AT, guest_hi(0x80086700));
+                    set_reg(c, AT, R(AT) + R(V0));
+                    load_byte(c, V0, R(AT) + lo(0x80086700));
+                    set_reg(c, V1, R(V1) + 1);
+                    more = R(A0) != 0;
+                    R(A1) += R(V0);
+                } while (guest_branch(c, more));
+            }
+        }
+        load_word(c, V0, R(GP) + 0x244);
+        guest_nop(c);
+        load_word(c, V0, R(V0));
+        set_reg(c, V1, 0x20000000);
+        set_reg(c, V0, R(V0) & R(V1));
+        {
+            const bool narrow = R(V0) == 0;
+            R(V0) = R(S7) - R(A1);
+            if (!guest_branch(c, narrow)) {
+                set_reg(c, A1, R(A1) << 1);
+                set_reg(c, V0, R(S7) - R(A1));
+            }
+        }
+        set_reg(c, V1, R(V0) >> 31);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, sra(R(V0), 1));
+        store_half(c, R(S0) + 2, R(V0));
+        load_word(c, V0, R(S0) - 4);
+        set_reg(c, V1, 0x01000000);
+        store_half(c, R(S0) + 4, R(A1));
+        store_word(c, R(S0) + 0x10, 0);
+        set_reg(c, V0, R(V0) & R(V1));
+        {
+            const bool fixed = R(V0) != 0;
+            MEM_W32(R(S0) + 0xc, 0);
+            if (!guest_branch(c, fixed)) {
+                store_half(c, R(S0), R(S3));
+                set_reg(c, S3, R(S3) + 0x16);
+            }
+        }
+    next:
+        set_reg(c, S2, R(S2) + 1);
+        set_reg(c, S0, R(S0) + 0x1c);
+        load_signed_half(c, V0, R(S5) + 4);
+        guest_nop(c);
+        set_reg(c, V0, (s32)R(S2) < (s32)R(V0));
+        again = R(V0) != 0;
+        R(S1) += 0x1c;
+    } while (guest_branch(c, again));
+done:
+    set_reg(c, A0, R(S5));
+    R(A1) = 0x10;
+    guest_call(c, 0x80063058, 0x80063b3c);
+    load_word(c, RA, R(SP) + 0x54);
+    load_word(c, FP, R(SP) + 0x50);
+    for (unsigned reg = S7; reg + 1 > S0; reg--)
+        load_word(c, reg, R(SP) + 0x30 + 4 * (reg - S0));
+    set_reg(c, SP, R(SP) + 0x58);
+    guest_return(c);
+    return true;
+}

@@ -83,15 +83,15 @@ static void fill_region(bool randomize_globals) {
 static CPUState state(int budget) {
     CPUState c = {0};
     for (unsigned r = 1; r < 32; r++)
-        c.r[r] = next(); /* registers a routine only overwrites: any bit pattern */
+        c.r[r] = next();               /* registers a routine only overwrites: any bit pattern */
     for (unsigned r = 2; r <= 25; r++) /* values a routine may read or follow */
         c.r[r] = value();
     for (unsigned r = 4; r <= 7; r++) /* arguments: mostly pointers */
         if (next() % 3)
             c.r[r] = pointer();
-    c.r[28] = REGION + 0x1000;                    /* $gp */
-    c.r[29] = REGION + REGION_SIZE - 0x100;       /* $sp */
-    c.r[31] = 0x80010000;                         /* return into the launcher */
+    c.r[28] = REGION + 0x1000;              /* $gp */
+    c.r[29] = REGION + REGION_SIZE - 0x100; /* $sp */
+    c.r[31] = 0x80010000;                   /* return into the launcher */
     c.budget = budget;
     return c;
 }
@@ -760,7 +760,12 @@ static bool drives_hardware(u32 entry) {
     case 0x800623CCu: /* and shutdown */
         return true;
     default:
-        return false;
+        /* G3: the sound driver and CD audio, the display and fade routines, the memory card
+         * files, the level loaders and the screen melt (src/decomp/psx2_game_g3.c). */
+        return (entry >= 0x8006A89Cu && entry < 0x8006CDE8u) ||
+               (entry >= 0x8006D11Cu && entry < 0x8006E240u) ||
+               (entry >= 0x80070BECu && entry < 0x80071114u) ||
+               (entry >= 0x800724F0u && entry < 0x80072818u + 4);
     }
 }
 
