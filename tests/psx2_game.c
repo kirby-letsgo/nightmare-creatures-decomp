@@ -92,10 +92,65 @@ static CPUState state(int budget) {
     return c;
 }
 
+/* A small acyclic hierarchy of 0x60-byte nodes linked like the game's model trees, by the next
+ * sibling at +4 and the first child at +0xC; every other field keeps its random contents. */
+static u32 tree_node(u32 *free, int depth) {
+    const u32 node = *free;
+    *free += 0x60;
+    MEM_W32(node + 4, 0);
+    MEM_W32(node + 0xc, 0);
+    if (depth > 0 && next() % 2)
+        MEM_W32(node + 0xc, tree_node(free, depth - 1));
+    if (depth > 0 && next() % 2)
+        MEM_W32(node + 4, tree_node(free, depth - 1));
+    return node;
+}
+
+static u32 tree(void) {
+    u32 free = pointer();
+    return tree_node(&free, 3);
+}
+
+/* A loop count: -1 to 6. */
+static u32 count(void) {
+    return (u32)((s32)(next() % 8) - 1);
+}
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
     switch (entry) {
+    case 0x80039DD0u: /* walks the model tree of the actor's model (+0x20, then +4) */
+        if (next() % 4) {
+            const u32 model = pointer();
+            MEM_W32(c->r[4] + 0x20, model);
+            MEM_W32(model + 4, next() % 4 ? tree() : 0);
+        }
+        break;
+    case 0x80039E68u: /* model tree walks */
+    case 0x8005162Cu:
+        c->r[5] = tree();
+        break;
+    case 0x80045440u:
+    case 0x80045554u:
+        c->r[4] = tree();
+        break;
+    case 0x80049654u: /* loops over a1 entries */
+    case 0x80049A8Cu:
+        c->r[5] = count();
+        break;
+    case 0x8003C778u: /* the actor list counts at 0x800D4BB0 and 0x8008EEF0 */
+    case 0x8003C838u:
+        MEM_W32(0x800d4bb0u, count());
+        MEM_W32(0x8008eef0u, count());
+        break;
+    case 0x80052D78u: /* the count at 0x800D4284 */
+        MEM_W32(0x800d4284u, count());
+        break;
+    case 0x8004F134u: /* a1 becomes the trigger 0x8002D580 runs: an inactive one */
+        c->r[5] = pointer();
+        MEM_W32(c->r[5], 0);
+        break;
     case 0x800538D8u: /* the outer loop reuses the inner index, so keep it to one pass */
         c->r[6] = (u32)((s32)(next() % 3) - 1);
         break;
