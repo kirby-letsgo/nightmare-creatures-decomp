@@ -1,0 +1,24 @@
+# Handwritten code from src/decomp/psx2_spu.* spliced into generated functions.
+
+include decomp/psx2_spu.h
+
+psx2_exe  8006CBC8  entry  nc_psx2_snd_mute_wrapper(c, 0x8006cbc8, 0)
+psx2_exe  8006CBE8  entry  nc_psx2_snd_mute_wrapper(c, 0x8006cbe8, 1)
+psx2_exe  8007B9E4  entry  nc_psx2_snd_set_mute(c)
+psx2_exe  8007BBB8  entry  nc_psx2_spu_init(c)
+psx2_exe  8007BE4C  entry  nc_psx2_spu_write_by_io(c)
+psx2_exe  8007C1A4  entry  nc_psx2_spu_transfer(c)
+psx2_exe  8007C814  entry  nc_psx2_spu_set_mute(c)
+psx2_exe  8007C86C  entry  nc_psx2_spu_init_malloc(c)
+psx2_exe  8007C8C0  entry  nc_psx2_spu_malloc(c)
+psx2_exe  8007CB88  entry  nc_psx2_spu_collect_garbage(c)
+psx2_exe  8007CE88  entry  nc_psx2_spu_set_key(c)
+psx2_exe  8007D08C  entry  nc_psx2_spu_get_key_status(c)
+psx2_exe  8007D120  entry  nc_psx2_spu_read(c)
+psx2_exe  8007D180  entry  nc_psx2_spu_set_transfer_start(c)
+psx2_exe  8007D1D4  entry  nc_psx2_spu_set_transfer_mode(c)
+psx2_exe  8007D208  entry  nc_psx2_spu_is_transfer_completed(c)
+psx2_exe  8007D2B0  entry  nc_psx2_spu_set_common_attr(c)
+psx2_exe  8007D644  entry  nc_psx2_spu_set_voice_attr(c)
+psx2_exe  8007DCC8  entry  nc_psx2_spu_note_to_pitch(c)
+psx2_exe  8007DDB8  entry  nc_psx2_spu_pitch_to_note(c)
