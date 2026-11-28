@@ -994,7 +994,7 @@ static bool check_stack_switch(void) {
     start.r[29] = 0x801ffe00;
     start.r[31] = 0x80010000;
     start.budget = 4;
-    if (!compare(start, 0x80010a40, nc_launcher_switch_stack, 3))
+    if (!compare(start, 0x80010a40, nc_launcher_switch_stack, 0))
         return false;
 
     /* Returning from a stack switch crosses the interpreter's frame boundary

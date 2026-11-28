@@ -1229,6 +1229,10 @@ static int check(const Routine *r) {
             usable = reference_finishes(start, r->entry);
             if (!usable)
                 break;
+            if (getenv("NC_TEST_VERBOSE")) {
+                printf("  seed %u, budget %d\n", s, list[b]);
+                fflush(stdout);
+            }
             const bool ok = machine ? compare_machine(start, r->entry, r->routine)
                                     : compare(start, r->entry, r->routine, 1);
             if (!ok) {
@@ -1252,6 +1256,8 @@ static int check(const Routine *r) {
  * the interpreter on random state fails alone instead of ending the run. */
 static bool isolated_check(const Routine *r) {
 #ifndef _WIN32
+    if (getenv("NC_TEST_INLINE")) /* for a debugger: run in this process */
+        return check(r) == CHECK_PASSED;
     fflush(stdout);
     pid_t child = fork();
     if (child == 0) {

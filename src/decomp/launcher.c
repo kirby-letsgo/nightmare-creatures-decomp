@@ -219,13 +219,16 @@ bool nc_launcher_convert_case(CPUState *c, bool upper) {
     return true;
 }
 
-/* Return the previous stack pointer and install the caller's stack. */
+/* Return the previous stack pointer and install the caller's stack. This never falls back to
+ * the interpreter: an interpreted call only ends when the caller's sp comes back, which a
+ * stack switch never does, so it charges and polls like the original instead. */
 bool nc_launcher_switch_stack(CPUState *c) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
     R(2) = R(29);
+    NC_POLL(c, NC_INSN_CYCLES);
     R(29) = R(4);
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES); /* jr ra with the delay slot */
     return true;
 }
 

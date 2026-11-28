@@ -262,7 +262,7 @@ static bool check_sprintf(void) {
  * interpreter's frame boundary, so that case supplies the boundary explicitly. */
 static bool check_set_sp(void) {
     CPUState start = arguments(0x801fef00, 2, 3, 4);
-    if (!compare(start, SET_SP, nc_launcher_switch_stack, 3))
+    if (!compare(start, SET_SP, nc_launcher_switch_stack, 0))
         return false;
     start = arguments(0x801ff000, 2, 3, 4096);
     CPUState native = start;
