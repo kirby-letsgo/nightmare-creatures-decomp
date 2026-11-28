@@ -812,7 +812,9 @@ static bool drives_hardware(u32 entry) {
         return (entry >= 0x8006A89Cu && entry < 0x8006CDE8u) ||
                (entry >= 0x8006D11Cu && entry < 0x8006E240u) ||
                (entry >= 0x80070BECu && entry < 0x80071114u) ||
-               (entry >= 0x800724F0u && entry < 0x80072818u + 4);
+               (entry >= 0x800724F0u && entry < 0x80072818u + 4) ||
+               entry == 0x80062874u || /* G2: display and VRAM init */
+               entry == 0x80071114u || entry == 0x80071808u; /* G1: memory card screens */
     }
 }
 
