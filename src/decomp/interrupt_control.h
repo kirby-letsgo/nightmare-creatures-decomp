@@ -265,19 +265,19 @@ static inline bool stop_driver_interrupts(CPUState *c, const InterruptControlLay
         R(31) = layout->stop + 0x2c;
         NC_POLL(c, 2);
         nc_call(c, layout->enter_critical); /* EnterCriticalSection */
-        set_reg(c, 2, (layout->state & 0xffff0000u));
+        set_reg(c, 2, (layout->ports + 4 + 0x8000u) & 0xffff0000u);
         load_word(c, 2, layout->ports + 4); /* I_MASK */
-        set_reg(c, 4, (layout->state & 0xffff0000u));
+        set_reg(c, 4, (layout->ports + 8 + 0x8000u) & 0xffff0000u);
         load_word(c, 4, layout->ports + 8); /* DPCR */
         R(3) = MEM_R16(R(2));
         NC_POLL(c, NC_LOAD_CYCLES);
-        set_reg(c, 1, (layout->state & 0xffff0000u));
+        set_reg(c, 1, (layout->state + 0x32 + 0x8000u) & 0xffff0000u);
         MEM_W16(layout->state + 0x32, (u16)R(3));
         NC_POLL(c, 1);
         load_word(c, 3, R(4));
-        set_reg(c, 4, (layout->state & 0xffff0000u));
+        set_reg(c, 4, (layout->ports + 0x8000u) & 0xffff0000u);
         load_word(c, 4, layout->ports); /* I_STAT */
-        set_reg(c, 1, (layout->state & 0xffff0000u));
+        set_reg(c, 1, (layout->state + 0x34 + 0x8000u) & 0xffff0000u);
         MEM_W32(layout->state + 0x34, R(3));
         NC_POLL(c, 1);
         MEM_W16(R(2), 0);
@@ -287,7 +287,7 @@ static inline bool stop_driver_interrupts(CPUState *c, const InterruptControlLay
         NC_POLL(c, 1);
         MEM_W16(R(4), (u16)R(2));
         NC_POLL(c, 1);
-        set_reg(c, 4, (layout->state & 0xffff0000u));
+        set_reg(c, 4, (layout->ports + 8 + 0x8000u) & 0xffff0000u);
         load_word(c, 4, layout->ports + 8);
         set_reg(c, 3, 0x77770000);
         load_word(c, 2, R(4));
@@ -327,9 +327,9 @@ static inline bool restart_driver_interrupts(CPUState *c, const InterruptControl
         R(4) = R(16) + 0x38;
         NC_POLL(c, 2);
         nc_call(c, layout->install_hook); /* HookEntryInt */
-        set_reg(c, 4, (layout->state & 0xffff0000u));
+        set_reg(c, 4, (layout->ports + 4 + 0x8000u) & 0xffff0000u);
         load_word(c, 4, layout->ports + 4);
-        set_reg(c, 3, (layout->state & 0xffff0000u));
+        set_reg(c, 3, (layout->state + 0x32 + 0x8000u) & 0xffff0000u);
         R(3) = MEM_R16(layout->state + 0x32);
         NC_POLL(c, NC_LOAD_CYCLES);
         set_reg(c, 2, 1);
@@ -337,9 +337,9 @@ static inline bool restart_driver_interrupts(CPUState *c, const InterruptControl
         NC_POLL(c, 1);
         MEM_W16(R(4), (u16)R(3));
         NC_POLL(c, 1);
-        set_reg(c, 3, (layout->state & 0xffff0000u));
+        set_reg(c, 3, (layout->ports + 8 + 0x8000u) & 0xffff0000u);
         load_word(c, 3, layout->ports + 8);
-        set_reg(c, 2, (layout->state & 0xffff0000u));
+        set_reg(c, 2, (layout->state + 0x34 + 0x8000u) & 0xffff0000u);
         load_word(c, 2, layout->state + 0x34);
         NC_POLL(c, 1);
         MEM_W32(R(3), R(2));

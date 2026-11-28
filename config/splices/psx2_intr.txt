@@ -1,0 +1,11 @@
+# Handwritten code from src/decomp/psx2_intr.* spliced into generated functions.
+
+include decomp/psx2_intr.h
+
+psx2_exe  800743B0  entry  nc_psx2_start_interrupts(c)
+psx2_exe  80074418  entry  nc_psx2_resume_interrupt_start(c)
+psx2_exe  8007448C  entry  nc_psx2_dispatch_interrupts(c)
+psx2_exe  80074674  entry  nc_psx2_set_interrupt_handler(c)
+psx2_exe  800747C8  entry  nc_psx2_stop_interrupts(c)
+psx2_exe  80074874  entry  nc_psx2_restart_interrupts(c)
+psx2_exe  8007E790  entry  nc_psx2_get_cd_interrupt(c)

@@ -1,0 +1,14 @@
+# Handwritten code from src/decomp/psx2_cd.* spliced into generated functions.
+
+include decomp/psx2_cd.h
+
+psx2_exe  8007ED08  entry  nc_psx2_cd_sync(c)
+psx2_exe  8007EF88  entry  nc_psx2_cd_ready(c)
+psx2_exe  8007F254  entry  nc_psx2_cd_write_command(c)
+psx2_exe  8007FB04  entry  nc_psx2_cd_data_sync(c)
+psx2_exe  8007FE60  entry  nc_psx2_cd_search_file(c)
+psx2_exe  80080164  entry  nc_psx2_cd_load_paths(c)
+psx2_exe  80080440  entry  nc_psx2_cd_search_directory(c)
+psx2_exe  800804E8  entry  nc_psx2_cd_cache_directory(c)
+psx2_exe  8008082C  entry  nc_psx2_cd_read_callback(c)
+psx2_exe  80080A50  entry  nc_psx2_cd_read_retry(c)
