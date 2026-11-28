@@ -1158,3 +1158,274 @@ bool nc_psx2_8005AAA4(CPUState *c) {
     guest_return(c);
     return true;
 }
+
+/* 100 * (s16 at 0x800D4C20) / (s16 at 0x800D4C22), or 100 when the divisor is zero. The
+ * compiler's divide traps cannot fire: the divisor is nonzero and the dividend is at most
+ * 100 * 32768 in magnitude. */
+bool nc_psx2_80052BD8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, A0, guest_hi(0x800d4c22));
+    load_signed_half(c, A0, 0x800d4c22);
+    guest_nop(c);
+    const bool none = R(A0) == 0;
+    R(V0) = 0x64;
+    if (!guest_branch(c, none)) {
+        set_reg(c, V1, guest_hi(0x800d4c20));
+        load_signed_half(c, V1, 0x800d4c20);
+        guest_nop(c);
+        set_reg(c, V0, R(V1) << 1);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, R(V0) << 3);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, R(V0) << 2);
+        nc_div(c, R(V0), R(A0));
+        NC_POLL(c, NC_INSN_CYCLES);
+        guest_branch(c, R(A0) != 0); /* bnez over break 7 */
+        set_reg(c, AT, (u32)-1);
+        const bool not_minus_one = R(A0) != R(AT);
+        R(AT) = 0x80000000;
+        if (!guest_branch(c, not_minus_one))
+            guest_branch(c, R(V0) != R(AT)); /* bne over break 6 */
+        set_reg(c, V0, c->lo);
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80066910(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, A2, 0x7fff0000);
+    set_reg(c, A2, R(A2) | 0xffff);
+    set_reg(c, A1, 0xbfff0000);
+    set_reg(c, A1, R(A1) | 0xffff);
+    set_reg(c, A3, 0xffff0000);
+    load_word(c, A0, R(GP) + 0x244);
+    set_reg(c, A3, R(A3) | 0x7fff);
+    load_word(c, V0, R(A0));
+    set_reg(c, V1, (u32)-0x4001);
+    set_reg(c, V0, R(V0) & R(V1));
+    set_reg(c, V0, R(V0) & R(A2));
+    set_reg(c, V0, R(V0) & R(A1));
+    set_reg(c, A1, (u32)-0x41);
+    set_reg(c, V0, R(V0) & R(A1));
+    set_reg(c, V1, (u32)-0x801);
+    set_reg(c, V0, R(V0) & R(V1));
+    set_reg(c, V1, (u32)-0x1001);
+    set_reg(c, V0, R(V0) & R(V1));
+    load_word(c, V1, R(A0) + 4);
+    set_reg(c, V0, R(V0) & R(A3));
+    store_word(c, R(A0), R(V0));
+    set_reg(c, V0, (u32)-0x11);
+    set_reg(c, V1, R(V1) & R(A1));
+    set_reg(c, V1, R(V1) & R(V0));
+    MEM_W32(R(A0) + 4, R(V1));
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80057B1C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word_hi(c, V0, 0x800cf694);
+    guest_nop(c);
+    const bool off = R(V0) == 0;
+    MEM_W32(R(A1) + 0xc, R(V0));
+    if (!guest_branch(c, off)) {
+        set_reg(c, V0, 1);
+        store_half(c, R(A1), R(V0));
+        set_reg(c, V0, 6);
+        store_half(c, R(A1) + 2, R(V0));
+        load_half(c, V0, R(A0));
+        guest_nop(c);
+        store_half(c, R(A1) + 0x10, R(V0));
+        load_half(c, V0, R(A0) + 2);
+        guest_nop(c);
+        store_half(c, R(A1) + 0x12, R(V0));
+        load_half(c, V1, R(A0) + 4);
+        set_reg(c, V0, 0x100);
+        store_half(c, R(A1) + 0x2c, R(V0));
+        store_half(c, R(A1) + 0x2a, R(V0));
+        store_half(c, R(A1) + 0x28, R(V0));
+        set_reg(c, V0, 0x80);
+        store_word(c, R(A1) + 0x40, R(A2));
+        store_word(c, R(A1) + 0x3c, 0);
+        store_half(c, R(A1) + 0x30, R(V0));
+        store_half(c, R(A1) + 0x14, R(V1));
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8005866C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word_hi(c, V0, 0x800cf6ac);
+    guest_nop(c);
+    const bool off = R(V0) == 0;
+    MEM_W32(R(A1) + 0xc, R(V0));
+    if (!guest_branch(c, off)) {
+        load_half(c, V0, R(A0));
+        guest_nop(c);
+        store_half(c, R(A1) + 0x10, R(V0));
+        load_half(c, V0, R(A0) + 2);
+        guest_nop(c);
+        store_half(c, R(A1) + 0x12, R(V0));
+        load_half(c, V1, R(A0) + 4);
+        set_reg(c, V0, 1);
+        store_half(c, R(A1), R(V0));
+        set_reg(c, V0, 0x17);
+        store_half(c, R(A1) + 2, R(V0));
+        set_reg(c, V0, R(A3));
+        store_half(c, R(A1) + 0x30, 0);
+        store_half(c, R(A1) + 0x32, 0);
+        store_half(c, R(A1) + 0x34, 0);
+        store_half(c, R(A1) + 0x2c, R(V0));
+        store_half(c, R(A1) + 0x2a, R(V0));
+        store_half(c, R(A1) + 0x28, R(V0));
+        store_word(c, R(A1) + 0x40, 0);
+        store_half(c, R(A1) + 0x14, R(V1));
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8001CF6C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, V1, 0xf83b0000);
+    load_word(c, A0, R(GP) + 0x244);
+    set_reg(c, V1, R(V1) | 0xf87f);
+    load_word(c, V0, R(A0));
+    set_reg(c, A2, (u32)-1);
+    set_reg(c, V0, R(V0) & R(V1));
+    store_word(c, R(A0), R(V0));
+    load_word_hi(c, V1, 0x800d4c60);
+    set_reg(c, A1, 0xff0);
+    set_reg(c, V0, R(V0) | R(V1));
+    store_word(c, R(A0), R(V0));
+    set_reg(c, V0, 0x12c);
+    store_word_at(c, 0x800d4c5c, R(V0));
+    store_word_at(c, 0x800d4c58, 0);
+    store_word_at(c, 0x800d4c64, 0);
+    store_word_at(c, 0x800d7c08, 0);
+    bool again;
+    do {
+        set_reg(c, AT, guest_hi(0x800d4e30));
+        set_reg(c, AT, R(AT) + R(A1));
+        store_half(c, R(AT) + lo(0x800d4e30), R(A2));
+        set_reg(c, A1, R(A1) - 0x10);
+        again = (s32)R(A1) >= 0;
+    } while (guest_branch(c, again));
+    guest_return(c);
+    return true;
+}
+
+/* Queue (a0, a1, a3, a2 * 16) in the 16-entry table at 0x800CC368 unless the actor is
+ * flagged 0x21000000. */
+bool nc_psx2_8005F2BC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(A0) + 0x2cc);
+    set_reg(c, V1, 0x21000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (!guest_branch(c, R(V0) != 0)) {
+        load_word(c, V1, R(GP) + 0x16c);
+        guest_nop(c);
+        set_reg(c, V0, (s32)R(V1) < 0x10);
+        const bool full = R(V0) == 0;
+        R(V0) = R(V1) << 1;
+        if (!guest_branch(c, full)) {
+            set_reg(c, V0, R(V0) + R(V1));
+            set_reg(c, V0, R(V0) << 2);
+            set_reg(c, V1, R(V1) + 1);
+            store_word(c, R(GP) + 0x16c, R(V1));
+            set_reg(c, V1, R(A2) << 4);
+            set_reg(c, AT, guest_hi(0x800cc368));
+            set_reg(c, AT, R(AT) + R(V0));
+            store_word(c, R(AT) + lo(0x800cc368), R(A0));
+            set_reg(c, AT, guest_hi(0x800cc36c));
+            set_reg(c, AT, R(AT) + R(V0));
+            store_word(c, R(AT) + lo(0x800cc36c), R(A1));
+            set_reg(c, AT, guest_hi(0x800cc372));
+            set_reg(c, AT, R(AT) + R(V0));
+            store_half(c, R(AT) + lo(0x800cc372), R(A3));
+            set_reg(c, AT, guest_hi(0x800cc370));
+            set_reg(c, AT, R(AT) + R(V0));
+            store_half(c, R(AT) + lo(0x800cc370), R(V1));
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+/* Frame timing: with a0, measure the interval since the last mark; otherwise step the mark
+ * by that interval (a1) or snap it to now. Unless a2, also derive the 20x value. */
+bool nc_psx2_800615D0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    if (!guest_branch(c, R(A0) == 0)) {
+        load_word(c, V1, R(GP) + 0x17c);
+        load_word(c, V0, R(GP) + 0x178);
+        guest_nop(c);
+        set_reg(c, V0, R(V1) - R(V0));
+        store_word(c, R(GP) + 0x2ac, R(V0));
+        store_word(c, R(GP) + 0x178, R(V1));
+        guest_branch(c, true); /* j and its delay slot */
+    } else {
+        if (!guest_branch(c, R(A1) == 0)) {
+            load_word(c, V0, R(GP) + 0x178);
+            load_word(c, V1, R(GP) + 0x2ac);
+            R(V0) += R(V1);
+            guest_branch(c, true);
+        } else {
+            load_word(c, V0, R(GP) + 0x17c);
+        }
+        guest_nop(c);
+        store_word(c, R(GP) + 0x178, R(V0));
+    }
+    if (!guest_branch(c, R(A2) != 0)) {
+        load_word(c, V1, R(GP) + 0x178);
+        guest_nop(c);
+        set_reg(c, V0, R(V1) << 2);
+        set_reg(c, V0, R(V0) + R(V1));
+        set_reg(c, V0, R(V0) << 2);
+        store_word(c, R(GP) + 0x170, R(V0));
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80049120(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x10);
+    load_word_hi(c, V0, 0x800cb180);
+    load_word_hi(c, V1, 0x800cb1b4);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 8));
+    set_reg(c, V1, R(V1) + 0x1f4);
+    store_word(c, R(SP), R(V0));
+    load_word_hi(c, V0, 0x800cb188);
+    set_reg(c, A1, R(A1) + R(V1));
+    store_word(c, R(SP) + 4, R(A1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 8));
+    store_word(c, R(SP) + 8, R(V0));
+    set_reg(c, V0, 0x400);
+    store_half(c, R(A0) + 8, R(V0));
+    store_half(c, R(A0) + 0xa, 0);
+    store_half(c, R(A0) + 0xc, 0);
+    load_word(c, V0, R(SP));
+    guest_nop(c);
+    store_half(c, R(A0), R(V0));
+    load_word(c, V0, R(SP) + 4);
+    guest_nop(c);
+    store_half(c, R(A0) + 2, R(V0));
+    load_word(c, V0, R(SP) + 8);
+    guest_nop(c);
+    set_reg(c, V0, -R(V0));
+    store_half(c, R(A0) + 4, R(V0));
+    set_reg(c, SP, R(SP) + 0x10);
+    guest_return(c);
+    return true;
+}
