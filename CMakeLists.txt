@@ -405,6 +405,13 @@ target_link_libraries(test_stream_gpu PRIVATE nc_runtime)
 add_test(NAME stream_gpu_rules COMMAND test_stream_gpu)
 add_test(NAME stream_gpu_disc COMMAND test_stream_gpu "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
 set_tests_properties(stream_gpu_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
+add_executable(test_stream_player tests/stream_player.c src/decomp/stream_player.c
+    src/port/no_gen.c)
+target_link_libraries(test_stream_player PRIVATE nc_runtime)
+add_test(NAME stream_player_rules COMMAND test_stream_player)
+add_test(NAME stream_player_disc COMMAND test_stream_player
+    "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
+set_tests_properties(stream_player_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc" TIMEOUT 600)
 
 add_executable(test_psx2_pad tests/psx2_pad.c)
 if(TARGET nc_gen)

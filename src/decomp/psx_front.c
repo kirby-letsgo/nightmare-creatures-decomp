@@ -6,6 +6,7 @@
 #include "decomp/card_events.h"
 #include "decomp/cd_load_file.h"
 #include "decomp/display_buffers.h"
+#include "decomp/frame_timer.h"
 #include "decomp/heap.h"
 #include "decomp/sdk_geom.h"
 #include "decomp/sdk_start.h"
@@ -408,55 +409,21 @@ bool nc_psx_load_file(CPUState *c) {
     return cd_load_file(c, &layout);
 }
 
+static const FrameTimerLayout psx_timer = {
+    .frames = 0x28,
+    .ticks = 0x20,
+    .mark = 0x24,
+    .elapsed = 0x78,
+    .scaled = 0x1c,
+};
+
 /* The VSync callback: two frame counters at gp+0x28 and gp+0x20. */
 bool nc_psx_count_vblank(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    R(2) = MEM_R32(R(28) + 0x28) + 1;
-    R(3) = MEM_R32(R(28) + 0x20) + 1;
-    MEM_W32(R(28) + 0x28, R(2));
-    MEM_W32(R(28) + 0x20, R(3));
-    c->budget -= 12;
-    return true;
+    return frame_count_vblank(c, &psx_timer);
 }
 
-/* frame_timer(restart, resume, keep): restart remembers the frames elapsed since the last mark
- * and sets the mark to now; resume moves the mark forward by that amount; otherwise the mark is
- * now. Unless keep is set, gp+0x1C receives the mark times 20. */
 bool nc_psx_frame_timer(CPUState *c) {
-    if (c->budget <= 2)
-        return false;
-    c->budget -= 2;
-    if (R(4)) {
-        load_word(c, 3, R(28) + 0x28);
-        load_word(c, 2, R(28) + 0x24);
-        guest_nop(c);
-        set_reg(c, 2, R(3) - R(2));
-        store_word(c, R(28) + 0x78, R(2));
-        store_word(c, R(28) + 0x24, R(3));
-        guest_branch(c, true);
-    } else {
-        if (!guest_branch(c, R(5) == 0)) {
-            load_word(c, 2, R(28) + 0x24);
-            load_word(c, 3, R(28) + 0x78);
-            R(2) += R(3);
-            guest_branch(c, true);
-        } else {
-            load_word(c, 2, R(28) + 0x28);
-        }
-        guest_nop(c);
-        store_word(c, R(28) + 0x24, R(2));
-    }
-    if (!guest_branch(c, R(6) != 0)) {
-        load_word(c, 3, R(28) + 0x24);
-        guest_nop(c);
-        set_reg(c, 2, R(3) << 2);
-        set_reg(c, 2, R(2) + R(3));
-        set_reg(c, 2, R(2) << 2);
-        store_word(c, R(28) + 0x1c, R(2));
-    }
-    guest_return(c);
-    return true;
+    return frame_timer(c, &psx_timer);
 }
 
 bool nc_psx_init_shared_record(CPUState *c) {

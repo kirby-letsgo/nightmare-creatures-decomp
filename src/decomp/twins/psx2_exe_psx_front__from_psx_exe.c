@@ -14,6 +14,8 @@
 
 #include "decomp/display_buffers.h"
 
+#include "decomp/frame_timer.h"
+
 #include "decomp/heap.h"
 
 #include "decomp/sdk_geom.h"
