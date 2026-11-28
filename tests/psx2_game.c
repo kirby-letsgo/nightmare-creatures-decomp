@@ -473,6 +473,7 @@ static void g4_level(const CPUState *c) {
     level_grid(x, y);
 }
 
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -1162,6 +1163,8 @@ static const char *shadow_only(u32 entry) {
         return "the main loop never returns";
     case 0x800623CCu:
         return "graphics shutdown: library callees need BIOS services the test does not emulate";
+    case 0x8006D2CCu:
+        return "a frame loop that runs until its fade state ends";
     default:
         return NULL;
     }
