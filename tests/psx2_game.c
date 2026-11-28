@@ -120,6 +120,110 @@ static u32 count(void) {
     return (u32)((s32)(next() % 8) - 1);
 }
 
+/* A level coordinate inside the 64 x 64 grid of 512-unit cells. */
+static u32 coordinate(void) {
+    return next() % 0x8000;
+}
+
+/* The level grid at 0x800D0074 that 0x80024B70 walks, and the zone records at 0x8008F0C8: every
+ * cell list ends after a few zones, and half the zones sit around (x, y). */
+static void level_grid(u32 x, u32 y) {
+    const u32 grid = REGION + 0x30000, zones = REGION + 0x33000;
+    MEM_W32(0x800d0074u, grid);
+    MEM_W32(0x8008f0c8u, zones);
+    for (u32 cell = 0; cell < 64 * 64; cell++)
+        MEM_W16(grid + 4 + 2 * cell, (u16)(0x2000 + 8 * (cell % 4)));
+    for (u32 list = 0; list < 4; list++) {
+        const u32 at = grid + 4 + 0x2000 + 8 * list;
+        const u32 n = next() % 4;
+        for (u32 i = 0; i < n; i++)
+            MEM_W16(at + 2 * i, (u16)(next() % 8));
+        MEM_W16(at + 2 * n, 0xffff);
+    }
+    for (u32 z = 0; z < 8; z++) {
+        const u32 r = zones + 36 * z;
+        const bool near = next() % 2;
+        const u32 zx = near ? x : coordinate(), zy = near ? y : coordinate();
+        MEM_W16(r + 0xe, (u16)(zx - next() % 0x100));
+        MEM_W16(r + 0x10, (u16)(zx + next() % 0x100));
+        MEM_W16(r + 0x12, (u16)(zy - next() % 0x100));
+        MEM_W16(r + 0x14, (u16)(zy + next() % 0x100));
+        MEM_W32(r + 4, next());
+        MEM_W32(r + 0x18, next());
+        MEM_W32(r + 0x1c, pointer());
+    }
+}
+
+/* An actor standing inside the level grid: x at +0x27C and z at +0x284, in 1/256 units. */
+static void place(u32 actor) {
+    MEM_W32(actor + 0x27c, coordinate() << 8);
+    MEM_W32(actor + 0x284, coordinate() << 8);
+}
+
+/* The player (0x800CE9C4) inside a level grid. */
+static void player_in_level(void) {
+    const u32 player = pointer();
+    MEM_W32(0x800ce9c4u, player);
+    place(player);
+    level_grid(MEM_R32(player + 0x27c) >> 8, MEM_R32(player + 0x284) >> 8);
+}
+
+/* The camera position (0x800D7630 and 0x800D7634, z stored negated) inside the level grid,
+ * with the grid around it. */
+static void camera_in_level(void) {
+    const u32 x = coordinate(), y = coordinate();
+    MEM_W16(0x800d7630u, (u16)x);
+    MEM_W16(0x800d7634u, (u16)-y);
+    level_grid(x, y);
+}
+
+/* The stack 0x80073DAC switches to (the word at 0x8008F050): a free stretch of the region. */
+static void alternate_stack(void) {
+    MEM_W32(0x8008f050u, REGION + 0x2ff00);
+}
+
+/* Buffers the renderers write through (ordering table and primitive pointers at 0x8008F044,
+ * 0x8008F048, 0x8008F0A8, 0x8008F0AC and 0x8008F104), aimed at free stretches of the region.
+ * A best guess at their roles, from how the renderers load them. */
+static void render_buffers(void) {
+    MEM_W32(0x8008f044u, REGION + 0x20000);
+    MEM_W32(0x8008f048u, REGION + 0x24000);
+    MEM_W32(0x8008f0a8u, REGION + 0x28000);
+    MEM_W32(0x8008f0acu, REGION + 0x2a000);
+    MEM_W32(0x8008f104u, REGION + 0x2c000);
+}
+
+/* An inactive trigger (first word 0), for which 0x8002D580 returns at once: an active trigger
+ * runs the level's scripts, which need the whole game. +0x38 counts the ids at +0x3A. */
+static u32 inactive_trigger(u32 *free) {
+    const u32 t = *free;
+    *free += 0x60;
+    MEM_W32(t, 0);
+    MEM_W16(t + 0x38, (u16)(next() % 4));
+    for (u32 k = 0; k < 4; k++)
+        MEM_W16(t + 0x3a + 2 * k, (u16)(next() % 8));
+    return t;
+}
+
+/* The trigger table at 0x800CF184 (0x140 slots) and the trigger slots at 0x800D4CAC to
+ * 0x800D4CE0, a quarter of them holding inactive triggers, with the slot index at 0x800D4C9A
+ * in range. */
+static void triggers(void) {
+    u32 free = REGION + 0x14000;
+    for (u32 i = 0; i < 0x140 + 14; i++) {
+        const u32 slot = i < 0x140 ? 0x800cf184u + 4 * i : 0x800d4cacu + 4 * (i - 0x140);
+        MEM_W32(slot, next() % 4 ? 0 : inactive_trigger(&free));
+    }
+    MEM_W16(0x800d4c9au, (u16)(next() % 0x30));
+}
+
+/* Stack arguments (from sp+0x10) that may be followed: small values or free region space. */
+static void stack_arguments(CPUState *c, u32 words) {
+    for (u32 i = 0; i < words; i++)
+        MEM_W32(c->r[29] + 0x10 + 4 * i,
+                next() % 2 ? REGION + 0x10000 + 0x100 * (next() % 64) : next() % 0x100);
+}
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -181,35 +285,131 @@ static void prepare(u32 entry, CPUState *c) {
         nc_psx2_8006EF9C(&heap);
         break;
     }
-    case 0x80024B70u: { /* a level grid whose cell lists end, and coordinates inside it */
-        const u32 grid = REGION + 0x30000, zones = REGION + 0x33000;
-        c->r[4] = next() % 0x8000;
-        c->r[5] = next() % 0x8000;
-        MEM_W32(0x800d0074u, grid);
-        MEM_W32(0x8008f0c8u, zones);
-        for (u32 cell = 0; cell < 64 * 64; cell++)
-            MEM_W16(grid + 4 + 2 * cell, (u16)(0x2000 + 8 * (cell % 4)));
-        for (u32 list = 0; list < 4; list++) {
-            const u32 at = grid + 4 + 0x2000 + 8 * list;
-            const u32 n = next() % 4;
-            for (u32 i = 0; i < n; i++)
-                MEM_W16(at + 2 * i, (u16)(next() % 8));
-            MEM_W16(at + 2 * n, 0xffff);
+    case 0x80024B70u: /* walks the level grid's cell lists at (a0, a1) */
+        c->r[4] = coordinate();
+        c->r[5] = coordinate();
+        level_grid(c->r[4], c->r[5]);
+        break;
+    /* G1 routines that run on level, trigger and drawing state. Best guesses at the state the
+     * game gives them, not yet run; 0x8001A304 is the game's main loop and never returns. */
+    case 0x8001BC2Cu: /* runs the trigger in slot 0x800D4C9A on the alternate stack */
+    case 0x8001C2D0u: /* runs the slotted triggers of the actors at 0x800CEAA0 */
+    case 0x8001CA14u:
+    case 0x8002E5DCu: /* runs the trigger with id a0 */
+    case 0x80028ECCu: /* walks the trigger table */
+        alternate_stack();
+        triggers();
+        player_in_level();
+        if (entry == 0x8002E5DCu)
+            c->r[4] = next() % 8;
+        break;
+    case 0x8002D580u: /* an inactive trigger; an active one runs the level's scripts */
+    case 0x800297C8u: /* trigger event a1 (1 to 100) for trigger a0 */
+    {
+        u32 free = REGION + 0x14000;
+        c->r[4] = inactive_trigger(&free);
+        if (entry == 0x800297C8u)
+            c->r[5] = 1 + next() % 100;
+        alternate_stack();
+        triggers();
+        player_in_level();
+        break;
+    }
+    case 0x8001D914u: /* draw the level around the camera */
+    case 0x8001E1E8u:
+    case 0x8001F298u:
+        camera_in_level();
+        render_buffers();
+        break;
+    case 0x8001F31Cu: /* draws the gp+0x128 visible models */
+        MEM_W32(c->r[28] + 0x128, next() % 4);
+        camera_in_level();
+        render_buffers();
+        break;
+    case 0x800207F8u: /* draws the model a0 */
+    case 0x80022B10u:
+    case 0x80028C58u:
+    case 0x80031F1Cu:
+    case 0x80033DD8u: /* a sprite effect drawn through 0x800596D4 */
+        render_buffers();
+        break;
+    case 0x800250B0u: /* the line from the point at a0 to the point at a0+0x10 across the grid */
+    {
+        const u32 x = coordinate(), y = coordinate();
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], x);
+        MEM_W32(c->r[4] + 8, y);
+        MEM_W32(c->r[4] + 0x10, (x + next() % 0x800 - 0x400) & 0x7fff);
+        MEM_W32(c->r[4] + 0x18, (y + next() % 0x800 - 0x400) & 0x7fff);
+        level_grid(x, y);
+        break;
+    }
+    case 0x8002C75Cu: /* an effect from nine stack arguments */
+    case 0x8002C988u:
+        stack_arguments(c, 0x1a);
+        render_buffers();
+        break;
+    case 0x80032F88u: /* actor a0 against the line at a1 */
+    {
+        place(c->r[4]);
+        const u32 x = MEM_R32(c->r[4] + 0x27c) >> 8, y = MEM_R32(c->r[4] + 0x284) >> 8;
+        MEM_W16(c->r[5] + 0x10, (u16)x);
+        MEM_W16(c->r[5] + 0x14, (u16)y);
+        MEM_W16(c->r[5] + 0x20, (u16)(next() % 0x200));
+        MEM_W16(c->r[5] + 0x24, (u16)(next() % 0x200));
+        level_grid(x, y);
+        render_buffers();
+        break;
+    }
+    case 0x80033A6Cu: /* a particle at (-x, z) = (+0x10, +0x14) inside the grid */
+    {
+        const u32 x = coordinate(), y = coordinate();
+        MEM_W16(c->r[4] + 0x10, (u16)-x);
+        MEM_W16(c->r[4] + 0x14, (u16)y);
+        level_grid(x, y);
+        render_buffers();
+        break;
+    }
+    case 0x80034070u: /* the 0x40 particles at 0x800CA320, a few of them live */
+    {
+        const u32 x = coordinate(), y = coordinate();
+        for (u32 i = 0; i < 0x40; i++) {
+            const u32 p = 0x800ca320u + 0x40 * i;
+            MEM_W16(p, (u16)(next() % 8 ? 0 : next()));
+            MEM_W16(p + 0x10, (u16)-(x + next() % 0x100));
+            MEM_W16(p + 0x14, (u16)(y + next() % 0x100));
         }
-        for (u32 z = 0; z < 8; z++) {
-            const u32 r = zones + 36 * z;
-            const bool near = next() % 2;
-            const u32 x = near ? c->r[4] : next() % 0x8000, y = near ? c->r[5] : next() % 0x8000;
-            MEM_W16(r + 0xe, (u16)(x - next() % 0x100));
-            MEM_W16(r + 0x10, (u16)(x + next() % 0x100));
-            MEM_W16(r + 0x12, (u16)(y - next() % 0x100));
-            MEM_W16(r + 0x14, (u16)(y + next() % 0x100));
-            MEM_W32(r + 4, next());
-            MEM_W32(r + 0x18, next());
-            MEM_W32(r + 0x1c, pointer());
+        level_grid(x, y);
+        render_buffers();
+        break;
+    }
+    case 0x800362E4u: /* unlinks up to six joints, then reattaches the held model's tree */
+    {
+        const u32 a = c->r[4], spare = REGION + 0x10000 + 0x400 * (next() % 16);
+        MEM_W16(a + 0x25c, (u16)count());
+        for (u32 i = 0; i < 12; i++)
+            MEM_W8(a + 0x25e + i, (u8)(next() % 16));
+        for (u32 i = 0; i < 16; i++)
+            MEM_W32(a + 0x4c + 4 * i, spare + 0x20 * i);
+        if (next() % 4) {
+            const u32 held = pointer();
+            MEM_W32(a + 0x18, held);
+            MEM_W16(held + 0x5a, (u16)(next() % 16));
+            MEM_W32(held + 4, tree());
+        } else {
+            MEM_W32(a + 0x18, 0);
         }
         break;
     }
+    case 0x8003186Cu: /* actor a0 moving through the level */
+    case 0x80038A0Cu:
+    case 0x80038F3Cu:
+        place(c->r[4]);
+        level_grid(MEM_R32(c->r[4] + 0x27c) >> 8, MEM_R32(c->r[4] + 0x284) >> 8);
+        alternate_stack();
+        triggers();
+        render_buffers();
+        break;
     default:
         break;
     }
@@ -276,7 +476,14 @@ static bool compare_machine(CPUState start, u32 entry, bool (*routine)(CPUState 
     return ok;
 }
 
+/* Routines that never return (the game's main loop): only shadow mode can check them. */
+static bool never_returns(u32 entry) {
+    return entry == 0x8001A304u;
+}
+
 static bool check(const Routine *r) {
+    if (never_returns(r->entry))
+        return true;
     static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
     static const int machine_budgets[] = {2, 5, 19, 1000, 1 << 20};
     const bool machine = drives_hardware(r->entry);

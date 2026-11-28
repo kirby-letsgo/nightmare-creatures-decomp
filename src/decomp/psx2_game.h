@@ -4,6 +4,7 @@
 
 #include "port/recomp.h"
 
+bool nc_psx2_8001A304(CPUState *c);
 bool nc_psx2_8001A6C8(CPUState *c);
 bool nc_psx2_8001A7B8(CPUState *c);
 bool nc_psx2_8001A808(CPUState *c);
@@ -15,7 +16,10 @@ bool nc_psx2_8001B380(CPUState *c);
 bool nc_psx2_8001B5D4(CPUState *c);
 bool nc_psx2_8001B6B8(CPUState *c);
 bool nc_psx2_8001BBD8(CPUState *c);
+bool nc_psx2_8001BC2C(CPUState *c);
 bool nc_psx2_8001C078(CPUState *c);
+bool nc_psx2_8001C2D0(CPUState *c);
+bool nc_psx2_8001CA14(CPUState *c);
 bool nc_psx2_8001CF6C(CPUState *c);
 bool nc_psx2_8001CFE0(CPUState *c);
 bool nc_psx2_8001D040(CPUState *c);
@@ -47,6 +51,8 @@ bool nc_psx2_80027048(CPUState *c);
 bool nc_psx2_800270F8(CPUState *c);
 bool nc_psx2_80027104(CPUState *c);
 bool nc_psx2_800271B8(CPUState *c);
+bool nc_psx2_80028ECC(CPUState *c);
+bool nc_psx2_800297C8(CPUState *c);
 bool nc_psx2_8002A674(CPUState *c);
 bool nc_psx2_8002A9C8(CPUState *c);
 bool nc_psx2_8002AA98(CPUState *c);
@@ -62,8 +68,10 @@ bool nc_psx2_8002B9C0(CPUState *c);
 bool nc_psx2_8002BD68(CPUState *c);
 bool nc_psx2_8002D248(CPUState *c);
 bool nc_psx2_8002D554(CPUState *c);
+bool nc_psx2_8002D580(CPUState *c);
 bool nc_psx2_8002E4E4(CPUState *c);
 bool nc_psx2_8002E534(CPUState *c);
+bool nc_psx2_8002E5DC(CPUState *c);
 bool nc_psx2_8002E65C(CPUState *c);
 bool nc_psx2_8002E7C0(CPUState *c);
 bool nc_psx2_8002F1A0(CPUState *c);
