@@ -1602,6 +1602,7 @@ psx2_exe     80049A8C    80049C34         psx2_game_g2.c
 psx2_exe     80049C34    80049E54         psx2_game_g2.c
 psx2_exe     80049E54    8004A778         psx2_game_g2.c
 psx2_exe     8004A778    8004B0EC         psx2_game_g2.c
+psx2_exe     8004B0EC    8004B77C         psx2_game_g2.c
 psx2_exe     8004B77C    8004BE3C         psx2_game_g2.c
 psx2_exe     8004BE3C    8004BE90         psx2_game.c
 psx2_exe     8004BE90    8004BEE8         psx2_game.c
