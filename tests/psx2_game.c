@@ -11,6 +11,7 @@
 #include "port/disc.h"
 #include "port/exe.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "credits_compare.h"
@@ -85,13 +86,31 @@ static CPUState state(int budget) {
     return c;
 }
 
+/* Routines whose original loops only terminate on the inputs the game gives them get those
+ * inputs here; every other register stays random. */
+static void prepare(u32 entry, CPUState *c) {
+    switch (entry) {
+    case 0x800538D8u: /* the outer loop reuses the inner index, so keep it to one pass */
+        c->r[6] = (u32)((s32)(next() % 3) - 1);
+        break;
+    default:
+        break;
+    }
+}
+
 static bool check(const Routine *r) {
     static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
+    if (getenv("NC_TEST_VERBOSE")) {
+        printf("checking psx2_exe %08X\n", r->entry);
+        fflush(stdout);
+    }
     for (unsigned s = 1; s <= 24; s++)
         for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
             seed = s * 7919u + r->entry;
             fill_region(s & 1);
-            if (!compare(state(budgets[b]), r->entry, r->routine, 1)) {
+            CPUState start = state(budgets[b]);
+            prepare(r->entry, &start);
+            if (!compare(start, r->entry, r->routine, 1)) {
                 printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s,
                         budgets[b]);
                 return false;
