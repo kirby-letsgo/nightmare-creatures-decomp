@@ -50,6 +50,10 @@ static const HeapLayout psx2_heap = {
     .out_of_memory = 0x80019464,
 };
 
+bool nc_psx2_resize(CPUState *c) {
+    return heap_resize(c, &psx2_heap);
+}
+
 bool nc_psx2_allocate(CPUState *c) {
     return heap_allocate(c, &psx2_heap);
 }

@@ -7,6 +7,7 @@
  * with PSX.EXE and CREDITS.EXE (src/decomp/psx2_system.c). */
 bool nc_psx2_start(CPUState *c);
 
+bool nc_psx2_resize(CPUState *c);
 bool nc_psx2_allocate(CPUState *c);
 bool nc_psx2_free(CPUState *c);
 bool nc_psx2_find_allocation(CPUState *c);

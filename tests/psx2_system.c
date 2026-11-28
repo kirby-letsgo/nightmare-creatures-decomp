@@ -52,6 +52,7 @@ enum {
     LOAD_SCREEN_TIM = 0x80062324,
     BUFFERS = 0x800a1004,
     INIT_HEAP = 0x8006ef9c,
+    RESIZE = 0x8006efe4,
     ALLOCATE = 0x8006f1c8,
     FREE = 0x8006f328,
     FIND = 0x8006f3f8,
@@ -524,6 +525,14 @@ static bool heap_paths(void) {
            heap_call("free (null)", FREE, nc_psx2_free, 3, 0, 0) &&
            heap_call("free (unknown)", FREE, nc_psx2_free, 3, 8, 0) &&
            heap_call("allocate (reuse)", ALLOCATE, nc_psx2_allocate, 4, 0x100, 0) &&
+           heap_call("resize (grow in place)", RESIZE, nc_psx2_resize, 10, blocks[0], 0x40) &&
+           heap_call("resize (shrink)", RESIZE, nc_psx2_resize, 10, blocks[0], 0x8) &&
+           heap_call("resize (same)", RESIZE, nc_psx2_resize, 10, blocks[0], 0x8) &&
+           heap_call("resize (move)", RESIZE, nc_psx2_resize, 10, blocks[2], 0x400) &&
+           heap_call("resize (new)", RESIZE, nc_psx2_resize, 10, 0, 0x20) &&
+           heap_call("resize (to zero)", RESIZE, nc_psx2_resize, 10, blocks[3], 0) &&
+           heap_call("resize (unknown)", RESIZE, nc_psx2_resize, 10, 12, 0x20) &&
+           heap_call("resize (no room)", RESIZE, nc_psx2_resize, 10, blocks[0], 0x100000) &&
            heap_call("free (last)", FREE, nc_psx2_free, 3, blocks[4], 0);
 }
 
@@ -574,6 +583,7 @@ static bool rules(void) {
         {nc_psx2_display_on, 4},
         {nc_psx2_load_screen_tim, 5},
         {nc_psx2_allocate, 4},
+        {nc_psx2_resize, 10},
         {nc_psx2_free, 3},
         {nc_psx2_find_allocation, 20},
         {nc_psx2_start, 30},
