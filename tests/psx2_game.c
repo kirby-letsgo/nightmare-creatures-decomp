@@ -62,6 +62,10 @@ static u32 value(void) {
 
 static u8 globals[GLOBALS_END - GLOBALS];
 
+/* RAM and scratchpad as loaded, restored before each routine so that a routine's random
+ * stores cannot change the code or data the next routine's callees run on. */
+static u8 image[RAM_SIZE], scratch_image[SCRATCH_SIZE];
+
 static void fill_region(bool randomize_globals) {
     for (u32 a = REGION; a < REGION + REGION_SIZE; a += 4)
         MEM_W32(a, value());
@@ -100,6 +104,15 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     case 0x8005E214u: /* the record count at 0x800D4C7C: a handful of records */
         MEM_W32(0x800d4c7c, (u32)((s32)(next() % 10) - 1));
+        break;
+    case 0x80024A78u: /* three primitive arrays (5 KB, 46 KB, 30 KB) that stay off the stack */
+        c->r[4] = REGION + 0x100;
+        MEM_W32(c->r[4] + 0x241c, next() % 4 ? REGION + 0x3000 : 0);
+        MEM_W32(c->r[4] + 0x2424, next() % 4 ? REGION + 0x5000 : 0);
+        MEM_W32(c->r[4] + 0x2420, next() % 4 ? REGION + 0x11000 : 0);
+        break;
+    case 0x80027104u: /* initializes 67 KB of primitives from a0: keep them off the stack */
+        c->r[4] = REGION + 4 * (next() % 0x400);
         break;
     default:
         break;
@@ -177,6 +190,8 @@ static bool check(const Routine *r) {
         printf("checking psx2_exe %08X\n", r->entry);
         fflush(stdout);
     }
+    memcpy(nc_ram, image, sizeof image);
+    memcpy(nc_scratch, scratch_image, sizeof scratch_image);
     for (unsigned s = 1; s <= (machine ? 4u : 24u); s++)
         for (unsigned b = 0; b < count; b++) {
             seed = s * 7919u + r->entry;
@@ -217,6 +232,8 @@ int main(int argc, char **argv) {
     if (!disc_open(argv[1]) || !exe_load("cdrom:\\PSX2.EXE;1", &exe))
         return 1;
     memcpy(globals, nc_ram + (GLOBALS & (RAM_SIZE - 1)), sizeof globals);
+    memcpy(image, nc_ram, sizeof image);
+    memcpy(scratch_image, nc_scratch, sizeof scratch_image);
     bool pass = declines();
     /* NC_TEST_ONLY=8001D040,8001F5B8 checks just those routines (declines are always all). */
     const char *only = getenv("NC_TEST_ONLY");
