@@ -224,6 +224,90 @@ static void stack_arguments(CPUState *c, u32 words) {
                 next() % 2 ? REGION + 0x10000 + 0x100 * (next() % 64) : next() % 0x100);
 }
 
+enum { MAP = REGION + 0x10000u, MAP_RUNS = 0x2000u, POLYGONS = REGION + 0x18000u };
+
+/* A map g2_coordinate inside the collision grid below, away from its edges. */
+static u32 g2_coordinate(void) {
+    return 0x400 + next() % (58 * 0x200);
+}
+
+static void world(void) {
+    const u32 grid = MAP + 4;
+    const u16 runs[] = {0xffff, 0xffff, 0xffff, (u16)(next() % 4), 0xffff, 0xffff, 0xffff,
+                        0xffff, (u16)(next() % 4), (u16)(next() % 4), 0xffff, (u16)(next() % 4),
+                        0xffff};
+    static const u16 starts[] = {0, 6, 14};
+    MEM_W32(0x800d0074u, MAP);
+    MEM_W32(0x8008f0c8u, POLYGONS);
+    for (u32 i = 0; i < sizeof runs / sizeof runs[0]; i++)
+        MEM_W16(grid + MAP_RUNS + 2 * i, runs[i]);
+    for (u32 cell = 0; cell < 64 * 64; cell++)
+        MEM_W16(grid + 2 * cell, MAP_RUNS + starts[next() % 3]);
+    for (u32 p = 0; p < 4; p++) {
+        MEM_W32(POLYGONS + 36 * p + 0x1c, pointer());
+        MEM_W16(POLYGONS + 36 * p + 0xa, -g2_coordinate());
+        MEM_W16(POLYGONS + 36 * p + 0xc, g2_coordinate());
+    }
+}
+
+/* Put the actor a0 points at on the map: position words 0x27C/0x284 (8 fraction bits) and
+ * the small offsets at 0x29C/0x2A0. */
+static void g2_place(u32 actor) {
+    MEM_W32(actor + 0x27c, g2_coordinate() << 8 | (next() & 0xff));
+    MEM_W32(actor + 0x284, g2_coordinate() << 8 | (next() & 0xff));
+    MEM_W16(actor + 0x29c, next() % 0x100 - 0x80);
+    MEM_W16(actor + 0x2a0, next() % 0x100 - 0x80);
+}
+
+/* Give the actor no drawable model: its model slot (halfword 0x3AA, through the tables at
+ * 0x800CC102 and 0x800CF184) holds null, so the routines that draw it skip the renderer. */
+static void no_model(u32 actor) {
+    const u32 slot = next() % 16;
+    MEM_W16(actor + 0x3aa, slot);
+    MEM_W32(0x800cf184u + 4 * MEM_R16(0x800cc102u + 2 * slot), 0);
+}
+
+/* Give the actor a model tree (+0x20, then +4) and an animation record (+0x40) with a frame
+ * count (byte 9) and a short joint count (byte 0xB). */
+static void animate(u32 actor) {
+    const u32 model = pointer(), anim = pointer();
+    MEM_W32(actor + 0x20, model);
+    MEM_W32(model + 4, tree());
+    MEM_W32(actor + 0x40, anim);
+    MEM_W8(anim + 9, 1 + next() % 8);
+    MEM_W8(anim + 0xb, next() % 40);
+}
+
+/* An animation record: frame count (byte 9) and a short joint count (byte 0xB). */
+static u32 animation(void) {
+    const u32 anim = pointer();
+    MEM_W8(anim + 9, 1 + next() % 8);
+    MEM_W8(anim + 0xb, next() % 40);
+    return anim;
+}
+
+/* The whole-actor routines: a map with the actor on it, a model tree, an animation, an empty
+ * model slot, no pending move (+0x48), no attached surfaces, short actor lists, an empty
+ * actor table at 0x800CEAA0 and a valid ring of recent polygons (see 0x8003D8AC). */
+static void quiet_actor(u32 actor) {
+    world();
+    g2_place(actor);
+    animate(actor);
+    no_model(actor);
+    MEM_W32(actor + 0x48, 0);
+    MEM_W32(actor + 0x8c, 0);
+    MEM_W32(actor + 0x9c, 0);
+    MEM_W32(actor + 0xa0, 0);
+    MEM_W32(actor + 0xd4, 0);
+    MEM_W32(0x800d4bb0u, count());
+    MEM_W32(0x8008eef0u, count());
+    for (u32 i = 0; i < 41; i++)
+        MEM_W32(0x800ceaa0u + 4 * i, 0);
+    MEM_W16(0x800ce9d0u, next() % 20);
+    for (u32 i = 0; i < 20; i++)
+        MEM_W16(0x8009191cu + 2 * i, next() % 4);
+}
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -409,6 +493,207 @@ static void prepare(u32 entry, CPUState *c) {
         alternate_stack();
         triggers();
         render_buffers();
+        break;
+    case 0x8004157Cu: /* map collision at (a1, a2) */
+        world();
+        c->r[5] = g2_coordinate();
+        c->r[6] = g2_coordinate();
+        break;
+    case 0x8004D418u: /* map collision at the actor's position */
+    case 0x80040BE4u:
+        world();
+        g2_place(c->r[4]);
+        break;
+    case 0x8003AC60u: /* a particle's floor lookup at (-x, z) from halfwords 0x18/0x1C */
+        world();
+        MEM_W16(c->r[4] + 0x18, -g2_coordinate());
+        MEM_W16(c->r[4] + 0x1c, g2_coordinate());
+        break;
+    case 0x8003F55Cu: /* map lookups at the halfword vector a0 points at */
+        world();
+        MEM_W16(c->r[4], g2_coordinate());
+        MEM_W16(c->r[4] + 4, g2_coordinate());
+        break;
+    case 0x8003F760u: /* ... and at a0 - a1 */
+        world();
+        MEM_W16(c->r[4], g2_coordinate());
+        MEM_W16(c->r[4] + 4, g2_coordinate());
+        MEM_W16(c->r[5], 0);
+        MEM_W16(c->r[5] + 4, 0);
+        break;
+    case 0x8004011Cu: /* polygon a0 against a1 (counted down to zero) vectors at a2 */
+        world();
+        c->r[4] = next() % 4;
+        c->r[5] = 1 + next() % 4;
+        break;
+    case 0x8003D8ACu: /* a ring of 20 polygon indices (0x8009191C) from the slot at 0x800CE9D0 */
+        world();
+        MEM_W16(0x800ce9d0u, next() % 20);
+        for (u32 i = 0; i < 20; i++)
+            MEM_W16(0x8009191cu + 2 * i, next() % 4);
+        break;
+    case 0x8003DCB4u: /* draws the actor's model */
+        no_model(c->r[4]);
+        break;
+    case 0x8003DE6Cu: /* draws the actors of the two records at 0x800D4BE0 */
+        for (u32 i = 0; i < 2; i++) {
+            const u32 actor = pointer();
+            MEM_W32(0x800d4be4u + 24 * i, actor);
+            no_model(actor);
+        }
+        break;
+    case 0x800539E4u: /* polygon a1 marked done (0x8000) and object slot a3 empty, so neither
+                       * trigger runs */
+        world();
+        c->r[5] = next() % 4;
+        MEM_W32(POLYGONS + 36 * c->r[5], MEM_R32(POLYGONS + 36 * c->r[5]) | 0x8000);
+        c->r[7] = next() % 64;
+        MEM_W32(0x800cf184u + 4 * c->r[7], 0);
+        break;
+    case 0x8003CB18u: /* map line tests from the camera (0x800D7630) to points around the actor */
+        world();
+        g2_place(c->r[4]);
+        for (u32 i = 0; i < 3; i++)
+            MEM_W16(0x800d7630u + 2 * i, -g2_coordinate());
+        break;
+    case 0x80045978u: /* poses the actor's model */
+        animate(c->r[4]);
+        break;
+    case 0x80045A8Cu: /* gives the actor a model slot of its type (0x800CEB44), then poses it */
+        MEM_W8(c->r[4] + 0x388, next() % 4);
+        for (u32 i = 0; i < 4; i++) {
+            const u32 model = pointer();
+            MEM_W32(model + 4, tree());
+            MEM_W32(0x800ceb44u + 32 * MEM_R8(c->r[4] + 0x388) + 8 * i, model);
+            MEM_W32(0x800ceb48u + 32 * MEM_R8(c->r[4] + 0x388) + 8 * i, 0);
+        }
+        animate(c->r[4]);
+        break;
+    case 0x80045D28u: /* resets every actor in the list at 0x800CEAA0: keep it empty */
+        for (u32 i = 0; i < 40; i++)
+            MEM_W32(0x800ceaa0u + 4 * i, 0);
+        break;
+    case 0x80039F00u: /* floor lookup at the actor, model tree, no attached surfaces */
+        world();
+        g2_place(c->r[4]);
+        animate(c->r[4]);
+        MEM_W32(c->r[4] + 0x8c, 0);
+        MEM_W32(c->r[4] + 0x9c, 0);
+        MEM_W32(c->r[4] + 0xa0, 0);
+        MEM_W32(c->r[4] + 0xd4, 0);
+        break;
+    case 0x80054BECu: { /* draws model slot a0 (or slot 15): keep both empty */
+        const u32 slot = next() % 16;
+        c->r[4] = slot;
+        MEM_W32(0x800cf184u + 4 * MEM_R16(0x800cc102u + 2 * slot), 0);
+        MEM_W32(0x800cf184u + 4 * MEM_R16(0x800cc102u + 2 * 15), 0);
+        break;
+    }
+    case 0x8003C0C4u: /* map cell at (-0x2AC, 0x2B0); no polygon flagged 0x10 for the point
+                       * tests, whose count comes from 0x80061D68 */
+        world();
+        MEM_W16(c->r[4] + 0x2ac, -g2_coordinate());
+        MEM_W16(c->r[4] + 0x2b0, g2_coordinate());
+        for (u32 p = 0; p < 4; p++)
+            MEM_W32(POLYGONS + 36 * p, MEM_R32(POLYGONS + 36 * p) & ~0x10u);
+        break;
+    case 0x80043E30u: /* starts animation a1 on the actor */
+        quiet_actor(c->r[4]);
+        c->r[5] = animation();
+        break;
+    case 0x80045DE8u: /* resets the actor and runs 0x80043CBC (idle: no move at +0x48) and
+                       * 0x80039F00 */
+    case 0x8004FCB8u:
+        quiet_actor(c->r[4]);
+        break;
+    case 0x80051034u: /* a particle at words 0x18/0x1C/0x20 (8 fraction bits) on the map */
+        world();
+        MEM_W32(c->r[4] + 0x18, g2_coordinate() << 8);
+        MEM_W32(c->r[4] + 0x20, g2_coordinate() << 8);
+        break;
+    case 0x80046B1Cu: { /* updates the gp+0x150 actors listed at 0x8009AF44 */
+        const u32 n = next() % 3;
+        MEM_W32(c->r[28] + 0x150, n);
+        for (u32 i = 0; i < n; i++) {
+            const u32 actor = pointer();
+            quiet_actor(actor);
+            MEM_W32(0x8009af44u + 4 * i, actor);
+        }
+        break;
+    }
+    /* The camera, player-reaction and pathing routines below drive most of the game; on
+     * random state they only run their early exits, and the replays check the rest. */
+    case 0x8003B2C0u: /* no player actor (0x800CE9C4) */
+        MEM_W32(0x800ce9c4u, 0);
+        break;
+    case 0x8003CD4Cu: /* the actor is not flagged 0x20 */
+        MEM_W32(c->r[4] + 0x2c8, MEM_R32(c->r[4] + 0x2c8) & ~0x20u);
+        break;
+    case 0x80041A50u: /* no target at 0x8008F074 */
+        MEM_W32(0x8008f074u, 0);
+        break;
+    case 0x8004E2A0u: /* a1 is of type 6 */
+        c->r[5] = pointer();
+        MEM_W8(c->r[5] + 0x388, 6);
+        break;
+    case 0x800505B4u: /* no a1 */
+        c->r[5] = 0;
+        break;
+    case 0x80047948u: { /* the game flags at *(gp+0x244) select the 0x8004C988 camera */
+        const u32 flags = pointer();
+        MEM_W32(c->r[28] + 0x244, flags);
+        MEM_W32(flags, (MEM_R32(flags) & ~0x800000u) | 0x1000000u);
+        break;
+    }
+    case 0x8004DA54u: /* entry a1 of the tables at 0x800D4C70/74/78 is empty */
+        quiet_actor(c->r[4]);
+        c->r[5] = next() % 4;
+        for (u32 t = 0; t < 3; t++) {
+            const u32 table = pointer();
+            MEM_W32(0x800d4c70u + 4 * t, table);
+            MEM_W32(table + 4 * c->r[5], 0);
+        }
+        break;
+    case 0x8004680Cu: { /* updates the gp+0x158 actors listed at 0x800D7B64 */
+        const u32 n = next() % 3;
+        MEM_W32(c->r[28] + 0x158, n);
+        for (u32 i = 0; i < n; i++) {
+            const u32 actor = pointer();
+            quiet_actor(actor);
+            MEM_W32(0x800d7b64u + 4 * i, actor);
+        }
+        break;
+    }
+    case 0x80046008u: /* walks the actor table at 0x800CEAA0, kept empty */
+        quiet_actor(pointer());
+        break;
+    case 0x8004B0ECu: /* the map cells within a2 of the point (-x, z) at words 0 and 8 of a0 */
+        world();
+        MEM_W32(c->r[4], -g2_coordinate());
+        MEM_W32(c->r[4] + 8, g2_coordinate());
+        c->r[6] = next() % 0x400;
+        break;
+    case 0x8006A0F0u: { /* draws the map around the camera (gp+0x290/0x294) and the player;
+                         * clears the 192 16-byte slots at *0x8008F0FC */
+        const u32 player = pointer();
+        world();
+        g2_place(player);
+        MEM_W32(0x800ce9c4u, player);
+        MEM_W32(0x8008f0fcu, REGION + 0x20000u);
+        MEM_W32(0x8008f0a4u, pointer());
+        MEM_W32(c->r[28] + 0x290, g2_coordinate());
+        MEM_W32(c->r[28] + 0x294, g2_coordinate());
+        break;
+    }
+    case 0x8005E554u: /* the effect count at 0x800D4C7C */
+    case 0x8005E298u:
+        MEM_W32(0x800d4c7cu, count());
+        break;
+    case 0x800607C4u: /* walks the model tree at a0 */
+        c->r[4] = tree();
+        break;
+    case 0x80061CB8u: /* the actor count at 0x8008EEF0 */
+        MEM_W32(0x8008eef0u, count());
         break;
     default:
         break;
