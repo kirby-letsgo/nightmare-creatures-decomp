@@ -78,6 +78,9 @@ static void fill_region(bool randomize_globals) {
             MEM_W32(a, value());
         else
             memcpy(nc_ram + (a & (RAM_SIZE - 1)), globals + (a - GLOBALS), 4);
+    /* The alternate stack the game switches to through SetSp (80073DAC) for trigger scripts
+     * must lie in free memory, or random seeds run the guest on a garbage stack. */
+    MEM_W32(0x8008f050u, REGION + 0x30000u);
 }
 
 static CPUState state(int budget) {
