@@ -1508,6 +1508,7 @@ psx2_exe     80039AF0    80039C40         psx2_game_g2.c
 psx2_exe     80039C40    80039D68         psx2_game_g2.c
 psx2_exe     80039D68    80039DD0         psx2_game.c
 psx2_exe     80039DD0    80039F00         psx2_game_g2.c
+psx2_exe     80039F00    8003A21C         psx2_game_g2.c
 psx2_exe     8003A21C    8003A3E0         psx2_game_g2.c
 psx2_exe     8003A3E0    8003A400         psx2_game.c
 psx2_exe     8003A400    8003A4D4         psx2_game_g2.c
@@ -1521,6 +1522,7 @@ psx2_exe     8003B1D4    8003B2C0         psx2_game_g2.c
 psx2_exe     8003B5D8    8003B938         psx2_game_g2.c
 psx2_exe     8003B938    8003BB14         psx2_game_g2.c
 psx2_exe     8003BB14    8003C0C4         psx2_game_g2.c
+psx2_exe     8003C0C4    8003C2B8         psx2_game_g2.c
 psx2_exe     8003C2B8    8003C37C         psx2_game_g2.c
 psx2_exe     8003C37C    8003C6EC         psx2_game_g2.c
 psx2_exe     8003C6EC    8003C778         psx2_game.c
@@ -1663,6 +1665,7 @@ psx2_exe     80054344    80054358         psx2_game.c
 psx2_exe     80054358    80054468         psx2_game_g2.c
 psx2_exe     80054468    80054A74         psx2_game_g2.c
 psx2_exe     80054A74    80054BEC         psx2_game_g2.c
+psx2_exe     80054BEC    80054FBC         psx2_game_g2.c
 psx2_exe     80054FBC    8005520C         psx2_game_g2.c
 psx2_exe     8005520C    800557CC         psx2_game_g2.c
 psx2_exe     800557CC    80055AE8         psx2_game_g2.c
