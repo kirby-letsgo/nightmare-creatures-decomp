@@ -1,0 +1,30 @@
+# Handwritten Psy-Q libcd routines in STREAM1/2/3.EXE (src/decomp/stream_cd.*).
+
+include decomp/stream_cd.h
+
+stream1_exe  80023F50  entry  nc_stream_cd_sync(c, 1)
+stream1_exe  800241D0  entry  nc_stream_cd_ready(c, 1)
+stream1_exe  8002449C  entry  nc_stream_cd_write_command(c, 1)
+stream1_exe  80024D4C  entry  nc_stream_cd_data_sync(c, 1)
+stream1_exe  800250A8  entry  nc_stream_cd_search_file(c, 1)
+stream1_exe  800253AC  entry  nc_stream_cd_load_paths(c, 1)
+stream1_exe  80025688  entry  nc_stream_cd_search_directory(c, 1)
+stream1_exe  80025730  entry  nc_stream_cd_cache_directory(c, 1)
+
+stream2_exe  80023F28  entry  nc_stream_cd_sync(c, 2)
+stream2_exe  800241A8  entry  nc_stream_cd_ready(c, 2)
+stream2_exe  80024474  entry  nc_stream_cd_write_command(c, 2)
+stream2_exe  80024D24  entry  nc_stream_cd_data_sync(c, 2)
+stream2_exe  80025080  entry  nc_stream_cd_search_file(c, 2)
+stream2_exe  80025384  entry  nc_stream_cd_load_paths(c, 2)
+stream2_exe  80025660  entry  nc_stream_cd_search_directory(c, 2)
+stream2_exe  80025708  entry  nc_stream_cd_cache_directory(c, 2)
+
+stream3_exe  80023F28  entry  nc_stream_cd_sync(c, 3)
+stream3_exe  800241A8  entry  nc_stream_cd_ready(c, 3)
+stream3_exe  80024474  entry  nc_stream_cd_write_command(c, 3)
+stream3_exe  80024D24  entry  nc_stream_cd_data_sync(c, 3)
+stream3_exe  80025080  entry  nc_stream_cd_search_file(c, 3)
+stream3_exe  80025384  entry  nc_stream_cd_load_paths(c, 3)
+stream3_exe  80025660  entry  nc_stream_cd_search_directory(c, 3)
+stream3_exe  80025708  entry  nc_stream_cd_cache_directory(c, 3)

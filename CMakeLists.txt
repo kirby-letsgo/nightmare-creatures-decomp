@@ -350,6 +350,18 @@ add_test(NAME psx_intr_rules COMMAND test_psx_intr)
 add_test(NAME psx_intr_disc COMMAND test_psx_intr "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
 set_tests_properties(psx_intr_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
 
+add_executable(test_stream_cd tests/stream_cd.c src/decomp/stream_cd.c src/port/no_gen.c)
+target_link_libraries(test_stream_cd PRIVATE nc_runtime)
+add_test(NAME stream_cd_rules COMMAND test_stream_cd)
+add_test(NAME stream_cd_disc COMMAND test_stream_cd "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
+set_tests_properties(stream_cd_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
+
+add_executable(test_stream_intr tests/stream_intr.c src/decomp/stream_intr.c src/port/no_gen.c)
+target_link_libraries(test_stream_intr PRIVATE nc_runtime)
+add_test(NAME stream_intr_rules COMMAND test_stream_intr)
+add_test(NAME stream_intr_disc COMMAND test_stream_intr "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
+set_tests_properties(stream_intr_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
+
 add_executable(test_psx_spu tests/psx_spu.c src/port/no_gen.c)
 target_link_libraries(test_psx_spu PRIVATE nc_decomp)
 add_test(NAME psx_spu_rules COMMAND test_psx_spu)

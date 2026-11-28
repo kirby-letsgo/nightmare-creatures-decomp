@@ -1,0 +1,27 @@
+# The interrupt driver and getintr in STREAM1/2/3.EXE (src/decomp/stream_intr.*).
+
+include decomp/stream_intr.h
+
+stream1_exe  8001B498  entry  nc_stream_start_interrupts(c, 1)
+stream1_exe  8001B500  entry  nc_stream_resume_interrupt_start(c, 1)
+stream1_exe  8001B574  entry  nc_stream_dispatch_interrupts(c, 1)
+stream1_exe  8001B75C  entry  nc_stream_set_interrupt_handler(c, 1)
+stream1_exe  8001B8B0  entry  nc_stream_stop_interrupts(c, 1)
+stream1_exe  8001B95C  entry  nc_stream_restart_interrupts(c, 1)
+stream1_exe  800239D8  entry  nc_stream_get_cd_interrupt(c, 1)
+
+stream2_exe  8001B470  entry  nc_stream_start_interrupts(c, 2)
+stream2_exe  8001B4D8  entry  nc_stream_resume_interrupt_start(c, 2)
+stream2_exe  8001B54C  entry  nc_stream_dispatch_interrupts(c, 2)
+stream2_exe  8001B734  entry  nc_stream_set_interrupt_handler(c, 2)
+stream2_exe  8001B888  entry  nc_stream_stop_interrupts(c, 2)
+stream2_exe  8001B934  entry  nc_stream_restart_interrupts(c, 2)
+stream2_exe  800239B0  entry  nc_stream_get_cd_interrupt(c, 2)
+
+stream3_exe  8001B470  entry  nc_stream_start_interrupts(c, 3)
+stream3_exe  8001B4D8  entry  nc_stream_resume_interrupt_start(c, 3)
+stream3_exe  8001B54C  entry  nc_stream_dispatch_interrupts(c, 3)
+stream3_exe  8001B734  entry  nc_stream_set_interrupt_handler(c, 3)
+stream3_exe  8001B888  entry  nc_stream_stop_interrupts(c, 3)
+stream3_exe  8001B934  entry  nc_stream_restart_interrupts(c, 3)
+stream3_exe  800239B0  entry  nc_stream_get_cd_interrupt(c, 3)
