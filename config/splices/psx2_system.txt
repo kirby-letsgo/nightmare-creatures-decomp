@@ -1,0 +1,24 @@
+# Handwritten code from src/decomp/psx2_system.* spliced into generated functions.
+
+include decomp/psx2_system.h
+
+psx2_exe  80061FF0  entry  nc_psx2_init_display_buffers(c)
+psx2_exe  80062118  entry  nc_psx2_setup_display(c)
+psx2_exe  800621DC  entry  nc_psx2_apply_screen_offset(c)
+psx2_exe  80062224  entry  nc_psx2_clear_display(c)
+psx2_exe  80062304  entry  nc_psx2_display_on(c)
+psx2_exe  80062324  entry  nc_psx2_load_screen_tim(c)
+psx2_exe  8006F1C8  entry  nc_psx2_allocate(c)
+psx2_exe  8006F328  entry  nc_psx2_free(c)
+psx2_exe  8006F3F8  entry  nc_psx2_find_allocation(c)
+psx2_exe  800705EC  entry  nc_psx2_card_open_events(c)
+psx2_exe  8007076C  entry  nc_psx2_card_close_events(c)
+psx2_exe  80070864  entry  nc_psx2_card_test_events(c)
+psx2_exe  800708DC  entry  nc_psx2_card_test_sw_events(c)
+psx2_exe  80070924  entry  nc_psx2_card_test_hw_events(c)
+psx2_exe  8007096C  entry  nc_psx2_card_wait_sw_event(c)
+psx2_exe  800709D4  entry  nc_psx2_card_wait_hw_event(c)
+psx2_exe  80070A3C  entry  nc_psx2_card_probe(c)
+psx2_exe  80070B5C  entry  nc_psx2_card_formatted(c)
+psx2_exe  80070C20  entry  nc_psx2_card_file_exists(c)
+psx2_exe  800817D0  entry  nc_psx2_start(c)

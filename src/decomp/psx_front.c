@@ -121,6 +121,7 @@ static const DisplayLayout psx_display = {
     .setup = SETUP_DISPLAY,
     .apply_offset = 0x80019c04,
     .clear = CLEAR_DISPLAY,
+    .load_screen_tim = LOAD_SCREEN_TIM,
     .set_geom_offset = 0x80021a38,
     .set_geom_screen = 0x80021a58,
     .set_def_draw_env = 0x8001c96c,
@@ -128,6 +129,9 @@ static const DisplayLayout psx_display = {
     .draw_sync = DRAW_SYNC,
     .clear_otag_r = 0x8001dd40,
     .clear_image = 0x8001d9cc,
+    .open_tim = OPEN_TIM,
+    .read_tim = READ_TIM,
+    .load_image = LOAD_IMAGE,
 };
 
 static const HeapLayout psx_heap = {
@@ -339,28 +343,8 @@ bool nc_psx_show_tim_screen(CPUState *c) {
     return true;
 }
 
-/* Clear the frame buffer and upload the pixels of the TIM at a0. */
 bool nc_psx_load_screen_tim(CPUState *c) {
-    if (c->budget <= 5)
-        return false;
-    R(29) -= 0x30;
-    MEM_W32(R(29) + 0x28, R(16));
-    MEM_W32(R(29) + 0x2c, R(31));
-    R(31) = LOAD_SCREEN_TIM + 0x14;
-    R(16) = R(4);
-    c->budget -= 5;
-    nc_call(c, CLEAR_DISPLAY);
-    R(4) = R(16);
-    guest_call(c, OPEN_TIM, LOAD_SCREEN_TIM + 0x1c);
-    R(4) = R(29) + 0x10;
-    guest_call(c, READ_TIM, LOAD_SCREEN_TIM + 0x24);
-    load_word(c, 4, R(29) + 0x1c); /* pixel rectangle */
-    load_word(c, 5, R(29) + 0x20); /* pixel data */
-    guest_call(c, LOAD_IMAGE, LOAD_SCREEN_TIM + 0x34);
-    R(4) = 0;
-    guest_call(c, DRAW_SYNC, LOAD_SCREEN_TIM + 0x3c);
-    guest_leave(c, 0x30, 0x2c, 16, 16, 0x28);
-    return true;
+    return display_load_screen_tim(c, &psx_display);
 }
 
 /* PSX.EXE 80019D9C: reinitialize graphics, pads and sound, and count VBlanks. */

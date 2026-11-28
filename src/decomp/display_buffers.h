@@ -17,10 +17,10 @@ typedef struct {
     u32 buffer;        /* first buffer; the second is at buffer + DB_SECOND */
     u32 settings_slot; /* gp offset of the pointer to the shared settings record */
     /* Routine entries, also the base of their return addresses. */
-    u32 init_buffers, setup, apply_offset, clear;
+    u32 init_buffers, setup, apply_offset, clear, load_screen_tim;
     /* Callees. */
     u32 set_geom_offset, set_geom_screen, set_def_draw_env, set_def_disp_env;
-    u32 draw_sync, clear_otag_r, clear_image;
+    u32 draw_sync, clear_otag_r, clear_image, open_tim, read_tim, load_image;
 } DisplayLayout;
 
 /* init_buffers(width a0, height a1, projection distance a2): center the GTE offset, then
@@ -201,6 +201,31 @@ static inline bool display_clear(CPUState *c, const DisplayLayout *l) {
     R(4) = 0;
     guest_call(c, l->draw_sync, entry + 0xd0);
     guest_leave_ra(c, 0x38, 0x30);
+    return true;
+}
+
+/* Clear the frame buffer and upload the pixels of the TIM at a0. */
+static inline bool display_load_screen_tim(CPUState *c, const DisplayLayout *l) {
+    const u32 entry = l->load_screen_tim;
+    if (c->budget <= 5)
+        return false;
+    R(29) -= 0x30;
+    MEM_W32(R(29) + 0x28, R(16));
+    MEM_W32(R(29) + 0x2c, R(31));
+    R(31) = entry + 0x14;
+    R(16) = R(4);
+    c->budget -= 5;
+    nc_call(c, l->clear);
+    R(4) = R(16);
+    guest_call(c, l->open_tim, entry + 0x1c);
+    R(4) = R(29) + 0x10;
+    guest_call(c, l->read_tim, entry + 0x24);
+    load_word(c, 4, R(29) + 0x1c); /* pixel rectangle */
+    load_word(c, 5, R(29) + 0x20); /* pixel data */
+    guest_call(c, l->load_image, entry + 0x34);
+    R(4) = 0;
+    guest_call(c, l->draw_sync, entry + 0x3c);
+    guest_leave(c, 0x30, 0x2c, 16, 16, 0x28);
     return true;
 }
 
