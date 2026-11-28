@@ -309,6 +309,26 @@ static void quiet_actor(u32 actor) {
 }
 
 
+
+/* A word that 8006A96C relocates holds target - base + 1, base the load address at
+ * gp+0x330. */
+static u32 relocatable(const CPUState *c, u32 target) {
+    return target - MEM_R32(c->r[28] + 0x330) + 1;
+}
+
+/* A small acyclic node tree for the G3 relocation walkers (next at +4, child at +0xc, the
+ * other links clear, flag byte +0x4d unmarked). */
+static u32 relocatable_tree(const CPUState *c, unsigned depth) {
+    const u32 node = pointer();
+    for (u32 k = 0; k < 0x50; k += 4)
+        MEM_W32(node + k, 0);
+    if (depth && next() % 2)
+        MEM_W32(node + 4, relocatable(c, relocatable_tree(c, depth - 1)));
+    if (depth && next() % 2)
+        MEM_W32(node + 0xc, relocatable(c, relocatable_tree(c, depth - 1)));
+    return node;
+}
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -746,6 +766,33 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     /* 0x80071114 and 0x80071808 are memory card screens; they get random state only, and may
      * need the whole-machine comparison (drives_hardware) once triaged. */
+    case 0x8006AB28u: /* G3: relocate a node tree */
+        MEM_W32(c->r[28] + 0x330, REGION);
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], relocatable(c, relocatable_tree(c, 3)));
+        break;
+    case 0x8006AC58u: { /* G3: relocate a scene graph: one record holding a tree */
+        MEM_W32(c->r[28] + 0x330, REGION);
+        const u32 graph = pointer();
+        for (u32 k = 0; k < 0x30; k += 4)
+            MEM_W32(graph + k, 0);
+        if (next() % 2)
+            MEM_W32(graph + 4, relocatable(c, relocatable_tree(c, 2)));
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], relocatable(c, graph));
+        break;
+    }
+    case 0x8006ADCCu: { /* G3: relocate an actor model with a few trees */
+        MEM_W32(c->r[28] + 0x330, REGION);
+        const u32 model = REGION + 0x20000 + 4 * (next() % 0x400);
+        for (u32 k = 0; k < 0x2d0; k += 4)
+            MEM_W32(model + k, 0);
+        MEM_W32(model + 0x4c + 4 * (next() % 0x30), relocatable(c, relocatable_tree(c, 2)));
+        MEM_W32(model + 0x264, relocatable(c, relocatable_tree(c, 1)));
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], relocatable(c, model));
+        break;
+    }
     default:
         break;
     }
