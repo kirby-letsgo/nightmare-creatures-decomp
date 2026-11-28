@@ -1,0 +1,9 @@
+# Handwritten code from src/decomp/stream_packet.* spliced into generated functions.
+
+include decomp/stream_packet.h
+
+stream1_exe  8001FF38  entry  nc_stream1_unpack_packet(c)
+
+stream2_exe  8001FF10  entry  nc_stream2_unpack_packet(c)
+
+stream3_exe  8001FF10  entry  nc_stream3_unpack_packet(c)
