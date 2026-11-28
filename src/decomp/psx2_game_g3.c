@@ -6667,3 +6667,305 @@ out:
     guest_leave(c, 0x28, 0x20, 16, 19, 0x10);
     return true;
 }
+
+/* On level 0x14, show the hint text of each of the 25 areas (halfwords copied from
+ * 0x80019258) the player stands in, and flag 0x800d4c98 for the areas with a map. */
+bool nc_psx2_800696FC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x58);
+    set_reg(c, A3, R(SP) + 0x10);
+    set_address(c, A2, 0x80019258);
+    set_reg(c, V0, R(A3) | R(A2));
+    set_reg(c, V0, R(V0) & 3);
+    store_word(c, R(SP) + 0x50, R(RA));
+    store_word(c, R(SP) + 0x4c, R(S1));
+    const bool aligned = R(V0) == 0;
+    MEM_W32(R(SP) + 0x48, R(S0));
+    const unsigned regs[4] = {V0, V1, A0, A1};
+    guest_branch(c, aligned);
+    set_reg(c, T0, R(A2) + 0x30);
+    bool more;
+    do {
+        if (!aligned) {
+            for (unsigned i = 0; i < 4; i++) {
+                load_left(c, regs[i], R(A2) + 4 * i + 3);
+                load_right(c, regs[i], R(A2) + 4 * i);
+            }
+            for (unsigned i = 0; i < 4; i++) {
+                store_left(c, R(A3) + 4 * i + 3, R(regs[i]));
+                store_right(c, R(A3) + 4 * i, R(regs[i]));
+            }
+        } else {
+            for (unsigned i = 0; i < 4; i++)
+                load_word(c, regs[i], R(A2) + 4 * i);
+            for (unsigned i = 0; i < 4; i++)
+                store_word(c, R(A3) + 4 * i, R(regs[i]));
+        }
+        set_reg(c, A2, R(A2) + 0x10);
+        more = R(A2) != R(T0);
+        R(A3) += 0x10;
+    } while (guest_branch(c, more));
+    if (!aligned)
+        guest_branch(c, true); /* j and its nop delay slot */
+    load_signed_half(c, V0, R(A2));
+    guest_nop(c);
+    store_half(c, R(A3), R(V0));
+    set_reg(c, V1, guest_hi(0x800d7c20));
+    load_signed_half(c, V1, 0x800d7c20);
+    set_reg(c, V0, 0x14);
+    {
+        const bool other = R(V1) != R(V0);
+        R(S0) = 0;
+        if (guest_branch(c, other)) {
+            guest_leave(c, 0x58, 0x50, 16, 17, 0x48);
+            return true;
+        }
+    }
+    set_reg(c, S1, R(SP) + 0x10);
+    do {
+        load_word_hi(c, V0, 0x800ce9c4);
+        guest_nop(c);
+        if (!guest_branch(c, R(V0) == 0)) {
+            load_signed_half(c, V1, R(V0) + 0x360);
+            load_signed_half(c, V0, R(S1));
+            guest_nop(c);
+            if (!guest_branch(c, R(V1) != R(V0))) {
+                R(A0) = R(S0);
+                guest_call(c, 0x8006965c, 0x80069800);
+            }
+        }
+        set_reg(c, S0, R(S0) + 1);
+        set_reg(c, V0, (s32)R(S0) < 0x19);
+        more = R(V0) != 0;
+        R(S1) += 2;
+    } while (guest_branch(c, more));
+    load_word_hi(c, V0, 0x800ce9c4);
+    guest_nop(c);
+    load_signed_half(c, V1, R(V0) + 0x360);
+    set_reg(c, V0, 0x2e);
+    static const u32 areas[] = {0xe, 0x14, 0xa};
+    bool mapped = false;
+    for (unsigned i = 0; i < 3 && !mapped; i++) {
+        const bool same = R(V1) == R(V0);
+        R(V0) = areas[i];
+        mapped = guest_branch(c, same);
+    }
+    if (!mapped)
+        mapped = !guest_branch(c, R(V1) != R(V0));
+    if (mapped) {
+        set_reg(c, V0, 1);
+        store_half_at(c, 0x800d4c98, R(V0));
+        guest_branch(c, true); /* j and its nop delay slot */
+    } else {
+        store_half_at(c, 0x800d4c98, 0);
+    }
+    guest_leave(c, 0x58, 0x50, 16, 17, 0x48);
+    return true;
+}
+
+/* Fade the music between tracks: once the volume at settings+0x10 has dropped, start the
+ * pending track (+0x12 vs the wanted +0xe, or 9 / +0x14 while paused) and raise it again. */
+bool nc_psx2_8006ECF8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, A2, R(GP) + 0x244);
+    set_reg(c, SP, R(SP) - 0x48);
+    store_word(c, R(SP) + 0x40, R(RA));
+    load_word(c, A1, R(A2));
+    load_signed_half(c, A0, R(A2) + 0xe);
+    set_reg(c, V0, R(A1) & 0x4000);
+    bool paused = R(V0) != 0;
+    R(V0) = R(A1) & 0x8000;
+    if (!guest_branch(c, paused)) {
+        const bool idle = R(V0) == 0;
+        R(V0) = 0x1a;
+        if (guest_branch(c, idle))
+            goto normal;
+        load_signed_half(c, V1, R(A2) + 0x14);
+        guest_nop(c);
+        const bool same = R(V1) == R(V0);
+        R(V0) = R(A1) & 0x8000;
+        if (guest_branch(c, same))
+            goto normal;
+    }
+    {
+        /* The pause music. */
+        const bool none = R(V0) == 0;
+        R(V0) = 0x1a;
+        bool ordinary = guest_branch(c, none);
+        if (!ordinary) {
+            load_signed_half(c, V1, R(A2) + 0x14);
+            guest_nop(c);
+            ordinary = guest_branch(c, R(V1) == R(V0));
+        }
+        if (ordinary) {
+            set_reg(c, A0, 9);
+        } else {
+            load_signed_half(c, V0, R(A2) + 0x16);
+            guest_nop(c);
+            set_reg(c, V1, R(V0));
+            set_reg(c, V0, (s32)R(V0) < 0x2b);
+            const bool low = R(V0) != 0;
+            R(V0) = R(V1) - 4;
+            if (!guest_branch(c, low))
+                store_half(c, R(A2) + 0x16, R(V0));
+            load_word(c, V0, R(GP) + 0x244);
+            guest_nop(c);
+            load_signed_half(c, A0, R(V0) + 0x14);
+            guest_branch(c, true); /* j and its nop delay slot */
+        }
+    }
+    load_word(c, A1, R(GP) + 0x244);
+    guest_nop(c);
+    load_signed_half(c, V0, R(A1) + 0x12);
+    guest_nop(c);
+    {
+        const bool change = R(V0) != R(A0);
+        R(V0) = 0x80;
+        if (!guest_branch(c, change)) {
+            load_signed_half(c, V1, R(A1) + 0x10);
+            guest_nop(c);
+            const bool full = R(V1) == R(V0);
+            R(A0) = R(V1);
+            if (guest_branch(c, full))
+                goto out;
+            R(V0) = R(A0) + 4;
+            guest_branch(c, true); /* j and its delay slot */
+        } else {
+            load_signed_half(c, V0, R(A1) + 0x10);
+            guest_nop(c);
+            const bool fading = R(V0) != 0;
+            R(V1) = R(V0);
+            if (!guest_branch(c, fading)) {
+                MEM_W16(R(A1) + 0x12, (u16)R(A0));
+                guest_call(c, 0x8006a91c, 0x8006edc4);
+                guest_branch(c, true); /* j and its nop delay slot */
+                goto out;
+            }
+            set_reg(c, V0, R(V1) - 4);
+        }
+        MEM_W16(R(A1) + 0x10, (u16)R(V0));
+        guest_call(c, 0x8006db88, 0x8006edd8);
+        guest_branch(c, true); /* j and its nop delay slot */
+        goto out;
+    }
+normal:
+    load_word(c, A1, R(GP) + 0x244);
+    guest_nop(c);
+    load_signed_half(c, V1, R(A1) + 0xe);
+    load_signed_half(c, V0, R(A1) + 0x12);
+    guest_nop(c);
+    {
+        const bool change = R(V1) != R(V0);
+        R(V0) = 0x80;
+        if (!guest_branch(c, change)) {
+            load_signed_half(c, V1, R(A1) + 0x10);
+            guest_nop(c);
+            const bool full = R(V1) == R(V0);
+            R(A0) = R(V1);
+            if (guest_branch(c, full))
+                goto pause_volume;
+            R(V0) = R(A0) + 4;
+            guest_branch(c, true); /* j and its delay slot */
+        } else {
+            load_signed_half(c, V0, R(A1) + 0x10);
+            guest_nop(c);
+            const bool fading = R(V0) != 0;
+            R(V1) = R(V0);
+            if (!guest_branch(c, fading)) {
+                MEM_W16(R(A1) + 0x12, (u16)R(A0));
+                guest_call(c, 0x8006a91c, 0x8006ee2c);
+                guest_branch(c, true); /* j and its nop delay slot */
+                goto reload;
+            }
+            set_reg(c, V0, R(V1) - 4);
+        }
+        MEM_W16(R(A1) + 0x10, (u16)R(V0));
+        guest_call(c, 0x8006db88, 0x8006ee40);
+    }
+reload:
+    load_word(c, A1, R(GP) + 0x244);
+pause_volume:
+    guest_nop(c);
+    load_signed_half(c, V1, R(A1) + 0x16);
+    set_reg(c, V0, 0x80);
+    {
+        const bool full = R(V1) == R(V0);
+        R(A0) = R(V1);
+        if (!guest_branch(c, full)) {
+            set_reg(c, V0, R(A0) + 4);
+            store_half(c, R(A1) + 0x16, R(V0));
+        }
+    }
+out:
+    guest_leave_ra(c, 0x48, 0x40);
+    return true;
+}
+
+/* Restart the level after a load: display on, clear the timers, reapply the speaker mode,
+ * reset the game systems and put the player back at its start pose. */
+bool nc_psx2_8006E240(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x20);
+    store_word(c, R(SP) + 0x18, R(RA));
+    store_word(c, R(SP) + 0x14, R(S1));
+    MEM_W32(R(SP) + 0x10, R(S0));
+    guest_call(c, 0x800727c0, 0x8006e254);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, A2, R(V0));
+    set_reg(c, S1, 0x00080000);
+    store_word_at(c, 0x8008f04c, 0);
+    store_word_at(c, 0x8008ef1c, 0);
+    store_word_at(c, 0x8008ef18, 0);
+    store_byte_at(c, 0x8008eed4, 0);
+    set_reg(c, A0, R(A2) & 0x10);
+    set_reg(c, A1, R(A2) & 0x20);
+    R(A2) &= R(S1);
+    guest_call(c, 0x800615d0, 0x8006e294);
+    guest_call(c, 0x80052ee8, 0x8006e29c);
+    guest_call(c, 0x8002abd0, 0x8006e2a4);
+    guest_call(c, 0x80045d28, 0x8006e2ac);
+    load_word_hi(c, S0, 0x800ce9c4);
+    guest_nop(c);
+    if (!guest_branch(c, R(S0) == 0)) {
+        load_byte(c, V0, R(S0) + 0x388);
+        load_word(c, V1, R(GP) + 0x244);
+        set_reg(c, V0, R(V0) << 5);
+        set_reg(c, AT, guest_hi(0x800ceb44));
+        set_reg(c, AT, R(AT) + R(V0));
+        load_word(c, V0, R(AT) + lo(0x800ceb44));
+        guest_nop(c);
+        store_word(c, R(S0) + 0x20, R(V0));
+        load_word(c, A2, R(V1));
+        guest_nop(c);
+        set_reg(c, A0, R(A2) & 0x10);
+        set_reg(c, A1, R(A2) & 0x20);
+        R(A2) &= R(S1);
+        guest_call(c, 0x800615d0, 0x8006e2f8);
+        set_reg(c, A0, R(S0));
+        set_reg(c, A1, 0);
+        load_word_hi(c, V0, 0x8008ef10);
+        set_reg(c, A2, 4);
+        static const u32 halves[] = {0x2a8, 0x2a6, 0x2a4, 0x2a0, 0x29e, 0x29c, 0x35c};
+        for (unsigned i = 0; i < 7; i++)
+            store_half(c, R(A0) + halves[i], 0);
+        store_word(c, R(A0) + 0x300, R(V0));
+        store_word(c, R(A0) + 0x308, R(V0));
+        store_word(c, R(A0) + 0x334, R(V0));
+        MEM_W32(R(A0) + 0x338, R(V0));
+        guest_call(c, 0x8004f644, 0x8006e33c);
+    }
+    guest_call(c, 0x80054468, 0x8006e344);
+    guest_call(c, 0x8003cfc4, 0x8006e34c);
+    guest_call(c, 0x800270f8, 0x8006e354);
+    guest_call(c, 0x80062304, 0x8006e35c);
+    store_word_at(c, 0x8008ef2c, 0);
+    store_word_at(c, 0x8008eee4, 0);
+    store_word(c, R(GP) + 0x2d0, 0);
+    store_word(c, R(GP) + 0x2e8, 0);
+    guest_leave(c, 0x20, 0x18, 16, 17, 0x10);
+    return true;
+}
