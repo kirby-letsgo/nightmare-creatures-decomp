@@ -1813,8 +1813,11 @@ psx2_exe     80070E40    80070F0C         psx2_game_g3.c
 psx2_exe     80070F0C    80070FFC         psx2_game_g3.c
 psx2_exe     80070FFC    80071114         psx2_game_g3.c
 psx2_exe     800724F0    800727C0         psx2_game_g3.c
+psx2_exe     8007AE8C    8007B290         psx2_game_g2.c
 psx2_exe     8007B290    8007B324         psx2_game.c
+psx2_exe     8007B32C    8007B890         psx2_game_g2.c
 psx2_exe     8007B890    8007B93C         psx2_game_g3.c
+psx2_exe     8007D66C    8007DCC8         psx2_game_g2.c
 # --- end of PSX2.EXE game routines ---
 
 psx2_exe     80074F84    80075054         psx2_gpu.c

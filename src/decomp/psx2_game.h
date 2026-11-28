@@ -475,7 +475,20 @@ bool nc_psx2_80070E40(CPUState *c);
 bool nc_psx2_80070F0C(CPUState *c);
 bool nc_psx2_80070FFC(CPUState *c);
 bool nc_psx2_800724F0(CPUState *c);
+bool nc_psx2_8007AE8C(CPUState *c);
+bool nc_psx2_8007AED4(CPUState *c);
+bool nc_psx2_8007AF24(CPUState *c);
+bool nc_psx2_8007AF50(CPUState *c);
+bool nc_psx2_8007AF90(CPUState *c);
+bool nc_psx2_8007AFBC(CPUState *c);
 bool nc_psx2_8007B290(CPUState *c);
+bool nc_psx2_8007B32C(CPUState *c);
+bool nc_psx2_8007B384(CPUState *c);
+bool nc_psx2_8007B3E0(CPUState *c);
+bool nc_psx2_8007B414(CPUState *c);
+bool nc_psx2_8007B460(CPUState *c);
+bool nc_psx2_8007B494(CPUState *c);
 bool nc_psx2_8007B890(CPUState *c);
+bool nc_psx2_8007D66C(CPUState *c);
 
 #endif
