@@ -316,6 +316,8 @@ def load_items():
     defs = {}
     files = {}
     for path in sorted((ROOT / "src" / "decomp").glob("*.[ch]")):
+        if path.name.startswith("psx2_"):
+            continue  # PSX2.EXE's own code is never a porting source; keep its names out
         items = split_items(path)
         files[path] = items
         for item in items:
