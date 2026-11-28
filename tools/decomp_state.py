@@ -1,4 +1,4 @@
-"""Build state.html from the US disassembly (or the committed inventory) and verified ranges.
+"""Print the decompilation progress table from the disassembly and verified ranges.
 
 The instruction inventory comes from build/splat/<module>/asm when that split exists locally.
 Without it (for example on CI, which has no disc) the committed config/inventory/<module>.txt
@@ -8,13 +8,9 @@ files are used instead. Both sources produce identical numbers; --check-inventor
 import argparse
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from html import escape
 from pathlib import Path
-from string import Template
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -347,18 +343,6 @@ def coverage(modules):
     return covered, sources
 
 
-def project_files():
-    result = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-        cwd=ROOT,
-        capture_output=True,
-    )
-    if result.returncode:
-        return "—"
-    paths = {ROOT / os.fsdecode(p) for p in result.stdout.split(b"\0") if p}
-    return f"{sum(p.is_file() or p.is_symlink() for p in paths):,}"
-
-
 def totals(modules, covered):
     rows = []
     for stem, module in modules.items():
@@ -367,32 +351,6 @@ def totals(modules, covered):
     total = sum(r[1] for r in rows)
     done = sum(r[2] for r in rows)
     return rows, total, done
-
-
-def report(modules, covered, sources):
-    rows, total, done = totals(modules, covered)
-    percent = 100 * done / total
-    html_rows = [
-        f"<tr><th scope='row'>{escape(name)}</th><td>{size:,}</td>"
-        f"<td>{count:,}</td><td>{size - count:,}</td><td>{100 * count / size:.2f}%</td></tr>"
-        for name, size, count in rows
-    ]
-    updated = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    template = Template((ROOT / "tools/decomp_state.html.in").read_text())
-    return template.substitute(
-        percent=f"{percent:.2f}",
-        done=done,
-        total=total,
-        done_label=f"{done:,}",
-        total_label=f"{total:,}",
-        remaining=f"{total - done:,}",
-        project_files=project_files(),
-        rows="\n".join(html_rows),
-        modules=len(modules),
-        sources=len(sources),
-        padding=f"{sum(m.padding for m in modules.values()):,}",
-        updated=updated,
-    )
 
 
 def summary(modules, covered, sources):
@@ -455,9 +413,6 @@ def main(argv=None):
         help="exit nonzero if config/inventory disagrees with build/splat",
     )
     parser.add_argument(
-        "--summary", action="store_true", help="print a Markdown progress table instead of HTML"
-    )
-    parser.add_argument(
         "--source",
         choices=("auto", "asm", "inventory"),
         default="auto",
@@ -475,11 +430,7 @@ def main(argv=None):
 
     modules = inventory(args.source)
     covered, sources = coverage(modules)
-    if args.summary:
-        print(summary(modules, covered, sources))
-        return 0
-    write_atomic(ROOT / "state.html", report(modules, covered, sources))
-    print("Updated state.html")
+    print(summary(modules, covered, sources))
     return 0
 
 

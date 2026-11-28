@@ -41,14 +41,7 @@ jobs:
 
       - name: Progress
         run: |
-          python tools/decomp_state.py --source inventory --summary >> "$GITHUB_STEP_SUMMARY"
-          python tools/decomp_state.py --source inventory
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: state.html
-          path: state.html
-          if-no-files-found: error
+          python tools/decomp_state.py --source inventory >> "$GITHUB_STEP_SUMMARY"
 
   build:
     strategy:

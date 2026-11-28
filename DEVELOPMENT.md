@@ -431,8 +431,8 @@ Then `make recomp && make build` (the interpreter build picks both up automatica
 ## Continuous integration and releases
 
 `.github/workflows/build.yml` lints, validates `config/splices`, and publishes the progress table
-(from the committed `config/inventory`) as the job summary and a `state.html` artifact. It builds
-the release executable on macOS (universal), Windows (MSVC, static runtime) and Linux
+(from the committed `config/inventory`) as the job summary. It builds the release executable on
+macOS (universal), Windows (MSVC, static runtime) and Linux
 (Ubuntu 22.04) with a statically linked SDL3, runs the tests that need no disc (`ctest`), and
 packages a `.dmg`, an `.exe` and an AppImage
 (`packaging/`). The Android job builds an arm64 APK with the SDK and NDK (see below). Every push to `main`
