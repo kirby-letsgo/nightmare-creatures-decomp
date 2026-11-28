@@ -2066,3 +2066,330 @@ bool nc_psx2_8007B290(CPUState *c) {
     guest_return(c);
     return true;
 }
+
+/* Unless a0, find the first of the 32 map cells at 0x800D7AE4 that is not 0x100 in its low
+ * 9 bits and whose level (bits 16-22) is at most 0x30, advance it, and return a packed
+ * cell descriptor; otherwise nothing. */
+bool nc_psx2_800627DC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    enum { T2 = 10, T3, T4 };
+    if (guest_branch(c, R(A0) != 0))
+        goto out;
+    set_reg(c, A3, 0);
+    set_reg(c, T3, 0x100);
+    set_reg(c, T1, 0x7f0000);
+    set_reg(c, T0, 0x300000);
+    set_reg(c, T2, 0x100000);
+    set_reg(c, T4, 0x3f0000);
+    set_address(c, A0, 0x800d7ae4);
+    bool again;
+    do {
+        load_word(c, A1, R(A0));
+        guest_nop(c);
+        set_reg(c, A2, R(A1) & 0x1ff);
+        const bool empty = R(A2) == R(T3);
+        R(V1) = R(A1) & R(T1);
+        if (!guest_branch(c, empty)) {
+            set_reg(c, V0, R(T0) < R(V1));
+            if (!guest_branch(c, R(V0) != 0)) {
+                const bool top = R(V1) == R(T0);
+                R(V0) = R(A2) + 1;
+                if (!guest_branch(c, top))
+                    set_reg(c, V0, R(A1) + R(T2));
+                store_word(c, R(A0), R(V0));
+                set_reg(c, V0, R(A3) & 0xf);
+                set_reg(c, V0, R(V0) << 22);
+                set_reg(c, V1, R(A1) & R(T4));
+                set_reg(c, V0, R(V0) + R(V1));
+                set_reg(c, V1, R(A3) & 0x10);
+                set_reg(c, V1, R(V1) << 4);
+                set_reg(c, V0, R(V0) + R(V1));
+                set_reg(c, V1, R(A1) & 0xff);
+                R(V0) |= R(V1); /* in the delay slot of the j */
+                guest_branch(c, true);
+                goto out;
+            }
+        }
+        set_reg(c, A3, R(A3) + 1);
+        set_reg(c, V0, R(A3) < 0x20);
+        again = R(V0) != 0;
+        R(A0) += 4;
+    } while (guest_branch(c, again));
+out:
+    guest_return(c);
+    return true;
+}
+
+/* Ease the actor's lean (halfword 0x340) up by 2 to 32 under flag 0x20000, or down by 4 to
+ * zero, then write it and the position a1/a2 into the model. */
+bool nc_psx2_8003A824(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, A3, R(A0));
+    load_word(c, V1, R(A3) + 0x2c8);
+    set_reg(c, V0, 0x200000);
+    set_reg(c, V0, R(V1) & R(V0));
+    bool skip = R(V0) != 0;
+    R(SP) -= 8;
+    if (guest_branch(c, skip))
+        goto model;
+    set_reg(c, V0, 0x20000);
+    set_reg(c, V0, R(V1) & R(V0));
+    {
+        const bool down = R(V0) == 0;
+        R(V0) = 0x20;
+        if (!guest_branch(c, down)) {
+            load_signed_half(c, V1, R(A3) + 0x340);
+            guest_nop(c);
+            skip = R(V1) == R(V0);
+            R(A0) = R(V1);
+            if (guest_branch(c, skip))
+                goto model;
+            set_reg(c, V0, R(A0) + 2);
+            MEM_W16(R(A3) + 0x340, (u16)R(V0)); /* in the delay slot of the j */
+            guest_branch(c, true);
+            goto model;
+        }
+    }
+    load_half(c, V0, R(A3) + 0x340);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) - 4);
+    store_half(c, R(A3) + 0x340, R(V0));
+    set_reg(c, V0, R(V0) << 16);
+    if (!guest_branch(c, (s32)R(V0) >= 0))
+        store_half(c, R(A3) + 0x340, 0);
+model:
+    load_word(c, V1, R(A3) + 0x20);
+    set_reg(c, V0, -R(A1));
+    store_half(c, R(V1) + 0x10, R(V0));
+    load_word(c, V0, R(A3) + 0x20);
+    guest_nop(c);
+    store_half(c, R(V0) + 0x14, R(A2));
+    load_word(c, A0, R(A3) + 0x280);
+    load_half(c, V0, R(A3) + 0x340);
+    load_word(c, V1, R(A3) + 0x20);
+    set_reg(c, V0, R(V0) + R(A0));
+    store_half(c, R(V1) + 0x12, R(V0));
+    set_reg(c, SP, R(SP) + 8);
+    guest_return(c);
+    return true;
+}
+
+/* The halfword id of the entry named a1 in the actor's model (word 0x38): first among its
+ * 24-byte entries, then its 28-byte ones; 0 when absent. */
+bool nc_psx2_80026FA8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    bool skip = R(A0) == 0;
+    R(SP) -= 0x10;
+    if (guest_branch(c, skip))
+        goto out;
+    load_word(c, A0, R(A0) + 0x38);
+    guest_nop(c);
+    if (guest_branch(c, R(A0) == 0))
+        goto out;
+    load_word(c, V1, R(A0) + 0x18);
+    load_byte(c, V0, R(A0) + 1);
+    load_word(c, T1, R(A0) + 0x20);
+    skip = (s32)R(V0) <= 0;
+    R(A2) = 0;
+    if (!guest_branch(c, skip)) {
+        set_reg(c, T0, R(A1) & 0xffff);
+        set_reg(c, A3, R(V0));
+        set_reg(c, V1, R(V1) + 6);
+        bool again;
+        do {
+            load_half(c, V0, R(V1) + 0xe);
+            guest_nop(c);
+            const bool found = R(V0) == R(T0);
+            R(A2) += 1;
+            if (guest_branch(c, found))
+                goto found;
+            set_reg(c, V0, (s32)R(A2) < (s32)R(A3));
+            again = R(V0) != 0;
+            R(V1) += 0x18;
+        } while (guest_branch(c, again));
+    }
+    load_byte(c, A0, R(A0) + 3);
+    guest_nop(c);
+    skip = (s32)R(A0) <= 0;
+    R(A2) = 0;
+    if (guest_branch(c, skip))
+        goto out;
+    set_reg(c, A1, R(A1) & 0xffff);
+    set_reg(c, V1, R(T1) + 6);
+    for (;;) {
+        load_half(c, V0, R(V1) + 0x12);
+        guest_nop(c);
+        const bool other = R(V0) != R(A1);
+        R(A2) += 1;
+        if (!guest_branch(c, other))
+            goto found;
+        set_reg(c, V0, (s32)R(A2) < (s32)R(A0));
+        const bool again = R(V0) != 0;
+        R(V1) += 0x1c;
+        if (!guest_branch(c, again))
+            goto out;
+    }
+found:
+    load_half(c, V0, R(V1));
+    guest_branch(c, true); /* j and its delay slot */
+out:
+    set_reg(c, SP, R(SP) + 0x10);
+    guest_return(c);
+    return true;
+}
+
+/* Fill the loaded image's flags (halfword 8) from its header bytes and magic words. */
+bool nc_psx2_8006BE58(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(A0) + 4);
+    set_reg(c, V1, 1);
+    store_half(c, R(A0) + 8, R(V1));
+    load_byte(c, V0, R(V0) + 0x20);
+    set_reg(c, V1, 0x5f);
+    const bool plain = R(V0) != R(V1);
+    R(V0) = 3;
+    if (!guest_branch(c, plain))
+        store_half(c, R(A0) + 8, R(V0));
+    load_word(c, V0, R(A0) + 4);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x21);
+    guest_nop(c);
+    if (!guest_branch(c, R(V0) != R(V1))) {
+        load_half(c, V0, R(A0) + 8);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) | 4);
+        store_half(c, R(A0) + 8, R(V0));
+    }
+    static const struct {
+        u32 magic, flag;
+    } magics[] = {{0x112b0000, 8}, {0x401f0000, 0x10}};
+    for (unsigned i = 0; i < 2; i++) {
+        load_word(c, V0, R(A0) + 4);
+        guest_nop(c);
+        load_word(c, V1, R(V0) + 0x10);
+        set_reg(c, V0, magics[i].magic);
+        if (!guest_branch(c, R(V1) != R(V0))) {
+            load_half(c, V0, R(A0) + 8);
+            guest_nop(c);
+            set_reg(c, V0, R(V0) | magics[i].flag);
+            store_half(c, R(A0) + 8, R(V0));
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+/* Read the next point *a1 of the model's path (byte 0xA points at word 0x1C) into the
+ * outputs a3 (halfword 2), fifth and sixth argument (halfwords 0 and 4) while its
+ * halfword 2 is at most a2; returns 1 and advances *a1 when it does. */
+bool nc_psx2_80035BA8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, T0, R(SP) + 0x10);
+    load_byte(c, V0, R(A0) + 0xa);
+    load_word(c, T1, R(SP) + 0x14);
+    if (guest_branch(c, R(V0) == 0))
+        goto zero;
+    load_signed_half(c, V1, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, (s32)R(V1) < (s32)R(V0));
+    {
+        const bool past = R(V0) == 0;
+        R(V1) <<= 3;
+        if (guest_branch(c, past))
+            goto zero;
+    }
+    load_word(c, V0, R(A0) + 0x1c);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) + R(V0));
+    load_half(c, V0, R(V1) + 2);
+    guest_nop(c);
+    store_word(c, R(A3), R(V0));
+    set_reg(c, V0, (s32)R(A2) < (s32)R(V0));
+    {
+        const bool later = R(V0) != 0;
+        R(V0) = 0;
+        if (guest_branch(c, later))
+            goto out;
+    }
+    for (unsigned i = 0; i < 2; i++) {
+        load_signed_half(c, V0, R(A1));
+        load_word(c, V1, R(A0) + 0x1c);
+        set_reg(c, V0, R(V0) << 3);
+        set_reg(c, V0, R(V0) + R(V1));
+        load_signed_half(c, V0, R(V0) + 4 * i);
+        guest_nop(c);
+        store_word(c, R(i ? T1 : T0), R(V0));
+    }
+    load_half(c, V1, R(A1));
+    set_reg(c, V0, 1);
+    set_reg(c, V1, R(V1) + 1);
+    MEM_W16(R(A1), (u16)R(V1)); /* in the delay slot of the j */
+    guest_branch(c, true);
+    goto out;
+zero:
+    set_reg(c, V0, 0);
+out:
+    guest_return(c);
+    return true;
+}
+
+/* Step the halfwords 0x34/0x36 one unit toward (a2, a3), copy them into the four corners of
+ * the sprite at a1, and return whether both arrived. */
+bool nc_psx2_80058ED0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_signed_half(c, V0, R(A0) + 0x34);
+    set_reg(c, SP, R(SP) - 0x10);
+    bool there = R(V0) == R(A2);
+    R(V1) = R(V0);
+    if (!guest_branch(c, there)) {
+        set_reg(c, V0, (s32)R(A2) < (s32)R(V0));
+        const bool above = R(V0) != 0;
+        R(V0) = R(V1) - 1;
+        if (!guest_branch(c, above))
+            set_reg(c, V0, R(V1) + 1);
+        store_half(c, R(A0) + 0x34, R(V0));
+    }
+    load_signed_half(c, V0, R(A0) + 0x36);
+    guest_nop(c);
+    there = R(V0) == R(A3);
+    R(V1) = R(V0);
+    if (!guest_branch(c, there)) {
+        set_reg(c, V0, (s32)R(A3) < (s32)R(V0));
+        if (!guest_branch(c, R(V0) == 0)) {
+            R(V0) = R(V1) - 1; /* in the delay slot of the j */
+            guest_branch(c, true);
+        } else {
+            set_reg(c, V0, R(V1) + 1);
+        }
+        store_half(c, R(A0) + 0x36, R(V0));
+    }
+    load_half(c, V0, R(A0) + 0x34);
+    guest_nop(c);
+    store_half(c, R(A1) + 0x88, R(V0));
+    store_half(c, R(A1) + 0x78, R(V0));
+    store_half(c, R(A1) + 0x68, R(V0));
+    store_half(c, R(A1) + 0x58, R(V0));
+    load_half(c, V0, R(A0) + 0x36);
+    guest_nop(c);
+    store_half(c, R(A1) + 0x80, R(V0));
+    store_half(c, R(A1) + 0x60, R(V0));
+    load_signed_half(c, V1, R(A0) + 0x34);
+    guest_nop(c);
+    const bool other = R(V1) != R(A2);
+    R(V0) = 0;
+    if (!guest_branch(c, other)) {
+        load_signed_half(c, V0, R(A0) + 0x36);
+        guest_nop(c);
+        set_reg(c, V0, R(V0) ^ R(A3));
+        set_reg(c, V0, R(V0) < 1);
+    }
+    set_reg(c, SP, R(SP) + 0x10);
+    guest_return(c);
+    return true;
+}
