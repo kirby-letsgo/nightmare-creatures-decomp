@@ -308,6 +308,7 @@ static void quiet_actor(u32 actor) {
         MEM_W16(0x8009191cu + 2 * i, next() % 4);
 }
 
+
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
 static void prepare(u32 entry, CPUState *c) {
@@ -695,6 +696,56 @@ static void prepare(u32 entry, CPUState *c) {
     case 0x80061CB8u: /* the actor count at 0x8008EEF0 */
         MEM_W32(0x8008eef0u, count());
         break;
+    case 0x800576FCu:
+    case 0x80058B9Cu: /* the actor's behaviour dispatcher */
+    case 0x80059244u:
+    case 0x8005DF74u:
+        place(c->r[4]);
+        level_grid(MEM_R32(c->r[4] + 0x27c) >> 8, MEM_R32(c->r[4] + 0x284) >> 8);
+        render_buffers();
+        break;
+    /* Sprite, effect and HUD drawing through the drawing buffers: */
+    case 0x80055AE8u: /* the HUD (its adrenaline steps follow nc_flag_no_adrenaline) */
+    case 0x80056778u:
+    case 0x800596D4u:
+    case 0x80059B70u:
+    case 0x8005A25Cu:
+    case 0x8005AB00u:
+    case 0x8005AC50u:
+    case 0x8005AD48u:
+    case 0x8005ADF0u:
+    case 0x8005AF20u:
+    case 0x8005B010u:
+    case 0x8005B108u:
+    case 0x8005B40Cu:
+    case 0x8005B578u:
+    case 0x8005B6ECu:
+    case 0x8005B950u:
+    case 0x8005BB94u:
+    case 0x8005BCB8u:
+    case 0x8005C064u:
+    case 0x8005C410u:
+    case 0x8005CACCu:
+    case 0x8005CE90u:
+    case 0x8005D23Cu:
+    case 0x8005D2DCu:
+    case 0x8005D37Cu:
+    case 0x8005D5DCu:
+    case 0x8005DD1Cu:
+    case 0x8005DDCCu:
+    case 0x80058F74u:
+        render_buffers();
+        break;
+    /* The large frame routines: they switch to the alternate stack and touch everything. */
+    case 0x80063CCCu:
+    case 0x80067358u:
+        alternate_stack();
+        triggers();
+        player_in_level();
+        render_buffers();
+        break;
+    /* 0x80071114 and 0x80071808 are memory card screens; they get random state only, and may
+     * need the whole-machine comparison (drives_hardware) once triaged. */
     default:
         break;
     }
