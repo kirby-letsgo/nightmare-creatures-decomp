@@ -1828,6 +1828,9 @@ psx2_exe     8006A96C    8006A984         psx2_game.c
 psx2_exe     8006A984    8006A990         psx2_game.c
 psx2_exe     8006A990    8006AA3C         psx2_game_g3.c
 psx2_exe     8006AA3C    8006AB28         psx2_game_g3.c
+psx2_exe     8006AB28    8006AC58         psx2_game_g3.c
+psx2_exe     8006AC58    8006ADCC         psx2_game_g3.c
+psx2_exe     8006ADCC    8006B078         psx2_game_g3.c
 psx2_exe     8006B078    8006B9FC         psx2_game_g2.c
 psx2_exe     8006B9FC    8006BA24         psx2_game.c
 psx2_exe     8006BA44    8006BC18         psx2_game_g3.c

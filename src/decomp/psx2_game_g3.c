@@ -6422,3 +6422,248 @@ done:
     guest_return(c);
     return true;
 }
+
+/* --- relocating loaded models ------------------------------------------------------------ */
+
+enum { RELOCATE = 0x8006a96c };
+
+/* If the word at s0 + offset is nonzero, relocate it (jal 8006A96C with a0 in the delay
+ * slot). `resume` follows the jal. */
+static void relocate_field(CPUState *c, unsigned base, u32 offset, u32 target, u32 resume) {
+    load_word(c, V0, R(base) + offset);
+    guest_nop(c);
+    if (!guest_branch(c, R(V0) == 0)) {
+        R(A0) = R(base) + offset;
+        guest_call(c, target, resume);
+    }
+}
+
+/* Relocate the node tree at *a0: each node's links (+0, +4 next, +0xc child, +8), its record
+ * (+0x38, 8006AA3C) and +0x3c, marking it done (flag 2 at +0x4d); children wait on a stack. */
+bool nc_psx2_8006AB28(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x128);
+    store_word(c, R(SP) + 0x118, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x124, R(RA));
+    store_word(c, R(SP) + 0x120, R(S2));
+    MEM_W32(R(SP) + 0x11c, R(S1));
+    guest_call(c, RELOCATE, 0x8006ab44);
+    load_word(c, S0, R(S0));
+    guest_nop(c);
+    load_byte(c, V0, R(S0) + 0x4d);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 2);
+    {
+        const bool done = R(V0) != 0;
+        R(S2) = 0;
+        if (guest_branch(c, done)) {
+            guest_leave(c, 0x128, 0x124, 16, 18, 0x118);
+            return true;
+        }
+    }
+    R(S1) = R(SP) + 0x10;
+    guest_branch(c, true); /* j and its delay slot */
+    for (;;) {
+        guest_nop(c);
+        relocate_field(c, S0, 0, RELOCATE, 0x8006ab8c);
+        relocate_field(c, S0, 4, RELOCATE, 0x8006aba4);
+        relocate_field(c, S0, 0xc, RELOCATE, 0x8006abbc);
+        relocate_field(c, S0, 8, RELOCATE, 0x8006abd4);
+        relocate_field(c, S0, 0x38, 0x8006aa3c, 0x8006abec);
+        relocate_field(c, S0, 0x3c, RELOCATE, 0x8006ac04);
+        load_byte(c, V0, R(S0) + 0x4d);
+        load_word(c, V1, R(S0) + 0xc);
+        set_reg(c, V0, R(V0) | 2);
+        const bool leaf = R(V1) == 0;
+        MEM_W8(R(S0) + 0x4d, (u8)R(V0));
+        if (!guest_branch(c, leaf)) {
+            store_word(c, R(S1) + 0x40, R(V1));
+            set_reg(c, S1, R(S1) + 4);
+            set_reg(c, S2, R(S2) + 1);
+        }
+        load_word(c, S0, R(S0) + 4);
+        guest_nop(c);
+        if (guest_branch(c, R(S0) != 0))
+            continue;
+        const bool pending = R(S2) != 0;
+        R(S1) -= 4;
+        if (!guest_branch(c, pending))
+            break;
+        set_reg(c, S2, R(S2) - 1);
+        load_word(c, S0, R(S1) + 0x40);
+    }
+    guest_leave(c, 0x128, 0x124, 16, 18, 0x118);
+    return true;
+}
+
+/* Relocate the scene graph at *a0 once (bit 31 of +0x2c marks it): its node tree (+4), +8,
+ * and through +0 its 48-entry table (+0x10), record (+0x14), both subgraphs and trees. */
+bool nc_psx2_8006AC58(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    store_word(c, R(SP) + 0x18, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x20, R(RA));
+    MEM_W32(R(SP) + 0x1c, R(S1));
+    guest_call(c, RELOCATE, 0x8006ac70);
+    load_word(c, S0, R(S0));
+    guest_nop(c);
+    load_word(c, V0, R(S0) + 0x2c);
+    guest_nop(c);
+    {
+        const bool done = (s32)R(V0) < 0;
+        R(A0) = 0x80000000;
+        if (guest_branch(c, done))
+            goto out;
+    }
+    load_word(c, V1, R(S0) + 4);
+    set_reg(c, V0, R(V0) | R(A0));
+    {
+        const bool none = R(V1) == 0;
+        MEM_W32(R(S0) + 0x2c, R(V0));
+        if (!guest_branch(c, none)) {
+            R(A0) = R(S0) + 4;
+            guest_call(c, 0x8006ab28, 0x8006aca0);
+        }
+    }
+    relocate_field(c, S0, 8, RELOCATE, 0x8006acb8);
+    load_word(c, V0, R(S0));
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto out;
+    R(A0) = R(S0);
+    guest_call(c, RELOCATE, 0x8006acd0);
+    load_word(c, S1, R(S0));
+    guest_nop(c);
+    load_word(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    if (!guest_branch(c, R(V0) == 0)) {
+        R(A0) = R(S1) + 0x10;
+        guest_call(c, RELOCATE, 0x8006acf0);
+        load_word(c, A0, R(S1) + 0x10);
+        guest_call(c, 0x8006a984, 0x8006acfc);
+        if (!guest_branch(c, R(V0) == 0)) {
+            set_reg(c, S0, 0);
+            bool more;
+            do {
+                load_word(c, V0, R(S1) + 0x10);
+                set_reg(c, V1, R(S0) << 2);
+                set_reg(c, A0, R(V1) + R(V0));
+                load_word(c, V0, R(A0));
+                guest_nop(c);
+                if (!guest_branch(c, R(V0) == 0))
+                    guest_call(c, 0x8006ab28, 0x8006ad2c);
+                set_reg(c, S0, R(S0) + 1);
+                set_reg(c, V0, (s32)R(S0) < 0x30);
+                more = R(V0) != 0;
+            } while (guest_branch(c, more));
+        }
+    }
+    relocate_field(c, S1, 0x14, 0x8006a990, 0x8006ad54);
+    relocate_field(c, S1, 0, 0x8006ac58, 0x8006ad6c);
+    relocate_field(c, S1, 4, 0x8006ac58, 0x8006ad84);
+    relocate_field(c, S1, 8, 0x8006ab28, 0x8006ad9c);
+    relocate_field(c, S1, 0xc, 0x8006ab28, 0x8006adb4);
+out:
+    guest_leave(c, 0x28, 0x20, 16, 17, 0x18);
+    return true;
+}
+
+/* sprintf(0x80081a64, message) when any of the words at s0 + offsets is set. */
+static void report_fields(CPUState *c, const u32 *offsets, unsigned count, u32 message,
+                          u32 resume) {
+    bool any = false;
+    for (unsigned i = 0; i < count && !any; i++) {
+        load_word(c, V0, R(S0) + offsets[i]);
+        guest_nop(c);
+        const bool set = R(V0) != 0;
+        any = i + 1 < count ? guest_branch(c, set) : !guest_branch(c, !set);
+    }
+    if (any) {
+        set_address(c, A0, 0x80081a64);
+        set_address(c, A1, message);
+        guest_call(c, SPRINTF, resume);
+    }
+}
+
+/* Relocate the actor model at *a0 once (flag 0x40000 at +0x2c8): note leftover links, then
+ * its records, node trees and scene graphs. */
+bool nc_psx2_8006ADCC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    store_word(c, R(SP) + 0x10, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x20, R(RA));
+    store_word(c, R(SP) + 0x1c, R(S3));
+    store_word(c, R(SP) + 0x18, R(S2));
+    MEM_W32(R(SP) + 0x14, R(S1));
+    guest_call(c, RELOCATE, 0x8006adec);
+    load_word(c, S0, R(S0));
+    guest_nop(c);
+    static const u32 first[] = {0, 4, 8}, second[] = {0x20, 0x18, 0x1c}, third[] = {0x24, 0x28};
+    report_fields(c, first, 3, 0x800192e8, 0x8006ae3c);
+    report_fields(c, second, 3, 0x80019310, 0x8006ae84);
+    report_fields(c, third, 2, 0x80019338, 0x8006aebc);
+    load_word(c, A0, R(S0) + 0x2c8);
+    set_reg(c, A1, 0x00040000);
+    set_reg(c, V0, R(A0) & R(A1));
+    {
+        const bool done = R(V0) != 0;
+        R(V0) = R(A0) | R(A1);
+        if (guest_branch(c, done))
+            goto out;
+    }
+    load_word(c, V1, R(S0) + 0x40);
+    guest_nop(c);
+    {
+        const bool none = R(V1) == 0;
+        MEM_W32(R(S0) + 0x2c8, R(V0));
+        if (!guest_branch(c, none)) {
+            R(A0) = R(S0) + 0x40;
+            guest_call(c, 0x8006a990, 0x8006aee8);
+        }
+    }
+    load_word(c, V0, R(S0) + 0x48);
+    guest_nop(c);
+    {
+        const bool none = R(V0) == 0;
+        R(S3) = 0;
+        if (!guest_branch(c, none)) {
+            R(A0) = R(S0) + 0x48;
+            guest_call(c, RELOCATE, 0x8006af00);
+            set_reg(c, S3, 0);
+        }
+    }
+    set_reg(c, S2, 0x4c);
+    set_reg(c, S1, R(S0));
+    bool more;
+    do {
+        load_word(c, V0, R(S1) + 0x4c);
+        guest_nop(c);
+        if (!guest_branch(c, R(V0) == 0)) {
+            R(A0) = R(S0) + R(S2);
+            guest_call(c, 0x8006ab28, 0x8006af24);
+        }
+        set_reg(c, S2, R(S2) + 4);
+        set_reg(c, S3, R(S3) + 1);
+        set_reg(c, V0, (s32)R(S3) < 0x30);
+        more = R(V0) != 0;
+        R(S1) += 4;
+    } while (guest_branch(c, more));
+    static const struct {
+        u32 offset, target;
+    } fields[] = {
+        {0x264, 0x8006ab28}, {0x268, 0x8006ab28}, {0x26c, 0x8006ab28}, {0x270, 0x8006ab28},
+        {0x274, 0x8006ab28}, {0x2c0, RELOCATE},   {0x2bc, RELOCATE},   {0x2b4, RELOCATE},
+        {0x2b8, RELOCATE},   {0xc, 0x8006ac58},   {0x10, 0x8006ac58},  {0x14, 0x8006ac58},
+    };
+    for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; i++)
+        relocate_field(c, S0, fields[i].offset, fields[i].target, 0x8006af50 + 0x18 * i);
+out:
+    guest_leave(c, 0x28, 0x20, 16, 19, 0x10);
+    return true;
+}
