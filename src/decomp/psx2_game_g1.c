@@ -45504,3 +45504,5138 @@ L_8005E1FC:;
     guest_return(c);
     return true;
 }
+
+bool nc_psx2_80063CCC(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x88);
+    store_word(c, R(SP) + 0x78, R(S2));
+    set_reg(c, S2, R(A0));
+    store_word(c, R(SP) + 0x80, R(S4));
+    set_reg(c, S4, R(A1));
+    set_reg(c, V0, R(S4) & 0x10);
+    store_word(c, R(SP) + 0x84, R(RA));
+    store_word(c, R(SP) + 0x7c, R(S3));
+    store_word(c, R(SP) + 0x74, R(S1));
+    store_word(c, R(SP) + 0x70, R(S0));
+    load_word(c, S1, R(S2));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x23;
+        if (guest_branch(c, taken))
+            goto L_80064428;
+    }
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_80063D60;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c6c));
+    load_signed_half(c, A0, 0x800d7c6c);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x80063d24);
+    set_reg(c, V0, 0x1);
+    store_word(c, R(GP) + 0x3fc, R(V0));
+    guest_call(c, 0x80063c3c, 0x80063d34);
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, 0x02000000);
+    set_reg(c, V0, R(V0) | R(V1));
+    store_word(c, R(A0) + 0x4, R(V0));
+    set_reg(c, V0, 0x1e);
+    store_half_at(c, 0x800d7c30, R(V0));
+    guest_branch(c, true);
+    goto L_80064DC4;
+L_80063D60:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_half(c, V1, R(V0) + 0xe);
+    set_reg(c, V0, 0x1a);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80063E14;
+    guest_call(c, 0x8007001c, 0x80063d90);
+    set_reg(c, V1, 0x7);
+    if (guest_branch(c, R(V0) != R(V1)))
+        goto L_80063DD8;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x8000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xffff0000;
+        if (guest_branch(c, taken))
+            goto L_80063E14;
+    }
+    set_reg(c, V0, R(V0) | 0x7fff);
+    set_reg(c, V1, 0xfffe0000);
+    set_reg(c, V1, R(V1) | 0xffff);
+    set_reg(c, V0, R(A0) & R(V0));
+    set_reg(c, V0, R(V0) & R(V1));
+    set_reg(c, V0, R(V0) | 0x6);
+    MEM_W32(R(A1), R(V0));
+    guest_branch(c, true);
+    goto L_80063E14;
+L_80063DD8:;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x2);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xfffe0000;
+        if (guest_branch(c, taken))
+            goto L_80063E14;
+    }
+    set_reg(c, V0, R(V0) | 0xffff);
+    set_reg(c, V1, (u32)-3);
+    set_reg(c, V1, R(A0) & R(V1));
+    set_reg(c, A0, (u32)-5);
+    set_reg(c, V1, R(V1) & R(A0));
+    set_reg(c, V1, R(V1) & R(V0));
+    set_reg(c, V1, R(V1) | 0x8000);
+    store_word(c, R(A1), R(V1));
+L_80063E14:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_half(c, V1, R(V0) + 0xe);
+    set_reg(c, V0, 0x25);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0xff;
+        if (guest_branch(c, taken))
+            goto L_80063E4C;
+    }
+    store_byte(c, R(GP) + 0x2f0, R(V0));
+    store_byte(c, R(GP) + 0x2f4, R(V0));
+    store_byte(c, R(GP) + 0x2fc, 0);
+    store_byte(c, R(GP) + 0x300, 0);
+L_80063E4C:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_half(c, V1, R(V0) + 0xe);
+    set_reg(c, V0, 0x18);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = (u32)-1;
+        if (guest_branch(c, taken))
+            goto L_80063E84;
+    }
+    load_word_hi(c, V1, 0x80087828);
+    store_byte(c, R(GP) + 0x1dd, R(V0));
+    store_byte(c, R(V1), 0);
+L_80063E84:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_half(c, V1, R(V0) + 0xe);
+    set_reg(c, V0, 0x17);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80063EBC;
+    set_address(c, A0, 0x800884d4);
+    guest_call(c, 0x80063548, 0x80063ebc);
+L_80063EBC:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00040000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80063F60;
+    load_word_hi(c, V0, 0x80087d14);
+    set_address(c, A0, 0x8008851c);
+    set_address(c, A3, 0x80018e74);
+    R(V1) = nc_lwl(c, R(A3) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A3), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A3) + 0x7, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A3) + 0x4, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwl(c, R(A3) + 0xb, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwr(c, R(A3) + 0x8, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A3) + 0xc);
+    load_signed_byte(c, A1, R(A3) + 0xd);
+    load_signed_byte(c, A2, R(A3) + 0xe);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A1));
+    store_byte(c, R(V0) + 0xe, R(A2));
+    set_reg(c, V0, 0x00010000);
+    store_word_at(c, 0x80087d18, R(V0));
+    guest_call(c, 0x80063548, 0x80063f5c);
+    store_word(c, R(GP) + 0x2b8, 0);
+L_80063F60:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00080000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80063FFC;
+    load_word_hi(c, V0, 0x80087d14);
+    set_address(c, A0, 0x8008851c);
+    set_address(c, A3, 0x80018e84);
+    R(V1) = nc_lwl(c, R(A3) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A3), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A3) + 0x7, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A3) + 0x4, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwl(c, R(A3) + 0xb, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwr(c, R(A3) + 0x8, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A3) + 0xc);
+    load_signed_byte(c, A1, R(A3) + 0xd);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A1));
+    set_reg(c, V0, 0x00010000);
+    store_word_at(c, 0x80087d18, R(V0));
+    guest_call(c, 0x80063548, 0x80063ff8);
+    store_word(c, R(GP) + 0x2b8, 0);
+L_80063FFC:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00800000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_800640BC;
+    }
+    set_address(c, S0, 0x80018e94);
+    R(A1) = R(S0);
+    guest_call(c, 0x80070c20, 0x80064038);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_8006404C;
+    }
+    R(A1) = R(S0);
+    guest_call(c, 0x80070c78, 0x8006404c);
+L_8006404C:;
+    load_word_hi(c, V0, 0x80087d14);
+    set_address(c, A0, 0x8008851c);
+    set_address(c, A3, 0x80018e84);
+    R(V1) = nc_lwl(c, R(A3) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A3), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A3) + 0x7, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A3) + 0x4, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwl(c, R(A3) + 0xb, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwr(c, R(A3) + 0x8, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A3) + 0xc);
+    load_signed_byte(c, A1, R(A3) + 0xd);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A1));
+    set_reg(c, V0, 0x00010000);
+    store_word_at(c, 0x80087d18, R(V0));
+    guest_call(c, 0x80063548, 0x800640b8);
+    store_word(c, R(GP) + 0x2b8, 0);
+L_800640BC:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00400000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006416C;
+    load_word_hi(c, V0, 0x80087d14);
+    set_address(c, A0, 0x8008851c);
+    set_address(c, A3, 0x80018ea4);
+    R(V1) = nc_lwl(c, R(A3) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A3), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A3) + 0x7, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A3) + 0x4, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwl(c, R(A3) + 0xb, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwr(c, R(A3) + 0x8, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    R(V1) = nc_lwl(c, R(A3) + 0xf, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A3) + 0xc, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    load_signed_byte(c, A1, R(A3) + 0x10);
+    load_signed_byte(c, A2, R(A3) + 0x11);
+    nc_swl(c, R(V0) + 0xf, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0xc, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    store_byte(c, R(V0) + 0x10, R(A1));
+    store_byte(c, R(V0) + 0x11, R(A2));
+    set_reg(c, V0, 0x00010000);
+    store_word_at(c, 0x80087d18, R(V0));
+    guest_call(c, 0x80063548, 0x80064164);
+    set_reg(c, V0, 0x64);
+    store_word(c, R(GP) + 0x2b8, R(V0));
+L_8006416C:;
+    load_signed_half(c, V0, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V1, R(V0) << 3);
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, V1, R(V1) + R(S1));
+    load_word(c, V1, R(V1) + 0x4);
+    set_reg(c, V0, 0x00200000);
+    set_reg(c, V0, R(V1) & R(V0));
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_800642A0;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c6c));
+    load_signed_half(c, A0, 0x800d7c6c);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x800641ac);
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, V0, R(V0));
+    set_address(c, A2, 0x80018e64);
+    R(V1) = nc_lwl(c, R(A2) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A2), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwl(c, R(A2) + 0x7, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwr(c, R(A2) + 0x4, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A2) + 0xb, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A2) + 0x8, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A2) + 0xc);
+    load_signed_byte(c, A0, R(A2) + 0xd);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A0));
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x08000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064258;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, A0, R(V0));
+    set_address(c, A1, 0x8008ef78);
+    guest_branch(c, true);
+    goto L_8006427C;
+L_80064258:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_word(c, A0, R(V0));
+    set_address(c, A1, 0x8008ef70);
+L_8006427C:;
+    guest_call(c, 0x8007297c, 0x80064284);
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    set_reg(c, A0, 0x08000000);
+    set_reg(c, V1, R(V1) ^ R(A0));
+    MEM_W32(R(V0) + 0x4, R(V1));
+    guest_branch(c, true);
+    goto L_80064DC4;
+L_800642A0:;
+    set_reg(c, V0, R(V1) & 0x4);
+    {
+        const bool taken = R(V0) == 0;
+        R(A2) = 0x2;
+        if (guest_branch(c, taken))
+            goto L_80064428;
+    }
+    set_reg(c, A0, guest_hi(0x800d7c6c));
+    load_signed_half(c, A0, 0x800d7c6c);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x800642bc);
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S1));
+    load_half(c, V1, R(V0) + 0xe);
+    set_reg(c, V0, 0xc);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_8006432C;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x2000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = 0x26;
+        if (guest_branch(c, taken))
+            goto L_8006432C;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == R(V1)))
+        goto L_8006432C;
+    store_word(c, R(GP) + 0x190, R(V1));
+    set_address(c, A0, 0x80088588);
+    R(A1) = 0x8;
+    guest_call(c, 0x80063058, 0x80064324);
+    R(V0) = R(S4) & 0x20;
+    guest_branch(c, true);
+    goto L_8006442C;
+L_8006432C:;
+    load_signed_half(c, V0, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V1, R(V0) << 3);
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, V1, R(V1) + R(S1));
+    load_half(c, V1, R(V1) + 0xe);
+    set_reg(c, V0, 0x6b);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x6;
+        if (guest_branch(c, taken))
+            goto L_80064398;
+    }
+    set_reg(c, V0, guest_hi(0x800d7c22));
+    load_signed_half(c, V0, 0x800d7c22);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80064378;
+    load_word_hi(c, A0, 0x800ce9c4);
+    guest_branch(c, true);
+    goto L_80064380;
+L_80064378:;
+    load_word_hi(c, A0, 0x800ceaa0);
+L_80064380:;
+    R(A1) = 0x3;
+    guest_call(c, 0x8006d190, 0x80064388);
+    set_reg(c, V0, 0x1);
+    store_word(c, R(GP) + 0x3fc, R(V0));
+    R(V0) = R(S4) & 0x20;
+    guest_branch(c, true);
+    goto L_8006442C;
+L_80064398:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V1) = 0x07800000;
+        if (guest_branch(c, taken))
+            goto L_800643BC;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x24;
+        if (guest_branch(c, taken))
+            goto L_800643D8;
+    }
+L_800643BC:;
+    load_signed_half(c, V0, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V1, R(V0) << 3);
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, V1, R(V1) + R(S1));
+    load_half(c, V0, R(V1) + 0xe);
+L_800643D8:;
+    guest_nop(c);
+    store_word(c, R(GP) + 0x190, R(V0));
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, (s32)R(V1) < 39);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(V1) << 1;
+        if (guest_branch(c, taken))
+            goto L_80064414;
+    }
+    set_reg(c, A0, R(A0) + R(V1));
+    set_reg(c, A0, R(A0) << 2);
+    set_address(c, V0, 0x800883c0);
+    set_reg(c, A0, R(A0) + R(V0));
+    R(A1) = 0x8;
+    guest_call(c, 0x80063058, 0x80064410);
+    load_word(c, V1, R(GP) + 0x190);
+L_80064414:;
+    set_reg(c, V0, 0x9);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(S4) & 0x20;
+        if (guest_branch(c, taken))
+            goto L_8006442C;
+    }
+    guest_call(c, 0x80069944, 0x80064428);
+L_80064428:;
+    set_reg(c, V0, R(S4) & 0x20);
+L_8006442C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1a;
+        if (guest_branch(c, taken))
+            goto L_800645A0;
+    }
+    load_signed_half(c, V1, R(S2) + 0x6);
+    guest_nop(c);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_800644D0;
+    guest_call(c, 0x8007001c, 0x8006444c);
+    set_reg(c, V1, 0x7);
+    if (guest_branch(c, R(V0) != R(V1)))
+        goto L_80064494;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x8000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xffff0000;
+        if (guest_branch(c, taken))
+            goto L_800644D0;
+    }
+    set_reg(c, V0, R(V0) | 0x7fff);
+    set_reg(c, V1, 0xfffe0000);
+    set_reg(c, V1, R(V1) | 0xffff);
+    set_reg(c, V0, R(A0) & R(V0));
+    set_reg(c, V0, R(V0) & R(V1));
+    set_reg(c, V0, R(V0) | 0x6);
+    MEM_W32(R(A1), R(V0));
+    guest_branch(c, true);
+    goto L_800644D0;
+L_80064494:;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x2);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xfffe0000;
+        if (guest_branch(c, taken))
+            goto L_800644D0;
+    }
+    set_reg(c, V0, R(V0) | 0xffff);
+    set_reg(c, V1, (u32)-3);
+    set_reg(c, V1, R(A0) & R(V1));
+    set_reg(c, A0, (u32)-5);
+    set_reg(c, V1, R(V1) & R(A0));
+    set_reg(c, V1, R(V1) & R(V0));
+    set_reg(c, V1, R(V1) | 0x8000);
+    store_word(c, R(A1), R(V1));
+L_800644D0:;
+    load_word(c, V0, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) - 0x9);
+    set_reg(c, V0, R(V0) < 0x2u);
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_80064514;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c6c));
+    load_signed_half(c, A0, 0x800d7c6c);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x800644fc);
+    load_word(c, A0, R(GP) + 0x244);
+    set_reg(c, V1, 0xffef0000);
+    load_word(c, V0, R(A0));
+    set_reg(c, V1, R(V1) | 0xffff);
+    set_reg(c, V0, R(V0) & R(V1));
+    store_word(c, R(A0), R(V0));
+L_80064514:;
+    load_signed_half(c, V1, R(S2) + 0x6);
+    set_reg(c, V0, 0xff);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(A2) = 0x2;
+        if (guest_branch(c, taken))
+            goto L_800645A0;
+    }
+    set_reg(c, A1, 0x2fff);
+    set_reg(c, A0, guest_hi(0x800d7c6c));
+    load_signed_half(c, A0, 0x800d7c6c);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x80064538);
+    load_signed_half(c, V1, R(S2) + 0x6);
+    set_reg(c, V0, 0x6);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V1) = 0x07800000;
+        if (guest_branch(c, taken))
+            goto L_80064564;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x24;
+        if (guest_branch(c, taken))
+            goto L_80064568;
+    }
+L_80064564:;
+    load_signed_half(c, V0, R(S2) + 0x6);
+L_80064568:;
+    guest_nop(c);
+    store_word(c, R(GP) + 0x190, R(V0));
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, (s32)R(V1) < 39);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(V1) << 1;
+        if (guest_branch(c, taken))
+            goto L_800645A0;
+    }
+    set_reg(c, A0, R(A0) + R(V1));
+    set_reg(c, A0, R(A0) << 2);
+    set_address(c, V0, 0x800883c0);
+    set_reg(c, A0, R(A0) + R(V0));
+    R(A1) = 0x8;
+    guest_call(c, 0x80063058, 0x800645a0);
+L_800645A0:;
+    set_reg(c, V0, R(S4) & 0xfcc);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064DC4;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, S1, R(S1) + R(V0));
+    load_word(c, V0, R(S1) + 0x4);
+    set_reg(c, V1, 0x10000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80064640;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80064604;
+    }
+    load_signed_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = R(V0);
+        if (guest_branch(c, taken))
+            goto L_800645F8;
+    }
+    R(V0) = R(V1) - 0x1;
+    guest_branch(c, true);
+    goto L_800645FC;
+L_800645F8:;
+    set_reg(c, V0, 0x8);
+L_800645FC:;
+    store_half(c, R(S1) + 0x10, R(V0));
+    set_reg(c, V0, R(S4) & 0x40);
+L_80064604:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x8;
+        if (guest_branch(c, taken))
+            goto L_8006462C;
+    }
+    load_signed_half(c, V1, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80064624;
+    }
+    MEM_W16(R(S1) + 0x10, (u16)0);
+    guest_branch(c, true);
+    goto L_8006462C;
+L_80064624:;
+    set_reg(c, V0, R(A0) + 0x1);
+    store_half(c, R(S1) + 0x10, R(V0));
+L_8006462C:;
+    load_signed_half(c, A0, R(S1) + 0x10);
+    R(A0) = R(A0) + 0x2;
+    guest_call(c, 0x80067338, 0x80064638);
+    R(A0) = R(S1);
+    guest_call(c, 0x80063438, 0x80064640);
+L_80064640:;
+    load_signed_half(c, V0, R(S2) + 0x4);
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V1, (s32)R(V1) < (s32)R(V0));
+    if (guest_branch(c, R(V1) == 0))
+        goto L_80064768;
+    load_word(c, V0, R(S1) + 0x20);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x20);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80064768;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(S1) = R(S1) + 0x1c;
+        if (guest_branch(c, taken))
+            goto L_8006468C;
+    }
+    load_signed_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = R(V0);
+        if (guest_branch(c, taken))
+            goto L_8006468C;
+    }
+    set_reg(c, V0, R(V1) - 0x1);
+    store_half(c, R(S1) + 0x10, R(V0));
+L_8006468C:;
+    set_reg(c, V0, R(S4) & 0x40);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x80;
+        if (guest_branch(c, taken))
+            goto L_800646B0;
+    }
+    load_signed_half(c, V1, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_800646B0;
+    }
+    set_reg(c, V0, R(A0) + 0x1);
+    store_half(c, R(S1) + 0x10, R(V0));
+L_800646B0:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800646D4;
+    load_word(c, V1, R(GP) + 0x244);
+    load_half(c, V0, R(S1) + 0x10);
+    MEM_W16(R(V1) + 0x8, (u16)R(V0));
+    guest_call(c, 0x8006db88, 0x800646d4);
+L_800646D4:;
+    load_word(c, V0, R(S1) + 0x4);
+    set_reg(c, V1, 0x00020000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006472C;
+    load_word(c, V0, R(GP) + 0x244);
+    load_half(c, A0, R(S1) + 0x10);
+    load_signed_half(c, V1, R(V0) + 0xa);
+    store_half(c, R(V0) + 0xa, R(A0));
+    set_reg(c, V0, R(A0) << 16);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 16));
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = (s32)R(V0) < 17;
+        if (guest_branch(c, taken))
+            goto L_8006472C;
+    }
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(A0) & 0xf;
+        if (guest_branch(c, taken))
+            goto L_8006472C;
+    }
+    {
+        const bool taken = R(V0) != 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_8006472C;
+    }
+    set_reg(c, A0, guest_hi(0x800d7c6e));
+    load_signed_half(c, A0, 0x800d7c6e);
+    set_reg(c, A2, 0x2);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x8006472c);
+L_8006472C:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x80);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064DC4;
+    load_word(c, A0, R(S1) + 0x1c);
+    load_signed_half(c, A2, R(S1) + 0x10);
+    set_address(c, A1, 0x8008ef68);
+    guest_call(c, 0x80073454, 0x80064758);
+    load_word(c, V1, R(GP) + 0x244);
+    load_half(c, V0, R(S1) + 0x10);
+    MEM_W16(R(V1) + 0xc, (u16)R(V0));
+    guest_branch(c, true);
+    goto L_80064DC4;
+L_80064768:;
+    load_word(c, V1, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) & 0x1800);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_800648B8;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(V1) & 0x800;
+        if (guest_branch(c, taken))
+            goto L_800647A4;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x4;
+        if (guest_branch(c, taken))
+            goto L_800647A8;
+    }
+    load_signed_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = (s32)R(V0) <= 0;
+        R(V1) = R(V0);
+        if (guest_branch(c, taken))
+            goto L_800647A4;
+    }
+    set_reg(c, V0, R(V1) - 0x1);
+    store_half(c, R(S1) + 0x10, R(V0));
+L_800647A4:;
+    set_reg(c, V0, R(S4) & 0x4);
+L_800647A8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800647E8;
+    }
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800647E8;
+    }
+    load_signed_half(c, V0, R(S1) + 0x12);
+    guest_nop(c);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800647E8;
+    }
+    set_reg(c, V0, R(V1) - 0x1);
+    store_half(c, R(S1) + 0x12, R(V0));
+    set_reg(c, V0, R(S4) & 0x40);
+L_800647E8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x8;
+        if (guest_branch(c, taken))
+            goto L_80064820;
+    }
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x800);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x14;
+        if (guest_branch(c, taken))
+            goto L_8006481C;
+    }
+    load_signed_half(c, V1, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_8006481C;
+    }
+    set_reg(c, V0, R(A0) + 0x1);
+    store_half(c, R(S1) + 0x10, R(V0));
+L_8006481C:;
+    set_reg(c, V0, R(S4) & 0x8);
+L_80064820:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064854;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xa;
+        if (guest_branch(c, taken))
+            goto L_80064854;
+    }
+    load_signed_half(c, V1, R(S1) + 0x12);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80064854;
+    }
+    set_reg(c, V0, R(A0) + 0x1);
+    store_half(c, R(S1) + 0x12, R(V0));
+L_80064854:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x800);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064878;
+    load_word(c, V1, R(GP) + 0x244);
+    load_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x18, R(V0));
+L_80064878:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006489C;
+    load_word(c, V1, R(GP) + 0x244);
+    load_half(c, V0, R(S1) + 0x12);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x19, R(V0));
+L_8006489C:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1800);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800648B8;
+    guest_call(c, 0x800621dc, 0x800648b8);
+L_800648B8:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80064AA0;
+    load_word_hi(c, V0, 0x8008ef18);
+    load_word(c, V1, R(GP) + 0x2b4);
+    guest_nop(c);
+    set_reg(c, A1, R(V0) - R(V1));
+    set_reg(c, V1, R(A1) << 5);
+    set_reg(c, V0, R(S4) & 0x200);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80064908;
+    }
+    load_word_hi(c, V0, 0x8008efa4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + R(V1));
+    store_word_at(c, 0x8008efa4, R(V0));
+L_80064908:;
+    set_reg(c, V0, R(S4) & 0x100);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006492C;
+    load_word_hi(c, V0, 0x8008efa4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) - R(A0));
+    store_word_at(c, 0x8008efa4, R(V0));
+L_8006492C:;
+    set_reg(c, S0, R(A1) << 1);
+    set_reg(c, S0, R(S0) + R(A1));
+    load_word_hi(c, A0, 0x8008efa8);
+    set_reg(c, S0, R(S0) << 4);
+    R(A0) = R(A0) << 4;
+    guest_call(c, 0x8003531c, 0x80064948);
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 16));
+    nc_mult(c, R(S0), R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_word_hi(c, A0, 0x8008efa8);
+    guest_nop(c);
+    set_reg(c, A0, R(A0) << 4);
+    set_reg(c, T0, c->lo);
+    R(S3) = (u32)((s32)R(T0) >> 14);
+    guest_call(c, 0x80035338, 0x80064970);
+    set_reg(c, V0, R(V0) << 16);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 16));
+    nc_mult(c, R(S0), R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, V0, R(S4) & 0x4);
+    set_reg(c, T0, c->lo);
+    {
+        const bool taken = R(V0) == 0;
+        R(S0) = (u32)((s32)R(T0) >> 14);
+        if (guest_branch(c, taken))
+            goto L_800649B4;
+    }
+    load_word_hi(c, V0, 0x8008f118);
+    load_word_hi(c, V1, 0x8008f114);
+    set_reg(c, V0, R(V0) + R(S3));
+    set_reg(c, V1, R(V1) + R(S0));
+    store_word_at(c, 0x8008f118, R(V0));
+    store_word_at(c, 0x8008f114, R(V1));
+L_800649B4:;
+    set_reg(c, V0, R(S4) & 0x8);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_800649EC;
+    }
+    load_word_hi(c, V0, 0x8008f118);
+    load_word_hi(c, V1, 0x8008f114);
+    set_reg(c, V0, R(V0) - R(S3));
+    set_reg(c, V1, R(V1) - R(S0));
+    store_word_at(c, 0x8008f118, R(V0));
+    store_word_at(c, 0x8008f114, R(V1));
+    set_reg(c, V0, R(S4) & 0x80);
+L_800649EC:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80064A20;
+    }
+    load_word_hi(c, V0, 0x8008f118);
+    load_word_hi(c, V1, 0x8008f114);
+    set_reg(c, V0, R(V0) - R(S0));
+    set_reg(c, V1, R(V1) + R(S3));
+    store_word_at(c, 0x8008f118, R(V0));
+    store_word_at(c, 0x8008f114, R(V1));
+    set_reg(c, V0, R(S4) & 0x40);
+L_80064A20:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x800;
+        if (guest_branch(c, taken))
+            goto L_80064A54;
+    }
+    load_word_hi(c, V0, 0x8008f118);
+    load_word_hi(c, V1, 0x8008f114);
+    set_reg(c, V0, R(V0) + R(S0));
+    set_reg(c, V1, R(V1) - R(S3));
+    store_word_at(c, 0x8008f118, R(V0));
+    store_word_at(c, 0x8008f114, R(V1));
+    set_reg(c, V0, R(S4) & 0x800);
+L_80064A54:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x28;
+        if (guest_branch(c, taken))
+            goto L_80064A78;
+    }
+    load_word_hi(c, V1, 0x8008efac);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = R(V1) + 0x1;
+        if (guest_branch(c, taken))
+            goto L_80064A78;
+    }
+    store_word_at(c, 0x8008efac, R(V0));
+L_80064A78:;
+    set_reg(c, V0, R(S4) & 0x400);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xa;
+        if (guest_branch(c, taken))
+            goto L_80064AA0;
+    }
+    load_word_hi(c, V1, 0x8008efac);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = R(V1) - 0x1;
+        if (guest_branch(c, taken))
+            goto L_80064AA0;
+    }
+    store_word_at(c, 0x8008efac, R(V0));
+L_80064AA0:;
+    load_word(c, V0, R(S1) + 0x4);
+    set_reg(c, V1, 0x04000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x9;
+        if (guest_branch(c, taken))
+            goto L_80064D18;
+    }
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = R(S4) & 0xc0;
+        if (guest_branch(c, taken))
+            goto L_80064D04;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_80064D04;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c74));
+    load_signed_half(c, A0, 0x800d7c74);
+    store_word(c, R(GP) + 0x194, 0);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x80064ae4);
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x8);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80064B84;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80064B1C;
+    }
+    load_signed_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = R(V0);
+        if (guest_branch(c, taken))
+            goto L_80064B14;
+    }
+    R(V0) = R(V1) - 0x1;
+    guest_branch(c, true);
+    goto L_80064B40;
+L_80064B14:;
+    R(V0) = 0x13;
+    guest_branch(c, true);
+    goto L_80064B40;
+L_80064B1C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x13;
+        if (guest_branch(c, taken))
+            goto L_80064B44;
+    }
+    load_signed_half(c, V1, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80064B3C;
+    }
+    MEM_W16(R(S1) + 0x10, (u16)0);
+    guest_branch(c, true);
+    goto L_80064B44;
+L_80064B3C:;
+    set_reg(c, V0, R(A0) + 0x1);
+L_80064B40:;
+    store_half(c, R(S1) + 0x10, R(V0));
+L_80064B44:;
+    load_signed_half(c, V1, R(S1) + 0x10);
+    load_word(c, A0, R(S1));
+    set_reg(c, V0, R(V1) << 1);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, AT, guest_hi(0x800818e8));
+    set_reg(c, AT, R(AT) + R(V0));
+    load_word(c, A2, R(AT) + lo(0x800818e8));
+    set_address(c, A1, 0x80018e14);
+    guest_call(c, 0x80073454, 0x80064b74);
+    R(A0) = R(S1);
+    guest_call(c, 0x80063438, 0x80064b7c);
+    guest_branch(c, true);
+    goto L_80064D04;
+L_80064B84:;
+    load_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) ^ 0x1);
+    set_address(c, A1, 0x8008ef64);
+    {
+        const bool taken = R(V0) == 0;
+        MEM_W16(R(S1) + 0x10, (u16)R(V0));
+        if (guest_branch(c, taken))
+            goto L_80064BA8;
+    }
+    set_address(c, A1, 0x8008ef60);
+L_80064BA8:;
+    load_word(c, A0, R(S1));
+    set_reg(c, A2, 0x2);
+    R(A0) = R(A0) + 0x1;
+    guest_call(c, 0x80072bb0, 0x80064bb8);
+    load_signed_half(c, V0, R(S2) + 0xa);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = 0x10000000;
+        if (guest_branch(c, taken))
+            goto L_80064BE0;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) ^ R(A0));
+    store_word(c, R(V0) + 0x4, R(V1));
+L_80064BE0:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x1);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x2;
+        if (guest_branch(c, taken))
+            goto L_80064C10;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0));
+    set_reg(c, A0, 0x00020000);
+    set_reg(c, V1, R(V1) ^ R(A0));
+    store_word(c, R(V0), R(V1));
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x2);
+L_80064C10:;
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80064C30;
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) ^ 0x8);
+    store_word(c, R(V1), R(V0));
+L_80064C30:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x3);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_80064C60;
+    }
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) ^ 0x1000);
+    store_word(c, R(V1) + 0x4, R(V0));
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x4);
+L_80064C60:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = 0x00020000;
+        if (guest_branch(c, taken))
+            goto L_80064C80;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) ^ R(A0));
+    store_word(c, R(V0) + 0x4, R(V1));
+L_80064C80:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x6);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x5;
+        if (guest_branch(c, taken))
+            goto L_80064CB0;
+    }
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) ^ 0x4000);
+    store_word(c, R(V1) + 0x4, R(V0));
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x5);
+L_80064CB0:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A1) = 0xffbf0000;
+        if (guest_branch(c, taken))
+            goto L_80064CDC;
+    }
+    load_word(c, A0, R(GP) + 0x244);
+    set_reg(c, A1, R(A1) | 0xffff);
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, 0x00200000);
+    set_reg(c, V0, R(V0) ^ R(V1));
+    set_reg(c, V0, R(V0) & R(A1));
+    store_word(c, R(A0) + 0x4, R(V0));
+    store_half_at(c, 0x800d7c34, 0);
+L_80064CDC:;
+    load_signed_half(c, V1, R(S2) + 0xa);
+    set_reg(c, V0, 0x7);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = 0x04000000;
+        if (guest_branch(c, taken))
+            goto L_80064D04;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) ^ R(A0));
+    store_word(c, R(V0) + 0x4, R(V1));
+L_80064D04:;
+    load_word(c, V0, R(S1) + 0x4);
+    set_reg(c, V1, 0x04000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80064DC4;
+L_80064D18:;
+    load_word(c, V0, R(S1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x2000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0xc0;
+        if (guest_branch(c, taken))
+            goto L_80064DC4;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80064DC4;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(S4) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80064D64;
+    }
+    load_signed_half(c, V0, R(S1) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = R(V0);
+        if (guest_branch(c, taken))
+            goto L_80064D54;
+    }
+    R(V0) = R(V1) - 0x1;
+    guest_branch(c, true);
+    goto L_80064D90;
+L_80064D54:;
+    set_reg(c, V0, guest_hi(0x8008ee9c));
+    load_half(c, V0, 0x8008ee9c);
+    MEM_W16(R(S1) + 0x10, (u16)R(V0));
+    guest_branch(c, true);
+    goto L_80064D94;
+L_80064D64:;
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_80064D98;
+    }
+    load_signed_half(c, V1, R(S1) + 0x10);
+    set_reg(c, V0, guest_hi(0x8008ee9c));
+    load_signed_half(c, V0, 0x8008ee9c);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80064D8C;
+    }
+    MEM_W16(R(S1) + 0x10, (u16)0);
+    guest_branch(c, true);
+    goto L_80064D98;
+L_80064D8C:;
+    set_reg(c, V0, R(A0) + 0x1);
+L_80064D90:;
+    store_half(c, R(S1) + 0x10, R(V0));
+L_80064D94:;
+    set_reg(c, A1, 0x2fff);
+L_80064D98:;
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c74));
+    load_signed_half(c, A0, 0x800d7c74);
+    store_word(c, R(GP) + 0x194, 0);
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x80064db0);
+    load_signed_half(c, A0, R(S1) + 0x10);
+    guest_call(c, 0x80063c54, 0x80064dbc);
+    R(A0) = R(S1);
+    guest_call(c, 0x80063438, 0x80064dc4);
+L_80064DC4:;
+    load_word(c, RA, R(SP) + 0x84);
+    load_word(c, S4, R(SP) + 0x80);
+    load_word(c, S3, R(SP) + 0x7c);
+    load_word(c, S2, R(SP) + 0x78);
+    load_word(c, S1, R(SP) + 0x74);
+    load_word(c, S0, R(SP) + 0x70);
+    set_reg(c, SP, R(SP) + 0x88);
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80067358(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x48);
+    store_word(c, R(SP) + 0x38, R(S6));
+    set_reg(c, S6, R(A0));
+    store_word(c, R(SP) + 0x40, R(FP));
+    load_word(c, A0, R(GP) + 0x244);
+    set_reg(c, V1, 0xc0000000);
+    store_word(c, R(SP) + 0x44, R(RA));
+    store_word(c, R(SP) + 0x3c, R(S7));
+    store_word(c, R(SP) + 0x34, R(S5));
+    store_word(c, R(SP) + 0x30, R(S4));
+    store_word(c, R(SP) + 0x2c, R(S3));
+    store_word(c, R(SP) + 0x28, R(S2));
+    store_word(c, R(SP) + 0x24, R(S1));
+    store_word(c, R(SP) + 0x20, R(S0));
+    store_word(c, R(SP) + 0x18, 0);
+    load_word(c, V0, R(A0));
+    set_reg(c, V1, R(V1) | 0x9840);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) != 0;
+        R(FP) = R(A1);
+        if (guest_branch(c, taken))
+            goto L_800673BC;
+    }
+    load_word(c, V1, R(A0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) & 0x40);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(V1) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_80067400;
+    }
+L_800673BC:;
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x2);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x800673e4);
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, (u32)-17);
+    set_reg(c, V0, R(V0) & R(V1));
+    MEM_W32(R(A0) + 0x4, R(V0));
+    guest_branch(c, true);
+    goto L_800674A0;
+L_80067400:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x14;
+        if (guest_branch(c, taken))
+            goto L_800674A0;
+    }
+    set_reg(c, V1, guest_hi(0x800d7c20));
+    load_signed_half(c, V1, 0x800d7c20);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_8006743C;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, AT, guest_hi(0x800d4d10));
+    set_reg(c, AT, R(AT) + R(V0));
+    load_word(c, A1, R(AT) + lo(0x800d4d10));
+    R(A2) = 0x2;
+    guest_branch(c, true);
+    goto L_8006745C;
+L_8006743C:;
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x2);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    set_reg(c, A1, R(A1) + R(V0));
+L_8006745C:;
+    guest_call(c, 0x80063b70, 0x80067464);
+    load_word_hi(c, V0, 0x8008ef10);
+    load_word_hi(c, V1, 0x800cc040);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, (s32)R(V0) < 12001);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = (u32)-17;
+        if (guest_branch(c, taken))
+            goto L_800674A0;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) & R(A0));
+    store_word(c, R(V0) + 0x4, R(V1));
+L_800674A0:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, A0, R(V0));
+    set_reg(c, V0, 0x40000000);
+    set_reg(c, V0, R(A0) & R(V0));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x1d;
+        if (guest_branch(c, taken))
+            goto L_80067698;
+    }
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_8006767C;
+    load_word(c, V1, R(GP) + 0x2b8);
+    guest_nop(c);
+    set_reg(c, V0, (s32)R(V1) < 5);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x5;
+        if (guest_branch(c, taken))
+            goto L_800674F0;
+    }
+L_800674E0:;
+    set_reg(c, V0, R(V1) + 0x1);
+L_800674E4:;
+    store_word(c, R(GP) + 0x2b8, R(V0));
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_800674F0:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = (s32)R(V1) < 30;
+        if (guest_branch(c, taken))
+            goto L_8006755C;
+    }
+    load_word_hi(c, A0, 0x8008f050);
+    guest_call(c, 0x80073dac, 0x80067508);
+    set_address(c, S0, 0x800883c0);
+    set_reg(c, A1, 0x4);
+    load_word(c, A0, R(GP) + 0x190);
+    set_reg(c, S1, R(V0));
+    set_reg(c, V1, R(A0) << 1);
+    set_reg(c, V1, R(V1) + R(A0));
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, AT, guest_hi(0x800883ca));
+    set_reg(c, AT, R(AT) + R(V1));
+    store_half(c, R(AT) + lo(0x800883ca), R(A1));
+    R(A0) = R(V1) + R(S0);
+    guest_call(c, 0x80071808, 0x8006753c);
+    store_half_at(c, 0x80088526, 0);
+    R(A0) = R(S0) + 0x15c;
+    guest_call(c, 0x80063548, 0x8006754c);
+    R(A0) = R(S1);
+    guest_call(c, 0x80073dac, 0x80067554);
+    guest_branch(c, true);
+    goto L_800675D0;
+L_8006755C:;
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(V1) + 0x1;
+        if (guest_branch(c, taken))
+            goto L_800674E4;
+    }
+    set_reg(c, V0, 0x1e);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80067588;
+    set_reg(c, V1, 0x07800000);
+    set_reg(c, V1, R(A0) & R(V1));
+    {
+        const bool taken = R(V1) == 0;
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_80068FE4;
+    }
+    R(V0) = 0x6;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80067588:;
+    set_reg(c, A0, R(V1));
+    set_reg(c, V0, (s32)R(V1) < 100);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x69;
+        if (guest_branch(c, taken))
+            goto L_800675A0;
+    }
+    R(V0) = R(A0) + 0x1;
+    guest_branch(c, true);
+    goto L_800674E4;
+L_800675A0:;
+    {
+        const bool taken = R(A0) != R(V0);
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_800675E8;
+    }
+    set_address(c, S0, 0x8008851c);
+    store_half_at(c, 0x80088526, R(V0));
+    R(A0) = R(S0);
+    guest_call(c, 0x80072314, 0x800675c0);
+    store_half_at(c, 0x80088526, 0);
+    R(A0) = R(S0);
+    guest_call(c, 0x80063548, 0x800675d0);
+L_800675D0:;
+    load_word(c, V1, R(GP) + 0x2b8);
+    guest_nop(c);
+    set_reg(c, V1, R(V1) + 0x1);
+    store_word(c, R(GP) + 0x2b8, R(V1));
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_800675E8:;
+    set_reg(c, V0, (s32)R(A0) < 130);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(A0) + 0x1;
+        if (guest_branch(c, taken))
+            goto L_800674E4;
+    }
+    set_reg(c, V0, 0x82);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_8006767C;
+    set_address(c, V1, 0x80088526);
+    load_word_hi(c, V0, 0x80087d14);
+    set_reg(c, A0, R(V1) - 0xa);
+    set_address(c, T0, 0x80018e84);
+    R(A1) = nc_lwl(c, R(T0) + 0x3, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(T0), R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwl(c, R(T0) + 0x7, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A2) = nc_lwr(c, R(T0) + 0x4, R(A2));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A3) = nc_lwl(c, R(T0) + 0xb, R(A3));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A3) = nc_lwr(c, R(T0) + 0x8, R(A3));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A3));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A3));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, A1, R(T0) + 0xc);
+    load_signed_byte(c, A2, R(T0) + 0xd);
+    store_byte(c, R(V0) + 0xc, R(A1));
+    store_byte(c, R(V0) + 0xd, R(A2));
+    set_reg(c, V0, 0x00010000);
+    store_word_at(c, 0x80087d18, R(V0));
+    MEM_W16(R(V1), (u16)0);
+    guest_call(c, 0x80063548, 0x80067670);
+    store_word(c, R(GP) + 0x2b8, 0);
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_8006767C:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, 0x40000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800687D8;
+L_80067698:;
+    load_word(c, V0, R(GP) + 0x3fc);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0;
+        if (guest_branch(c, taken))
+            goto L_80068FE4;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, A0, R(V0) + 0x4);
+    set_reg(c, V0, 0x03000000);
+    set_reg(c, V0, R(A0) & R(V0));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0;
+        if (guest_branch(c, taken))
+            goto L_80068FE4;
+    }
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x18);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x1d;
+        if (guest_branch(c, taken))
+            goto L_800676E4;
+    }
+    R(A0) = R(FP);
+    guest_call(c, 0x80065f60, 0x800676dc);
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_800676E4:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x1a;
+        if (guest_branch(c, taken))
+            goto L_80067730;
+    }
+    load_word(c, V1, R(GP) + 0x2b8);
+    set_reg(c, V0, 0x5);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_800674E0;
+    }
+    set_address(c, S0, 0x8008851c);
+    store_half_at(c, 0x80088526, R(V0));
+    R(A0) = R(S0);
+    guest_call(c, 0x80071114, 0x80067714);
+    store_half_at(c, 0x80088526, 0);
+    R(A0) = R(S0);
+    guest_call(c, 0x80063548, 0x80067724);
+    load_word(c, V0, R(GP) + 0x2b8);
+    R(V0) = R(V0) + 0x1;
+    guest_branch(c, true);
+    goto L_800674E4;
+L_80067730:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x5;
+        if (guest_branch(c, taken))
+            goto L_800677BC;
+    }
+    set_reg(c, V1, guest_hi(0x80088502));
+    load_signed_half(c, V1, 0x80088502);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(FP) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_800677BC;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x08000000;
+        if (guest_branch(c, taken))
+            goto L_80067770;
+    }
+    set_reg(c, V0, R(A0) & R(V0));
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80067770;
+    }
+    set_address(c, A1, 0x800884f8);
+    R(A2) = 0x10;
+    guest_call(c, 0x80063b70, 0x80067770);
+L_80067770:;
+    set_reg(c, V0, R(FP) & 0x20);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = 0x08000000;
+        if (guest_branch(c, taken))
+            goto L_800677BC;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_800677BC;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x10);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x800677bc);
+L_800677BC:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x25);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x1a;
+        if (guest_branch(c, taken))
+            goto L_8006833C;
+    }
+    guest_call(c, 0x8007001c, 0x800677d4);
+    set_reg(c, V1, 0x7);
+    {
+        const bool taken = R(V0) == R(V1);
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_8006780C;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x20);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80067804);
+    guest_branch(c, true);
+    goto L_80068334;
+L_8006780C:;
+    set_reg(c, A0, R(SP) + 0x10);
+    R(A1) = R(SP) + 0x11;
+    guest_call(c, 0x8007002c, 0x80067818);
+    load_word_hi(c, V0, 0x8008f040);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < 0x1f9u);
+    {
+        const bool taken = R(V0) == 0;
+        R(S1) = 0x100;
+        if (guest_branch(c, taken))
+            goto L_800680EC;
+    }
+    set_reg(c, S5, 0x80);
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S4, 0x8e);
+    store_byte(c, R(V0) + 0x4, R(S5));
+    load_word_hi(c, V1, 0x8008f120);
+    set_reg(c, T2, 0x6e);
+    store_half(c, R(V0) + 0xa, R(T2));
+    set_reg(c, T2, 0x140);
+    store_half(c, R(V0) + 0x10, R(T2));
+    set_reg(c, T2, 0x6e);
+    store_half(c, R(V0) + 0x12, R(T2));
+    set_reg(c, T2, 0x140);
+    store_half(c, R(V0) + 0x8, R(S1));
+    store_half(c, R(V0) + 0x18, R(S1));
+    store_half(c, R(V0) + 0x1a, R(S4));
+    store_half(c, R(V0) + 0x20, R(T2));
+    store_half(c, R(V0) + 0x22, R(S4));
+    store_byte(c, R(V1) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S2, 0xc0);
+    store_byte(c, R(V0) + 0xc, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xd, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S0, 0xff);
+    store_byte(c, R(V0) + 0x14, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1d, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S0));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c46));
+    load_half(c, V0, 0x800d4c46);
+    set_reg(c, A1, 0x1);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, S7, 0x00ff0000);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x80067944);
+    set_reg(c, S7, R(S7) | 0xffff);
+    set_reg(c, T2, 0xff000000);
+    load_word_hi(c, A0, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    load_word(c, V1, R(A0));
+    set_reg(c, V0, R(A0) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    load_word_hi(c, V0, 0x8008f040);
+    store_word(c, R(A0), R(V1));
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    store_word_at(c, 0x8008f040, R(V0));
+    set_reg(c, V0, R(A0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    store_word(c, R(A1) + 0x190, R(V1));
+    store_byte(c, R(A0) + 0x2c, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, T2, 0x140);
+    store_half(c, R(A0) + 0x38, R(T2));
+    set_reg(c, T2, 0xae);
+    store_half(c, R(A0) + 0x42, R(T2));
+    set_reg(c, T2, 0x140);
+    store_half(c, R(A0) + 0x48, R(T2));
+    set_reg(c, T2, 0xae);
+    store_half(c, R(A0) + 0x30, R(S1));
+    store_half(c, R(A0) + 0x32, R(S4));
+    store_half(c, R(A0) + 0x3a, R(S4));
+    store_half(c, R(A0) + 0x40, R(S1));
+    store_half(c, R(A0) + 0x4a, R(T2));
+    store_byte(c, R(V0) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xc, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xd, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x14, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S1, 0xbf);
+    store_byte(c, R(V0) + 0x1d, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S1));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c46));
+    load_half(c, V0, 0x800d4c46);
+    guest_nop(c);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, A1, 0x1);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x80067aac);
+    set_reg(c, T2, 0xff000000);
+    load_word_hi(c, A0, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    load_word(c, V1, R(A0));
+    set_reg(c, V0, R(A0) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    load_word_hi(c, V0, 0x8008f040);
+    set_reg(c, S3, 0x180);
+    store_word(c, R(A0), R(V1));
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    store_word_at(c, 0x8008f040, R(V0));
+    set_reg(c, V0, R(A0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    store_word(c, R(A1) + 0x190, R(V1));
+    store_byte(c, R(A0) + 0x2c, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, T2, 0x140);
+    store_half(c, R(A0) + 0x30, R(T2));
+    set_reg(c, T2, 0x6e);
+    store_half(c, R(A0) + 0x32, R(T2));
+    store_half(c, R(A0) + 0x3a, R(T2));
+    set_reg(c, T2, 0x140);
+    store_half(c, R(A0) + 0x38, R(S3));
+    store_half(c, R(A0) + 0x40, R(T2));
+    store_half(c, R(A0) + 0x42, R(S4));
+    store_half(c, R(A0) + 0x48, R(S3));
+    store_half(c, R(A0) + 0x4a, R(S4));
+    store_byte(c, R(V0) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xc, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xd, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x14, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1d, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S0));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c46));
+    load_half(c, V0, 0x800d4c46);
+    guest_nop(c);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, A1, 0x1);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x80067c10);
+    set_reg(c, T2, 0xff000000);
+    load_word_hi(c, A0, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    load_word(c, V1, R(A0));
+    set_reg(c, V0, R(A0) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    load_word_hi(c, V0, 0x8008f040);
+    store_word(c, R(A0), R(V1));
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    store_word_at(c, 0x8008f040, R(V0));
+    set_reg(c, V0, R(A0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    store_word(c, R(A1) + 0x190, R(V1));
+    store_byte(c, R(A0) + 0x2c, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, T2, 0x140);
+    store_half(c, R(A0) + 0x30, R(T2));
+    store_half(c, R(A0) + 0x40, R(T2));
+    set_reg(c, T2, 0xae);
+    store_half(c, R(A0) + 0x42, R(T2));
+    store_half(c, R(A0) + 0x32, R(S4));
+    store_half(c, R(A0) + 0x38, R(S3));
+    store_half(c, R(A0) + 0x3a, R(S4));
+    store_half(c, R(A0) + 0x48, R(S3));
+    store_half(c, R(A0) + 0x4a, R(T2));
+    store_byte(c, R(V0) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xc, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xd, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x14, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1d, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S1));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c46));
+    load_half(c, V0, 0x800d4c46);
+    guest_nop(c);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, A1, 0x1);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x80067d6c);
+    set_reg(c, T2, 0xff000000);
+    load_byte(c, T1, R(SP) + 0x11);
+    load_word_hi(c, A2, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    set_reg(c, A3, R(T1) - 0x80);
+    set_reg(c, T0, R(A3));
+    load_word(c, V1, R(A2));
+    set_reg(c, V0, R(A2) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    load_word_hi(c, V0, 0x8008f040);
+    set_reg(c, A0, R(A2) & R(S7));
+    store_word(c, R(A2), R(V1));
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    store_word_at(c, 0x8008f040, R(V0));
+    load_byte(c, V0, R(SP) + 0x10);
+    set_reg(c, V1, R(V1) | R(A0));
+    store_word(c, R(A1) + 0x190, R(V1));
+    set_reg(c, V0, R(V0) - 0x80);
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    set_reg(c, A1, R(V0) + 0x136);
+    {
+        const bool taken = (s32)R(A3) >= 0;
+        MEM_W16(R(A2) + 0x30, (u16)R(A1));
+        if (guest_branch(c, taken))
+            goto L_80067DFC;
+    }
+    set_reg(c, T0, R(T1) - 0x7d);
+L_80067DFC:;
+    set_reg(c, A0, (u32)((s32)R(T0) >> 2));
+    set_reg(c, V1, R(A0) + 0x8d);
+    set_reg(c, V0, R(V0) + 0x14a);
+    store_half(c, R(A2) + 0x32, R(V1));
+    store_half(c, R(A2) + 0x38, R(V0));
+    store_half(c, R(A2) + 0x3a, R(V1));
+    store_half(c, R(A2) + 0x40, R(A1));
+    set_reg(c, V1, R(A0) + 0x8f);
+    store_half(c, R(A2) + 0x42, R(V1));
+    store_half(c, R(A2) + 0x48, R(V0));
+    store_byte(c, R(A2) + 0x2c, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    store_half(c, R(A2) + 0x4a, R(V1));
+    store_byte(c, R(V0) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S3, 0xe0);
+    store_byte(c, R(V0) + 0xc, R(S3));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S1, 0xa0);
+    store_byte(c, R(V0) + 0xd, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S2, 0xe1);
+    store_byte(c, R(V0) + 0x14, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S3));
+    load_word_hi(c, V0, 0x8008f120);
+    set_reg(c, S0, 0xa1);
+    store_byte(c, R(V0) + 0x1d, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S0));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c42));
+    load_half(c, V0, 0x800d4c42);
+    guest_nop(c);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, A1, 0x1);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x80067efc);
+    set_reg(c, T2, 0xff000000);
+    load_byte(c, T1, R(SP) + 0x11);
+    load_word_hi(c, A2, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    set_reg(c, A3, R(T1) - 0x80);
+    set_reg(c, T0, R(A3));
+    load_word(c, V1, R(A2));
+    set_reg(c, V0, R(A2) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    load_word_hi(c, V0, 0x8008f040);
+    set_reg(c, A0, R(A2) & R(S7));
+    store_word(c, R(A2), R(V1));
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    store_word_at(c, 0x8008f040, R(V0));
+    load_byte(c, V0, R(SP) + 0x10);
+    set_reg(c, V1, R(V1) | R(A0));
+    store_word(c, R(A1) + 0x190, R(V1));
+    set_reg(c, V0, R(V0) - 0x80);
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    set_reg(c, A1, R(V0) + 0x13f);
+    {
+        const bool taken = (s32)R(A3) >= 0;
+        MEM_W16(R(A2) + 0x30, (u16)R(A1));
+        if (guest_branch(c, taken))
+            goto L_80067F8C;
+    }
+    set_reg(c, T0, R(T1) - 0x7d);
+L_80067F8C:;
+    set_reg(c, A0, (u32)((s32)R(T0) >> 2));
+    set_reg(c, V1, R(A0) + 0x89);
+    set_reg(c, V0, R(V0) + 0x141);
+    store_half(c, R(A2) + 0x32, R(V1));
+    store_half(c, R(A2) + 0x38, R(V0));
+    store_half(c, R(A2) + 0x3a, R(V1));
+    store_half(c, R(A2) + 0x40, R(A1));
+    set_reg(c, V1, R(A0) + 0x93);
+    store_half(c, R(A2) + 0x42, R(V1));
+    store_half(c, R(A2) + 0x48, R(V0));
+    store_byte(c, R(A2) + 0x2c, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    store_half(c, R(A2) + 0x4a, R(V1));
+    store_byte(c, R(V0) + 0x5, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x6, R(S5));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xc, R(S3));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xd, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x14, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x15, R(S1));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1c, R(S3));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x1d, R(S0));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x24, R(S2));
+    load_word_hi(c, V0, 0x8008f120);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0x25, R(S0));
+    load_word_hi(c, A0, 0x8008f120);
+    set_reg(c, V0, guest_hi(0x800d4c42));
+    load_half(c, V0, 0x800d4c42);
+    guest_nop(c);
+    store_half(c, R(A0) + 0xe, R(V0));
+    set_reg(c, V0, guest_hi(0x800d4c32));
+    load_half(c, V0, 0x800d4c32);
+    set_reg(c, A1, 0x1);
+    set_reg(c, V0, R(V0) - 0x1);
+    set_reg(c, V0, R(V0) | 0x20);
+    MEM_W16(R(A0) + 0x16, (u16)R(V0));
+    guest_call(c, 0x80075394, 0x8006808c);
+    set_reg(c, T2, 0xff000000);
+    load_word_hi(c, A0, 0x8008f120);
+    load_word_hi(c, A1, 0x8008f05c);
+    load_word(c, V1, R(A0));
+    set_reg(c, V0, R(A0) + 0x28);
+    store_word_at(c, 0x8008f120, R(V0));
+    load_word(c, V0, R(A1) + 0x190);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V0, R(V0) & R(S7));
+    set_reg(c, V1, R(V1) | R(V0));
+    store_word(c, R(A0), R(V1));
+    set_reg(c, A0, R(A0) & R(S7));
+    load_word_hi(c, V0, 0x8008f040);
+    load_word(c, V1, R(A1) + 0x190);
+    set_reg(c, V0, R(V0) + 0x1);
+    set_reg(c, V1, R(V1) & R(T2));
+    set_reg(c, V1, R(V1) | R(A0));
+    store_word_at(c, 0x8008f040, R(V0));
+    store_word(c, R(A1) + 0x190, R(V1));
+L_800680EC:;
+    load_byte(c, V1, R(SP) + 0x10);
+    load_byte(c, V0, R(GP) + 0x2f0);
+    set_reg(c, A0, R(V1) & 0xff);
+    set_reg(c, V0, R(A0) < R(V0));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068108;
+    store_byte(c, R(GP) + 0x2f0, R(V1));
+L_80068108:;
+    load_byte(c, V0, R(GP) + 0x2fc);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < R(A0));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068120;
+    store_byte(c, R(GP) + 0x2fc, R(V1));
+L_80068120:;
+    load_byte(c, V1, R(SP) + 0x11);
+    load_byte(c, V0, R(GP) + 0x2f4);
+    set_reg(c, A0, R(V1) & 0xff);
+    set_reg(c, V0, R(A0) < R(V0));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006813C;
+    store_byte(c, R(GP) + 0x2f4, R(V1));
+L_8006813C:;
+    load_byte(c, V0, R(GP) + 0x300);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < R(A0));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x8;
+        if (guest_branch(c, taken))
+            goto L_80068154;
+    }
+    store_byte(c, R(GP) + 0x300, R(V1));
+L_80068154:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_80068170;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_8006818C;
+    }
+L_80068170:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068304;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068304;
+    }
+L_8006818C:;
+    load_byte(c, V0, R(GP) + 0x2f0);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < 0x41u);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x40;
+        if (guest_branch(c, taken))
+            goto L_800681A4;
+    }
+    store_byte(c, R(GP) + 0x2f0, R(V0));
+L_800681A4:;
+    load_byte(c, V0, R(GP) + 0x2f4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < 0x41u);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x40;
+        if (guest_branch(c, taken))
+            goto L_800681BC;
+    }
+    store_byte(c, R(GP) + 0x2f4, R(V0));
+L_800681BC:;
+    load_byte(c, V0, R(GP) + 0x2fc);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < 0xc0u);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xc0;
+        if (guest_branch(c, taken))
+            goto L_800681D4;
+    }
+    store_byte(c, R(GP) + 0x2fc, R(V0));
+L_800681D4:;
+    load_byte(c, V0, R(GP) + 0x300);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) < 0xc0u);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xc0;
+        if (guest_branch(c, taken))
+            goto L_800681EC;
+    }
+    store_byte(c, R(GP) + 0x300, R(V0));
+L_800681EC:;
+    set_reg(c, A0, R(SP) + 0x12);
+    R(A1) = R(SP) + 0x13;
+    guest_call(c, 0x8007002c, 0x800681f8);
+    load_byte(c, A0, R(SP) + 0x12);
+    load_byte(c, V0, R(GP) + 0x2f0);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) - R(V0));
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, A0, R(A0) - R(V0));
+    store_byte(c, R(V1) + 0x1a, R(A0));
+    load_byte(c, A0, R(SP) + 0x13);
+    load_byte(c, V0, R(GP) + 0x2f4);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) - R(V0));
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, A0, R(A0) - R(V0));
+    store_byte(c, R(V1) + 0x1b, R(A0));
+    load_byte(c, V0, R(GP) + 0x2fc);
+    load_byte(c, A0, R(SP) + 0x12);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) - R(A0));
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, A0, R(A0) + R(V0));
+    store_byte(c, R(V1) + 0x1c, R(A0));
+    load_byte(c, V0, R(GP) + 0x300);
+    load_byte(c, A1, R(SP) + 0x13);
+    set_reg(c, A2, 0x20);
+    set_reg(c, V0, R(V0) - R(A1));
+    set_reg(c, V1, R(V0) >> 31);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> 1));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, A1, R(A1) + R(V0));
+    store_byte(c, R(V1) + 0x1d, R(A1));
+    load_byte(c, V0, R(GP) + 0x2f0);
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_byte(c, R(V1) + 0x1e, R(V0));
+    load_byte(c, V0, R(GP) + 0x2f4);
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_byte(c, R(V1) + 0x1f, R(V0));
+    load_byte(c, V0, R(GP) + 0x2fc);
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, R(V0) - 0x1);
+    store_byte(c, R(V1) + 0x20, R(V0));
+    load_byte(c, V0, R(GP) + 0x300);
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, R(V0) - 0x1);
+    store_byte(c, R(V1) + 0x21, R(V0));
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A0, R(S6));
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x800682fc);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    set_reg(c, V0, R(FP) & 0x1000);
+L_80068304:;
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068334;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x20);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068330);
+    store_word(c, R(GP) + 0x18c, R(FP));
+L_80068334:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x1a);
+L_8006833C:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_8006848C;
+    }
+    guest_call(c, 0x8007001c, 0x8006834c);
+    set_reg(c, V1, 0x7);
+    if (guest_branch(c, R(V0) != R(V1)))
+        goto L_80068394;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x8000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xffff0000;
+        if (guest_branch(c, taken))
+            goto L_800683D0;
+    }
+    set_reg(c, V0, R(V0) | 0x7fff);
+    set_reg(c, V1, 0xfffe0000);
+    set_reg(c, V1, R(V1) | 0xffff);
+    set_reg(c, V0, R(A0) & R(V0));
+    set_reg(c, V0, R(V0) & R(V1));
+    set_reg(c, V0, R(V0) | 0x6);
+    MEM_W32(R(A1), R(V0));
+    guest_branch(c, true);
+    goto L_800683D0;
+L_80068394:;
+    set_address(c, A1, 0x80087a40);
+    load_word(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x2);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0xfffe0000;
+        if (guest_branch(c, taken))
+            goto L_800683D0;
+    }
+    set_reg(c, V0, R(V0) | 0xffff);
+    set_reg(c, V1, (u32)-3);
+    set_reg(c, V1, R(A0) & R(V1));
+    set_reg(c, A0, (u32)-5);
+    set_reg(c, V1, R(V1) & R(A0));
+    set_reg(c, V1, R(V1) & R(V0));
+    set_reg(c, V1, R(V1) | 0x8000);
+    store_word(c, R(A1), R(V1));
+L_800683D0:;
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 1);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, A2, R(V0) << 2);
+    set_reg(c, AT, guest_hi(0x800883ca));
+    set_reg(c, AT, R(AT) + R(A2));
+    load_signed_half(c, V1, R(AT) + lo(0x800883ca));
+    set_reg(c, V0, 0x6);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_8006848C;
+    }
+    set_reg(c, V0, R(FP) & 0x80);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = 0x08000000;
+        if (guest_branch(c, taken))
+            goto L_80068438;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068438;
+    }
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(A2) + R(A1));
+    R(A2) = 0x10;
+    guest_call(c, 0x80063b70, 0x80068438);
+L_80068438:;
+    set_reg(c, V0, R(FP) & 0x20);
+    {
+        const bool taken = R(V0) == 0;
+        R(V1) = 0x08000000;
+        if (guest_branch(c, taken))
+            goto L_80068488;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_8006848C;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x10);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068488);
+L_80068488:;
+    set_reg(c, V0, R(FP) & 0x10);
+L_8006848C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x8;
+        if (guest_branch(c, taken))
+            goto L_800684D0;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 11);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_800684C4;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x10);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800687CC;
+L_800684C4:;
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x4;
+    guest_branch(c, true);
+    goto L_800685FC;
+L_800684D0:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800684FC;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800684FC;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x10;
+    guest_branch(c, true);
+    goto L_800685FC;
+L_800684FC:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006851C;
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    R(V0) = (s32)R(V0) < 11;
+    guest_branch(c, true);
+    goto L_800685D8;
+L_8006851C:;
+    set_reg(c, V0, R(FP) & 0x4000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_8006854C;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_8006854C;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x10;
+    guest_branch(c, true);
+    goto L_800685FC;
+L_8006854C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_80068578;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_80068578;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x20;
+    guest_branch(c, true);
+    goto L_800685FC;
+L_80068578:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800685BC;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_800685B0;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x10);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800687CC;
+L_800685B0:;
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x4;
+    guest_branch(c, true);
+    goto L_800685FC;
+L_800685BC:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80068624;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+L_800685D8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_800685F4;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800687CC;
+L_800685F4:;
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x8);
+L_800685FC:;
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068618);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    guest_branch(c, true);
+    goto L_800687CC;
+L_80068624:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x20;
+        if (guest_branch(c, taken))
+            goto L_800686D4;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006865C;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x80);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800687CC;
+L_8006865C:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0xc);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(V1) << 1;
+        if (guest_branch(c, taken))
+            goto L_800686B8;
+    }
+    set_address(c, V1, 0x800d7c22);
+    load_signed_half(c, V0, R(V1));
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_800687CC;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c6e));
+    load_signed_half(c, A0, 0x800d7c6e);
+    store_half(c, R(V1), 0);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x800686a0);
+    load_word_hi(c, A0, 0x80086e34);
+    set_address(c, A1, 0x80018eb8);
+    guest_branch(c, true);
+    goto L_80068764;
+L_800686B8:;
+    set_reg(c, A0, R(A0) + R(V1));
+    set_reg(c, A0, R(A0) << 2);
+    set_address(c, V0, 0x800883c0);
+    set_reg(c, A0, R(A0) + R(V0));
+    R(A1) = 0x80;
+    guest_branch(c, true);
+    goto L_800687B4;
+L_800686D4:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800687C8;
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8006870C;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x20);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800687CC;
+L_8006870C:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0xc);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A0) = R(V1) << 1;
+        if (guest_branch(c, taken))
+            goto L_8006879C;
+    }
+    set_address(c, T0, 0x800d7c22);
+    load_signed_half(c, V1, R(T0));
+    set_reg(c, V0, 0x1);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(A1) = 0x2fff;
+        if (guest_branch(c, taken))
+            goto L_800687CC;
+    }
+    set_reg(c, A2, 0x2);
+    set_reg(c, A0, guest_hi(0x800d7c6e));
+    load_signed_half(c, A0, 0x800d7c6e);
+    set_reg(c, V0, 0x1);
+    store_half(c, R(T0), R(V0));
+    store_word(c, R(GP) + 0x18c, R(FP));
+    R(A3) = 0;
+    guest_call(c, 0x8006c2e4, 0x80068754);
+    load_word_hi(c, A0, 0x80086e34);
+    set_address(c, A1, 0x8008ef8c);
+L_80068764:;
+    guest_call(c, 0x80073454, 0x8006876c);
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x1);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068794);
+    guest_branch(c, true);
+    goto L_800687CC;
+L_8006879C:;
+    set_reg(c, A0, R(A0) + R(V1));
+    set_reg(c, A0, R(A0) << 2);
+    set_address(c, V0, 0x800883c0);
+    set_reg(c, A0, R(A0) + R(V0));
+    set_reg(c, A1, 0x40);
+L_800687B4:;
+    guest_call(c, 0x80063ccc, 0x800687bc);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    guest_branch(c, true);
+    goto L_800687CC;
+L_800687C8:;
+    store_word(c, R(GP) + 0x194, 0);
+L_800687CC:;
+    R(A0) = R(FP);
+    guest_call(c, 0x80067130, 0x800687d4);
+    store_word(c, R(GP) + 0x18c, R(FP));
+L_800687D8:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068D60;
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 1);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V1, R(V0) << 2);
+    set_reg(c, AT, guest_hi(0x800883c0));
+    set_reg(c, AT, R(AT) + R(V1));
+    load_word(c, V0, R(AT) + lo(0x800883c0));
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x400;
+        if (guest_branch(c, taken))
+            goto L_800689A8;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x800;
+        if (guest_branch(c, taken))
+            goto L_80068840;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    R(T2) = R(T2) | 0x100;
+    guest_branch(c, true);
+    goto L_80068854;
+L_80068840:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x10;
+        if (guest_branch(c, taken))
+            goto L_8006885C;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    guest_nop(c);
+    set_reg(c, T2, R(T2) | 0x200);
+L_80068854:;
+    store_word(c, R(SP) + 0x18, R(T2));
+    set_reg(c, V0, R(FP) & 0x10);
+L_8006885C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80068870;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    R(T2) = R(T2) | 0x4;
+    guest_branch(c, true);
+    goto L_80068884;
+L_80068870:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_8006888C;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    guest_nop(c);
+    set_reg(c, T2, R(T2) | 0x8);
+L_80068884:;
+    store_word(c, R(SP) + 0x18, R(T2));
+    set_reg(c, V0, R(FP) & 0x80);
+L_8006888C:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x20;
+        if (guest_branch(c, taken))
+            goto L_800688A0;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    R(T2) = R(T2) | 0x80;
+    guest_branch(c, true);
+    goto L_800688B4;
+L_800688A0:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x8000;
+        if (guest_branch(c, taken))
+            goto L_800688BC;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    guest_nop(c);
+    set_reg(c, T2, R(T2) | 0x40);
+L_800688B4:;
+    store_word(c, R(SP) + 0x18, R(T2));
+    set_reg(c, V0, R(FP) & 0x8000);
+L_800688BC:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x2000;
+        if (guest_branch(c, taken))
+            goto L_800688D0;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    R(T2) = R(T2) | 0x400;
+    guest_branch(c, true);
+    goto L_800688E4;
+L_800688D0:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_800688EC;
+    }
+    load_word(c, T2, R(SP) + 0x18);
+    guest_nop(c);
+    set_reg(c, T2, R(T2) | 0x800);
+L_800688E4:;
+    store_word(c, R(SP) + 0x18, R(T2));
+    set_reg(c, V0, R(FP) & 0x1000);
+L_800688EC:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068910;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) != 0;
+        R(T2) = 0x20;
+        if (guest_branch(c, taken))
+            goto L_80068910;
+    }
+    store_word(c, R(SP) + 0x18, R(T2));
+    store_word(c, R(GP) + 0x18c, R(FP));
+L_80068910:;
+    load_word(c, T2, R(SP) + 0x18);
+    guest_nop(c);
+    {
+        const bool taken = R(T2) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068944;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    load_word(c, A2, R(SP) + 0x18);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068944);
+L_80068944:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0xa);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x64;
+        if (guest_branch(c, taken))
+            goto L_80068D00;
+    }
+    set_reg(c, V0, R(FP) & 0x1);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x64;
+        if (guest_branch(c, taken))
+            goto L_80068D00;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x64;
+        if (guest_branch(c, taken))
+            goto L_80068D00;
+    }
+    set_reg(c, A0, R(S6));
+    set_address(c, A1, 0x80088438);
+    R(A2) = 0x20;
+    guest_call(c, 0x80063b70, 0x80068988);
+    set_reg(c, V0, 0x1);
+    store_word(c, R(GP) + 0x18c, 0);
+    store_word_at(c, 0x8008eee4, R(V0));
+    guest_call(c, 0x8006ebc4, 0x800689a0);
+    guest_branch(c, true);
+    goto L_80068CF8;
+L_800689A8:;
+    set_reg(c, V0, R(FP) & 0x10);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_800689F8;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_800689E4;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x10);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_800689E4:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x4;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_800689F8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x80;
+        if (guest_branch(c, taken))
+            goto L_80068A44;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068A30;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068A30:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x8;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068A44:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x20;
+        if (guest_branch(c, taken))
+            goto L_80068A90;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068A7C;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x80);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068A7C:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x80;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068A90:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x400;
+        if (guest_branch(c, taken))
+            goto L_80068ADC;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068AC8;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x20);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068AC8:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x40;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068ADC:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x800;
+        if (guest_branch(c, taken))
+            goto L_80068B28;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068B14;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x400);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068B14:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x100;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068B28:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_80068B74;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068B60;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x800);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068B60:;
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x200;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068B74:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068BA8;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068BA8;
+    }
+    set_reg(c, A0, R(S6));
+    set_address(c, A1, 0x800883c0);
+    set_reg(c, A1, R(V1) + R(A1));
+    R(A2) = 0x10;
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068BA8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x8000;
+        if (guest_branch(c, taken))
+            goto L_80068BEC;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x8000;
+        if (guest_branch(c, taken))
+            goto L_80068BEC;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x20);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068BEC:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x2000;
+        if (guest_branch(c, taken))
+            goto L_80068C48;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068C24;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8000);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068C24:;
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x400);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068C48:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x8;
+        if (guest_branch(c, taken))
+            goto L_80068CA4;
+    }
+    load_word(c, V0, R(GP) + 0x194);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_word(c, R(GP) + 0x194, R(V0));
+    set_reg(c, V0, (s32)R(V0) < 6);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068C80;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x2000);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80068CF8;
+L_80068C80:;
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x800);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_branch(c, true);
+    goto L_80068CE0;
+L_80068CA4:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068CF4;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80068CF4;
+    }
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x64;
+        if (guest_branch(c, taken))
+            goto L_80068D00;
+    }
+    set_reg(c, A0, R(S6));
+    set_address(c, A1, 0x800883cc);
+    set_reg(c, A2, 0x20);
+L_80068CE0:;
+    guest_call(c, 0x80063b70, 0x80068ce8);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    guest_branch(c, true);
+    goto L_80068CF8;
+L_80068CF4:;
+    store_word(c, R(GP) + 0x194, 0);
+L_80068CF8:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x64);
+L_80068D00:;
+    store_word(c, R(GP) + 0x18c, R(FP));
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80068D3C;
+    load_word_hi(c, V0, 0x800ce9c4);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = (u32)-769;
+        if (guest_branch(c, taken))
+            goto L_80068D30;
+    }
+    load_word_hi(c, V1, 0x800ce9c4);
+    guest_nop(c);
+    store_word(c, R(V1) + 0x2f8, R(V0));
+L_80068D30:;
+    store_word(c, R(GP) + 0x18c, 0);
+    guest_call(c, 0x8006ebc4, 0x80068d3c);
+L_80068D3C:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x65);
+    if (guest_branch(c, R(V1) != R(V0)))
+        goto L_80068D60;
+    store_word(c, R(GP) + 0x18c, 0);
+    guest_call(c, 0x8006ebc4, 0x80068d58);
+    R(V0) = 0x1;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068D60:;
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, V1, 0x80000000);
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, R(V1) | 0x1800);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_80068E84;
+    }
+    load_word(c, V1, R(GP) + 0x190);
+    guest_nop(c);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_80068DD4;
+    }
+    load_word_hi(c, V0, 0x8008ef10);
+    load_word(c, V1, R(GP) + 0x3e8);
+    guest_nop(c);
+    set_reg(c, V1, R(V0) - R(V1));
+    set_reg(c, V0, (s32)R(V1) < 24001);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = (s32)R(V1) < 600;
+        if (guest_branch(c, taken))
+            goto L_80068DBC;
+    }
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_80068DD4;
+    }
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068DBC:;
+    set_reg(c, A0, R(S6));
+    set_address(c, A1, 0x800883f0);
+    R(A2) = 0x10;
+    guest_call(c, 0x80063b70, 0x80068dd0);
+    set_reg(c, V0, R(FP) & 0x4000);
+L_80068DD4:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068E18;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068E18;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x10);
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068e14);
+    store_word(c, R(GP) + 0x18c, R(FP));
+L_80068E18:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x66);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x67;
+        if (guest_branch(c, taken))
+            goto L_80068E50;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0));
+    set_reg(c, A0, (u32)-2049);
+    store_word(c, R(GP) + 0x18c, 0);
+    set_reg(c, V1, R(V1) | 0x2000);
+    set_reg(c, V1, R(V1) & R(A0));
+    store_word(c, R(V0), R(V1));
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x67);
+L_80068E50:;
+    {
+        const bool taken = R(V1) != R(V0);
+        R(A2) = 0x7fff0000;
+        if (guest_branch(c, taken))
+            goto L_80068E84;
+    }
+    set_reg(c, A2, R(A2) | 0xffff);
+    load_word(c, A1, R(GP) + 0x244);
+    set_reg(c, V0, 0x2);
+    load_word(c, V1, R(A1));
+    set_reg(c, A0, (u32)-4097);
+    store_word(c, R(GP) + 0x18c, 0);
+    set_reg(c, V1, R(V1) | 0x2000);
+    set_reg(c, V1, R(V1) & R(A0));
+    set_reg(c, V1, R(V1) & R(A2));
+    MEM_W32(R(A1), R(V1));
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068E84:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0;
+        if (guest_branch(c, taken))
+            goto L_80068FE4;
+    }
+    set_address(c, V0, 0x800cbff8);
+    load_half(c, V1, R(V0));
+    guest_nop(c);
+    set_reg(c, V1, R(V1) | 0x8);
+    store_half(c, R(V0), R(V1));
+    set_reg(c, V0, R(FP) & 0x10);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x40;
+        if (guest_branch(c, taken))
+            goto L_80068EE8;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x10);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068EE4;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x4;
+    guest_branch(c, true);
+    goto L_80068F0C;
+L_80068EE4:;
+    set_reg(c, V0, R(FP) & 0x40);
+L_80068EE8:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x4000;
+        if (guest_branch(c, taken))
+            goto L_80068F38;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068F34;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x8);
+L_80068F0C:;
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068f28);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    R(V0) = 0;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068F34:;
+    set_reg(c, V0, R(FP) & 0x4000);
+L_80068F38:;
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068F64;
+    }
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(FP) & 0x1000;
+        if (guest_branch(c, taken))
+            goto L_80068F64;
+    }
+    set_reg(c, A0, R(S6));
+    load_word(c, V0, R(GP) + 0x190);
+    R(A2) = 0x10;
+    guest_branch(c, true);
+    goto L_80068F88;
+L_80068F64:;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80068FA8;
+    load_word(c, V0, R(GP) + 0x18c);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = R(S6);
+        if (guest_branch(c, taken))
+            goto L_80068FA8;
+    }
+    load_word(c, V0, R(GP) + 0x190);
+    set_reg(c, A2, 0x20);
+L_80068F88:;
+    set_reg(c, A1, R(V0) << 1);
+    set_reg(c, A1, R(A1) + R(V0));
+    set_reg(c, A1, R(A1) << 2);
+    set_address(c, V0, 0x800883c0);
+    R(A1) = R(A1) + R(V0);
+    guest_call(c, 0x80063b70, 0x80068fa4);
+    store_word(c, R(GP) + 0x18c, R(FP));
+L_80068FA8:;
+    load_word(c, V1, R(GP) + 0x190);
+    set_reg(c, V0, 0x67);
+    store_word(c, R(GP) + 0x18c, R(FP));
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = R(V1) - 0x69;
+        if (guest_branch(c, taken))
+            goto L_80068FC8;
+    }
+    store_word(c, R(GP) + 0x18c, 0);
+    R(V0) = 0x2;
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068FC8:;
+    set_reg(c, V0, R(V0) < 0x2u);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_80068FE0;
+    }
+    store_word(c, R(GP) + 0x18c, 0);
+    guest_branch(c, true);
+    goto L_80068FE4;
+L_80068FE0:;
+    set_reg(c, V0, 0);
+L_80068FE4:;
+    load_word(c, RA, R(SP) + 0x44);
+    load_word(c, FP, R(SP) + 0x40);
+    load_word(c, S7, R(SP) + 0x3c);
+    load_word(c, S6, R(SP) + 0x38);
+    load_word(c, S5, R(SP) + 0x34);
+    load_word(c, S4, R(SP) + 0x30);
+    load_word(c, S3, R(SP) + 0x2c);
+    load_word(c, S2, R(SP) + 0x28);
+    load_word(c, S1, R(SP) + 0x24);
+    load_word(c, S0, R(SP) + 0x20);
+    set_reg(c, SP, R(SP) + 0x48);
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80071114(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    store_word(c, R(SP) + 0x24, R(RA));
+    store_word(c, R(SP) + 0x20, R(S2));
+    store_word(c, R(SP) + 0x1c, R(S1));
+    store_word(c, R(SP) + 0x18, R(S0));
+    load_word(c, S2, R(A0));
+    R(A0) = 0;
+    guest_call(c, 0x80070a3c, 0x80071134);
+    set_reg(c, V1, R(V0) & 0xff);
+    set_reg(c, V0, 0x4);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_8007115C;
+    }
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = 0x10;
+        if (guest_branch(c, taken))
+            goto L_8007115C;
+    }
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V0) = 0x11;
+        if (guest_branch(c, taken))
+            goto L_800717E0;
+    }
+    guest_branch(c, true);
+    goto L_800717E4;
+L_8007115C:;
+    set_reg(c, A0, 0);
+    set_address(c, S1, 0x800194a8);
+    R(A1) = R(S1);
+    guest_call(c, 0x80070c20, 0x80071170);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) == 0;
+        R(A1) = 0;
+        if (guest_branch(c, taken))
+            goto L_800717E0;
+    }
+    set_address(c, S0, 0x8009b2b8);
+    set_reg(c, A0, R(S0));
+    R(A2) = 0x180;
+    guest_call(c, 0x80072910, 0x80071190);
+    set_reg(c, A0, 0);
+    set_reg(c, A1, R(S1));
+    set_reg(c, A2, R(S0));
+    R(A3) = 0x180;
+    guest_call(c, 0x80070cb0, 0x800711a4);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) == 0;
+        R(A2) = 0;
+        if (guest_branch(c, taken))
+            goto L_800717D8;
+    }
+    set_address(c, A1, 0x8009b434);
+    R(V0) = nc_lwl(c, R(A1) + 0x3, R(V0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V0) = nc_lwr(c, R(A1), R(V0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    guest_nop(c);
+    nc_swl(c, R(SP) + 0x13, R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(SP) + 0x10, R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, V1, 0);
+L_800711D0:;
+    set_reg(c, AT, guest_hi(0x8009b2b8));
+    set_reg(c, AT, R(AT) + R(A2));
+    load_byte(c, V0, R(AT) + lo(0x8009b2b8));
+    set_reg(c, A2, R(A2) + 0x1);
+    set_reg(c, V1, R(V1) + R(V0));
+    set_reg(c, V0, R(A2) < 0x17cu);
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800711D0;
+    load_word(c, V0, R(SP) + 0x10);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) != R(V1);
+        R(V0) = 0x15;
+        if (guest_branch(c, taken))
+            goto L_800717E4;
+    }
+    set_address(c, V1, 0x8009b3b8);
+    load_signed_byte(c, V0, R(V1));
+    load_signed_byte(c, A0, R(V1) + 0x1);
+    store_byte_at(c, 0x8008ee9c, R(V0));
+    store_byte_at(c, 0x8008ee9d, R(A0));
+    set_reg(c, V0, guest_hi(0x8009b3ba));
+    load_signed_byte(c, V0, 0x8009b3ba);
+    set_reg(c, A0, guest_hi(0x8009b3bb));
+    load_signed_byte(c, A0, 0x8009b3bb);
+    store_byte_at(c, 0x800d7c22, R(V0));
+    store_byte_at(c, 0x800d7c23, R(A0));
+    set_address(c, V0, 0x800cc006);
+    set_reg(c, A0, guest_hi(0x8009b3bc));
+    load_signed_byte(c, A0, 0x8009b3bc);
+    set_reg(c, A1, guest_hi(0x8009b3bd));
+    load_signed_byte(c, A1, 0x8009b3bd);
+    store_byte(c, R(V0), R(A0));
+    store_byte(c, R(V0) + 0x1, R(A1));
+    set_reg(c, A0, guest_hi(0x8009b3be));
+    load_signed_byte(c, A0, 0x8009b3be);
+    set_reg(c, A1, guest_hi(0x8009b3bf));
+    load_signed_byte(c, A1, 0x8009b3bf);
+    store_byte_at(c, 0x800cc008, R(A0));
+    store_byte_at(c, 0x800cc009, R(A1));
+    set_reg(c, A0, guest_hi(0x8009b3c0));
+    load_signed_byte(c, A0, 0x8009b3c0);
+    set_reg(c, A1, guest_hi(0x8009b3c1));
+    load_signed_byte(c, A1, 0x8009b3c1);
+    store_byte_at(c, 0x800cbff6, R(A0));
+    store_byte_at(c, 0x800cbff7, R(A1));
+    set_reg(c, A0, guest_hi(0x8009b3c2));
+    load_signed_byte(c, A0, 0x8009b3c2);
+    set_reg(c, A1, guest_hi(0x8009b3c3));
+    load_signed_byte(c, A1, 0x8009b3c3);
+    store_byte_at(c, 0x800cbff4, R(A0));
+    store_byte_at(c, 0x800cbff5, R(A1));
+    set_reg(c, A2, 0);
+    set_reg(c, T0, R(V0) + 0x52);
+    set_reg(c, A3, R(V1) + 0xc);
+L_800712CC:;
+    load_signed_byte(c, V0, R(A3));
+    load_signed_byte(c, V1, R(A3) + 0x1);
+    store_byte(c, R(T0), R(V0));
+    store_byte(c, R(T0) + 0x1, R(V1));
+    set_reg(c, T0, R(T0) + 0x2);
+    set_reg(c, A2, R(A2) + 0x1);
+    set_reg(c, V0, R(A2) < 0x11u);
+    {
+        const bool taken = R(V0) != 0;
+        R(A3) = R(A3) + 0x2;
+        if (guest_branch(c, taken))
+            goto L_800712CC;
+    }
+    set_reg(c, A2, 0);
+    set_address(c, T0, 0x800cc09c);
+    set_address(c, A3, 0x8009b3e6);
+L_80071304:;
+    load_signed_byte(c, V0, R(A3));
+    load_signed_byte(c, V1, R(A3) + 0x1);
+    store_byte(c, R(T0), R(V0));
+    store_byte(c, R(T0) + 0x1, R(V1));
+    set_reg(c, T0, R(T0) + 0x2);
+    set_reg(c, A2, R(A2) + 0x1);
+    set_reg(c, V0, R(A2) < 0x11u);
+    {
+        const bool taken = R(V0) != 0;
+        R(A3) = R(A3) + 0x2;
+        if (guest_branch(c, taken))
+            goto L_80071304;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, V1, guest_hi(0x8009b408));
+    load_signed_byte(c, V1, 0x8009b408);
+    set_reg(c, A0, guest_hi(0x8009b409));
+    load_signed_byte(c, A0, 0x8009b409);
+    store_byte(c, R(V0) + 0x8, R(V1));
+    store_byte(c, R(V0) + 0x9, R(A0));
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, V1, guest_hi(0x8009b40a));
+    load_signed_byte(c, V1, 0x8009b40a);
+    set_reg(c, A0, guest_hi(0x8009b40b));
+    load_signed_byte(c, A0, 0x8009b40b);
+    store_byte(c, R(V0) + 0xa, R(V1));
+    store_byte(c, R(V0) + 0xb, R(A0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b40c));
+    load_byte(c, V0, 0x8009b40c);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x18, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b40d));
+    load_byte(c, V0, 0x8009b40d);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x19, R(V0));
+    load_word(c, V0, R(GP) + 0x244);
+    set_reg(c, V1, guest_hi(0x8009b40e));
+    load_signed_byte(c, V1, 0x8009b40e);
+    set_reg(c, A0, guest_hi(0x8009b40f));
+    load_signed_byte(c, A0, 0x8009b40f);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A0));
+    set_reg(c, V1, 0x1);
+    set_reg(c, V0, guest_hi(0x8009b410));
+    load_byte(c, V0, 0x8009b410);
+    load_word(c, A0, R(GP) + 0x244);
+    {
+        const bool taken = R(V0) != R(V1);
+        R(V1) = 0xf7ff0000;
+        if (guest_branch(c, taken))
+            goto L_800713CC;
+    }
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, 0x08000000);
+    R(V0) = R(V0) | R(V1);
+    guest_branch(c, true);
+    goto L_800713D8;
+L_800713CC:;
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, R(V1) | 0xffff);
+    set_reg(c, V0, R(V0) & R(V1));
+L_800713D8:;
+    store_word(c, R(A0) + 0x4, R(V0));
+    set_address(c, S0, 0x8009b411);
+    load_word(c, V1, R(GP) + 0x244);
+    load_byte(c, V0, R(S0));
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1a, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b412));
+    load_byte(c, V0, 0x8009b412);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1b, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b413));
+    load_byte(c, V0, 0x8009b413);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1c, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b414));
+    load_byte(c, V0, 0x8009b414);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1d, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b415));
+    load_byte(c, V0, 0x8009b415);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1e, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b416));
+    load_byte(c, V0, 0x8009b416);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x1f, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b417));
+    load_byte(c, V0, 0x8009b417);
+    guest_nop(c);
+    store_byte(c, R(V1) + 0x20, R(V0));
+    load_word(c, V1, R(GP) + 0x244);
+    set_reg(c, V0, guest_hi(0x8009b418));
+    load_byte(c, V0, 0x8009b418);
+    MEM_W8(R(V1) + 0x21, (u8)R(V0));
+    guest_call(c, 0x80066978, 0x80071480);
+    set_reg(c, V0, guest_hi(0x8009b419));
+    load_byte(c, V0, 0x8009b419);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800714A4;
+    set_address(c, A0, 0x80088724);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x800714a4);
+L_800714A4:;
+    load_byte(c, V0, R(S0) + 0x9);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800714C4;
+    set_address(c, A0, 0x80088756);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x800714c4);
+L_800714C4:;
+    load_byte(c, V0, R(S0) + 0xa);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800714E4;
+    set_address(c, A0, 0x80088594);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x800714e4);
+L_800714E4:;
+    load_byte(c, V0, R(S0) + 0xb);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80071504;
+    set_address(c, A0, 0x800885f8);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071504);
+L_80071504:;
+    load_byte(c, V0, R(S0) + 0xc);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80071524;
+    set_address(c, A0, 0x800885c6);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071524);
+L_80071524:;
+    load_byte(c, V0, R(S0) + 0xd);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80071544;
+    set_address(c, A0, 0x8008862a);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071544);
+L_80071544:;
+    load_byte(c, V0, R(S0) + 0xe);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80071564;
+    set_address(c, A0, 0x8008865c);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071564);
+L_80071564:;
+    load_byte(c, V0, R(S0) + 0xf);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80071584;
+    set_address(c, A0, 0x800886c0);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071584);
+L_80071584:;
+    load_byte(c, V0, R(S0) + 0x10);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800715A4;
+    set_address(c, A0, 0x8008868e);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x800715a4);
+L_800715A4:;
+    set_reg(c, V0, guest_hi(0x8009b422));
+    load_byte(c, V0, 0x8009b422);
+    guest_nop(c);
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800715C8;
+    set_address(c, A0, 0x800886f2);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x800715c8);
+L_800715C8:;
+    load_byte(c, V0, R(S0) + 0x12);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_800715F4;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    set_reg(c, A1, 0x10000000);
+    set_reg(c, V1, R(V1) | R(A1));
+    MEM_W32(R(V0) + 0x4, R(V1));
+    guest_call(c, 0x80066b68, 0x800715f4);
+L_800715F4:;
+    load_byte(c, V0, R(S0) + 0x13);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x2;
+        if (guest_branch(c, taken))
+            goto L_80071620;
+    }
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) | 0x8);
+    MEM_W32(R(V1), R(V0));
+    guest_call(c, 0x80066b68, 0x80071620);
+L_80071620:;
+    load_byte(c, V0, R(S0) + 0x14);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_8007164C;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0));
+    set_reg(c, A1, 0x00020000);
+    set_reg(c, V1, R(V1) | R(A1));
+    MEM_W32(R(V0), R(V1));
+    guest_call(c, 0x80066b68, 0x8007164c);
+L_8007164C:;
+    load_byte(c, V0, R(S0) + 0x15);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x3;
+        if (guest_branch(c, taken))
+            goto L_80071678;
+    }
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) | 0x1000);
+    MEM_W32(R(V1) + 0x4, R(V0));
+    guest_call(c, 0x80066b68, 0x80071678);
+L_80071678:;
+    load_byte(c, V0, R(S0) + 0x16);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_800716A4;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    set_reg(c, A1, 0x00020000);
+    set_reg(c, V1, R(V1) | R(A1));
+    MEM_W32(R(V0) + 0x4, R(V1));
+    guest_call(c, 0x80066b68, 0x800716a4);
+L_800716A4:;
+    load_byte(c, V0, R(S0) + 0x17);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x6;
+        if (guest_branch(c, taken))
+            goto L_800716D0;
+    }
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V1) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) | 0x4000);
+    MEM_W32(R(V1) + 0x4, R(V0));
+    guest_call(c, 0x80066b68, 0x800716d0);
+L_800716D0:;
+    load_byte(c, V0, R(S0) + 0x18);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A2) = 0xffbf0000;
+        if (guest_branch(c, taken))
+            goto L_80071710;
+    }
+    set_reg(c, A2, R(A2) | 0xffff);
+    load_word(c, A1, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A1) + 0x4);
+    set_reg(c, V1, 0x00200000);
+    set_reg(c, V0, R(V0) | R(V1));
+    set_reg(c, V0, R(V0) & R(A2));
+    store_word(c, R(A1) + 0x4, R(V0));
+    store_half_at(c, 0x800d7c34, 0);
+    R(A0) = 0x5;
+    guest_call(c, 0x80066b68, 0x80071710);
+L_80071710:;
+    load_byte(c, V0, R(S0) + 0x19);
+    guest_nop(c);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0x7;
+        if (guest_branch(c, taken))
+            goto L_8007173C;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    set_reg(c, A1, 0x04000000);
+    set_reg(c, V1, R(V1) | R(A1));
+    MEM_W32(R(V0) + 0x4, R(V1));
+    guest_call(c, 0x80066b68, 0x8007173c);
+L_8007173C:;
+    load_word(c, V0, R(S2) + 0x70);
+    set_address(c, A2, 0x800194b8);
+    R(V1) = nc_lwl(c, R(A2) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A2), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwl(c, R(A2) + 0x7, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwr(c, R(A2) + 0x4, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A2) + 0xb, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A2) + 0x8, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A2) + 0xc);
+    load_signed_byte(c, A0, R(A2) + 0xd);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    store_byte(c, R(V0) + 0xd, R(A0));
+    set_reg(c, V1, guest_hi(0x8008ee9c));
+    load_signed_half(c, V1, 0x8008ee9c);
+    set_reg(c, V0, 0x14);
+    {
+        const bool taken = R(V1) == R(V0);
+        R(V1) = 0x02000000;
+        if (guest_branch(c, taken))
+            goto L_800717C8;
+    }
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0) + 0x4);
+    set_reg(c, V1, R(V1) | 0x200);
+    set_reg(c, V0, R(V0) | R(V1));
+    store_word(c, R(A0) + 0x4, R(V0));
+    set_reg(c, V0, 0x1e);
+    store_half_at(c, 0x800d7c30, R(V0));
+    guest_branch(c, true);
+    goto L_800717EC;
+L_800717C8:;
+    store_half_at(c, 0x8008ee9c, 0);
+    R(V0) = 0xb;
+    guest_branch(c, true);
+    goto L_800717E4;
+L_800717D8:;
+    R(V0) = 0x15;
+    guest_branch(c, true);
+    goto L_800717E4;
+L_800717E0:;
+    set_reg(c, V0, 0x13);
+L_800717E4:;
+    store_word_at(c, 0x8008ef30, R(V0));
+L_800717EC:;
+    load_word(c, RA, R(SP) + 0x24);
+    load_word(c, S2, R(SP) + 0x20);
+    load_word(c, S1, R(SP) + 0x1c);
+    load_word(c, S0, R(SP) + 0x18);
+    set_reg(c, SP, R(SP) + 0x28);
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80071808(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x38);
+    store_word(c, R(SP) + 0x28, R(S2));
+    set_reg(c, S2, R(A0));
+    store_word(c, R(SP) + 0x30, R(RA));
+    store_word(c, R(SP) + 0x2c, R(S3));
+    store_word(c, R(SP) + 0x24, R(S1));
+    store_word(c, R(SP) + 0x20, R(S0));
+    load_word(c, S3, R(S2));
+    R(A0) = 0;
+    guest_call(c, 0x80070a3c, 0x80071830);
+    set_reg(c, V1, R(V0) & 0xff);
+    set_reg(c, V0, 0x10);
+    {
+        const bool taken = R(V1) != R(V0);
+        R(V0) = 0x4;
+        if (guest_branch(c, taken))
+            goto L_80071848;
+    }
+    R(V0) = 0x1e;
+    guest_branch(c, true);
+    goto L_800722EC;
+L_80071848:;
+    if (guest_branch(c, R(V1) == R(V0)))
+        goto L_80071864;
+    set_reg(c, V0, 0x1);
+    if (guest_branch(c, R(V1) == R(V0)))
+        goto L_80071864;
+    R(V0) = 0x12;
+    guest_branch(c, true);
+    goto L_800722EC;
+L_80071864:;
+    set_address(c, S1, 0x8009b2b8);
+    set_reg(c, A0, R(S1));
+    set_reg(c, A1, 0);
+    R(A2) = 0x180;
+    guest_call(c, 0x80072910, 0x8007187c);
+    set_reg(c, V0, 0x53);
+    store_byte(c, R(S1), R(V0));
+    set_reg(c, V0, 0x43);
+    store_byte_at(c, 0x8009b2b9, R(V0));
+    set_reg(c, V0, 0x11);
+    store_byte_at(c, 0x8009b2ba, R(V0));
+    set_reg(c, V0, 0x1);
+    store_byte_at(c, 0x8009b2bb, R(V0));
+    R(A0) = 0x4e;
+    guest_call(c, 0x80070ffc, 0x800718b0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2bc, R(V0));
+    store_byte_at(c, 0x8009b2bd, R(V1));
+    R(A0) = 0x69;
+    guest_call(c, 0x80070ffc, 0x800718d0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2be, R(V0));
+    store_byte_at(c, 0x8009b2bf, R(V1));
+    R(A0) = 0x67;
+    guest_call(c, 0x80070ffc, 0x800718f0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2c0, R(V0));
+    store_byte_at(c, 0x8009b2c1, R(V1));
+    R(A0) = 0x68;
+    guest_call(c, 0x80070ffc, 0x80071910);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2c2, R(V0));
+    store_byte_at(c, 0x8009b2c3, R(V1));
+    R(A0) = 0x74;
+    guest_call(c, 0x80070ffc, 0x80071930);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2c4, R(V0));
+    store_byte_at(c, 0x8009b2c5, R(V1));
+    R(A0) = 0x6d;
+    guest_call(c, 0x80070ffc, 0x80071950);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2c6, R(V0));
+    store_byte_at(c, 0x8009b2c7, R(V1));
+    R(A0) = 0x61;
+    guest_call(c, 0x80070ffc, 0x80071970);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2c8, R(V0));
+    store_byte_at(c, 0x8009b2c9, R(V1));
+    R(A0) = 0x72;
+    guest_call(c, 0x80070ffc, 0x80071990);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2ca, R(V0));
+    store_byte_at(c, 0x8009b2cb, R(V1));
+    R(A0) = 0x65;
+    guest_call(c, 0x80070ffc, 0x800719b0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2cc, R(V0));
+    store_byte_at(c, 0x8009b2cd, R(V1));
+    R(A0) = 0x20;
+    guest_call(c, 0x80070ffc, 0x800719d0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2ce, R(V0));
+    store_byte_at(c, 0x8009b2cf, R(V1));
+    R(A0) = 0x43;
+    guest_call(c, 0x80070ffc, 0x800719f0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2d0, R(V0));
+    store_byte_at(c, 0x8009b2d1, R(V1));
+    R(A0) = 0x72;
+    guest_call(c, 0x80070ffc, 0x80071a10);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2d2, R(V0));
+    store_byte_at(c, 0x8009b2d3, R(V1));
+    R(A0) = 0x65;
+    guest_call(c, 0x80070ffc, 0x80071a30);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2d4, R(V0));
+    store_byte_at(c, 0x8009b2d5, R(V1));
+    R(A0) = 0x61;
+    guest_call(c, 0x80070ffc, 0x80071a50);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2d6, R(V0));
+    store_byte_at(c, 0x8009b2d7, R(V1));
+    R(A0) = 0x74;
+    guest_call(c, 0x80070ffc, 0x80071a70);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2d8, R(V0));
+    store_byte_at(c, 0x8009b2d9, R(V1));
+    R(A0) = 0x75;
+    guest_call(c, 0x80070ffc, 0x80071a90);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2da, R(V0));
+    store_byte_at(c, 0x8009b2db, R(V1));
+    R(A0) = 0x72;
+    guest_call(c, 0x80070ffc, 0x80071ab0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2dc, R(V0));
+    store_byte_at(c, 0x8009b2dd, R(V1));
+    R(A0) = 0x65;
+    guest_call(c, 0x80070ffc, 0x80071ad0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    store_byte_at(c, 0x8009b2de, R(V0));
+    store_byte_at(c, 0x8009b2df, R(V1));
+    R(A0) = 0x73;
+    guest_call(c, 0x80070ffc, 0x80071af0);
+    set_reg(c, V1, R(V0));
+    set_reg(c, V0, R(V1) >> 8);
+    set_reg(c, A0, R(SP) + 0x10);
+    set_reg(c, A1, R(S1) + 0x60);
+    store_byte_at(c, 0x8009b2e1, R(V1));
+    set_reg(c, V1, guest_hi(0x800d4c50));
+    load_half(c, V1, 0x800d4c50);
+    set_reg(c, S0, 0x10);
+    store_byte_at(c, 0x8009b2e0, R(V0));
+    set_reg(c, V0, 0x1);
+    store_half(c, R(SP) + 0x14, R(S0));
+    store_half(c, R(SP) + 0x16, R(V0));
+    set_reg(c, V0, R(V1) & 0x3f);
+    set_reg(c, V0, R(V0) << 4);
+    set_reg(c, V1, R(V1) >> 6);
+    store_half(c, R(SP) + 0x10, R(V0));
+    MEM_W16(R(SP) + 0x12, (u16)R(V1));
+    guest_call(c, 0x80076178, 0x80071b40);
+    set_reg(c, A0, guest_hi(0x800d4c32));
+    load_half(c, A0, 0x800d4c32);
+    guest_nop(c);
+    set_reg(c, V1, R(A0) - 0x1);
+    {
+        const bool taken = (s32)R(V1) >= 0;
+        R(V0) = R(V1);
+        if (guest_branch(c, taken))
+            goto L_80071B5C;
+    }
+    set_reg(c, V0, R(A0) + 0xe);
+L_80071B5C:;
+    set_reg(c, A2, (u32)((s32)R(V0) >> 4));
+    set_reg(c, V0, R(A2) << 4);
+    set_reg(c, V0, R(V1) - R(V0));
+    set_reg(c, V0, R(V0) << 6);
+    set_reg(c, V0, R(V0) + 0x18);
+    store_half(c, R(SP) + 0x10, R(V0));
+    set_reg(c, A0, R(SP) + 0x10);
+    set_reg(c, A1, R(S1) + 0x80);
+    set_reg(c, V0, R(A2) << 8);
+    store_half(c, R(SP) + 0x12, R(V0));
+    set_reg(c, V0, 0x4);
+    store_half(c, R(SP) + 0x14, R(V0));
+    MEM_W16(R(SP) + 0x16, (u16)R(S0));
+    guest_call(c, 0x80076178, 0x80071b94);
+    set_reg(c, V0, guest_hi(0x8008ee9c));
+    load_signed_byte(c, V0, 0x8008ee9c);
+    set_reg(c, V1, guest_hi(0x8008ee9d));
+    load_signed_byte(c, V1, 0x8008ee9d);
+    store_byte_at(c, 0x8009b3b8, R(V0));
+    store_byte_at(c, 0x8009b3b9, R(V1));
+    set_reg(c, T0, 0);
+    set_reg(c, T2, R(S1) + 0x10c);
+    set_address(c, V1, 0x800cc006);
+    set_reg(c, V0, guest_hi(0x8009b3b8));
+    load_byte(c, V0, 0x8009b3b8);
+    set_reg(c, T1, R(V1) + 0x52);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_byte_at(c, 0x8009b3b8, R(V0));
+    set_reg(c, V0, guest_hi(0x800d7c22));
+    load_signed_byte(c, V0, 0x800d7c22);
+    set_reg(c, A0, guest_hi(0x800d7c23));
+    load_signed_byte(c, A0, 0x800d7c23);
+    store_byte_at(c, 0x8009b3ba, R(V0));
+    store_byte_at(c, 0x8009b3bb, R(A0));
+    load_word_hi(c, V0, 0x800ce9c4);
+    load_signed_byte(c, A0, R(V1));
+    load_signed_byte(c, A1, R(V1) + 0x1);
+    store_byte_at(c, 0x8009b3bc, R(A0));
+    store_byte_at(c, 0x8009b3bd, R(A1));
+    load_signed_byte(c, V1, R(V0) + 0x35a);
+    load_signed_byte(c, A0, R(V0) + 0x35b);
+    store_byte_at(c, 0x8009b3be, R(V1));
+    store_byte_at(c, 0x8009b3bf, R(A0));
+    set_reg(c, V0, guest_hi(0x800cbff6));
+    load_signed_byte(c, V0, 0x800cbff6);
+    set_reg(c, V1, guest_hi(0x800cbff7));
+    load_signed_byte(c, V1, 0x800cbff7);
+    store_byte_at(c, 0x8009b3c0, R(V0));
+    store_byte_at(c, 0x8009b3c1, R(V1));
+    set_reg(c, V0, guest_hi(0x800cbff4));
+    load_signed_byte(c, V0, 0x800cbff4);
+    set_reg(c, V1, guest_hi(0x800cbff5));
+    load_signed_byte(c, V1, 0x800cbff5);
+    store_byte_at(c, 0x8009b3c2, R(V0));
+    store_byte_at(c, 0x8009b3c3, R(V1));
+L_80071C74:;
+    load_signed_byte(c, V0, R(T1));
+    load_signed_byte(c, V1, R(T1) + 0x1);
+    store_byte(c, R(T2), R(V0));
+    store_byte(c, R(T2) + 0x1, R(V1));
+    set_reg(c, T2, R(T2) + 0x2);
+    set_reg(c, T0, R(T0) + 0x1);
+    set_reg(c, V0, R(T0) < 0x11u);
+    {
+        const bool taken = R(V0) != 0;
+        R(T1) = R(T1) + 0x2;
+        if (guest_branch(c, taken))
+            goto L_80071C74;
+    }
+    set_reg(c, T0, 0);
+    set_address(c, A3, 0x8009b3e6);
+    set_address(c, A2, 0x800cc09c);
+L_80071CAC:;
+    load_signed_byte(c, V0, R(A2));
+    load_signed_byte(c, V1, R(A2) + 0x1);
+    store_byte(c, R(A3), R(V0));
+    store_byte(c, R(A3) + 0x1, R(V1));
+    set_reg(c, A3, R(A3) + 0x2);
+    set_reg(c, T0, R(T0) + 0x1);
+    set_reg(c, V0, R(T0) < 0x11u);
+    {
+        const bool taken = R(V0) != 0;
+        R(A2) = R(A2) + 0x2;
+        if (guest_branch(c, taken))
+            goto L_80071CAC;
+    }
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_signed_byte(c, V1, R(V0) + 0x8);
+    load_signed_byte(c, A0, R(V0) + 0x9);
+    store_byte_at(c, 0x8009b408, R(V1));
+    store_byte_at(c, 0x8009b409, R(A0));
+    load_word(c, V0, R(GP) + 0x244);
+    load_word(c, V1, R(GP) + 0x244);
+    load_signed_byte(c, A0, R(V0) + 0xa);
+    load_signed_byte(c, A1, R(V0) + 0xb);
+    store_byte_at(c, 0x8009b40a, R(A0));
+    store_byte_at(c, 0x8009b40b, R(A1));
+    load_byte(c, V0, R(V1) + 0x18);
+    store_byte_at(c, 0x8009b40c, R(V0));
+    load_byte(c, V0, R(V1) + 0x19);
+    store_byte_at(c, 0x8009b40d, R(V0));
+    load_word(c, V0, R(GP) + 0x244);
+    load_signed_byte(c, A0, R(V1) + 0xc);
+    load_signed_byte(c, A1, R(V1) + 0xd);
+    store_byte_at(c, 0x8009b40e, R(A0));
+    store_byte_at(c, 0x8009b40f, R(A1));
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x08000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071D68;
+    }
+    store_byte_at(c, 0x8009b410, R(V0));
+    guest_branch(c, true);
+    goto L_80071D70;
+L_80071D68:;
+    store_byte_at(c, 0x8009b410, 0);
+L_80071D70:;
+    load_word(c, V1, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V1) + 0x1a);
+    store_byte_at(c, 0x8009b411, R(V0));
+    load_byte(c, V0, R(V1) + 0x1b);
+    store_byte_at(c, 0x8009b412, R(V0));
+    load_byte(c, V0, R(V1) + 0x1c);
+    store_byte_at(c, 0x8009b413, R(V0));
+    load_byte(c, V0, R(V1) + 0x1d);
+    store_byte_at(c, 0x8009b414, R(V0));
+    load_byte(c, V0, R(V1) + 0x1e);
+    store_byte_at(c, 0x8009b415, R(V0));
+    load_byte(c, V0, R(V1) + 0x1f);
+    store_byte_at(c, 0x8009b416, R(V0));
+    load_byte(c, V0, R(V1) + 0x20);
+    store_byte_at(c, 0x8009b417, R(V0));
+    set_reg(c, V0, guest_hi(0x8008ee9c));
+    load_signed_half(c, V0, 0x8008ee9c);
+    load_byte(c, V1, R(V1) + 0x21);
+    set_reg(c, V0, R(V0) + 0x1);
+    store_byte_at(c, 0x8009b418, R(V1));
+    set_reg(c, V1, 0x14);
+    if (guest_branch(c, R(V0) != R(V1)))
+        goto L_80071E1C;
+    set_address(c, S0, 0x80088724);
+    set_reg(c, A0, R(S0));
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071e04);
+    set_reg(c, A0, R(S0) - 0x190);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071e10);
+    set_reg(c, A0, R(S0) - 0xfa);
+    R(A1) = 0;
+    guest_call(c, 0x80066ed0, 0x80071e1c);
+L_80071E1C:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00010000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071E48;
+    }
+    store_byte_at(c, 0x8009b419, R(V0));
+    guest_branch(c, true);
+    goto L_80071E50;
+L_80071E48:;
+    store_byte_at(c, 0x8009b419, 0);
+L_80071E50:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00080000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071E7C;
+    }
+    store_byte_at(c, 0x8009b41a, R(V0));
+    guest_branch(c, true);
+    goto L_80071E84;
+L_80071E7C:;
+    store_byte_at(c, 0x8009b41a, 0);
+L_80071E84:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071EB0;
+    }
+    store_byte_at(c, 0x8009b41b, R(V0));
+    guest_branch(c, true);
+    goto L_80071EB8;
+L_80071EB0:;
+    store_byte_at(c, 0x8009b41b, 0);
+L_80071EB8:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x2);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071EE4;
+    }
+    store_byte_at(c, 0x8009b41c, R(V0));
+    guest_branch(c, true);
+    goto L_80071EEC;
+L_80071EE4:;
+    store_byte_at(c, 0x8009b41c, 0);
+L_80071EEC:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071F18;
+    }
+    store_byte_at(c, 0x8009b41d, R(V0));
+    guest_branch(c, true);
+    goto L_80071F20;
+L_80071F18:;
+    store_byte_at(c, 0x8009b41d, 0);
+L_80071F20:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071F4C;
+    }
+    store_byte_at(c, 0x8009b41e, R(V0));
+    guest_branch(c, true);
+    goto L_80071F54;
+L_80071F4C:;
+    store_byte_at(c, 0x8009b41e, 0);
+L_80071F54:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x10);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071F80;
+    }
+    store_byte_at(c, 0x8009b41f, R(V0));
+    guest_branch(c, true);
+    goto L_80071F88;
+L_80071F80:;
+    store_byte_at(c, 0x8009b41f, 0);
+L_80071F88:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x20);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071FB4;
+    }
+    store_byte_at(c, 0x8009b420, R(V0));
+    guest_branch(c, true);
+    goto L_80071FBC;
+L_80071FB4:;
+    store_byte_at(c, 0x8009b420, 0);
+L_80071FBC:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x40);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80071FE8;
+    }
+    store_byte_at(c, 0x8009b421, R(V0));
+    guest_branch(c, true);
+    goto L_80071FF0;
+L_80071FE8:;
+    store_byte_at(c, 0x8009b421, 0);
+L_80071FF0:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_byte(c, V0, R(V0) + 0x22);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x80);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_8007201C;
+    }
+    store_byte_at(c, 0x8009b422, R(V0));
+    guest_branch(c, true);
+    goto L_80072024;
+L_8007201C:;
+    store_byte_at(c, 0x8009b422, 0);
+L_80072024:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x10000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80072050;
+    }
+    store_byte_at(c, 0x8009b423, R(V0));
+    guest_branch(c, true);
+    goto L_80072058;
+L_80072050:;
+    store_byte_at(c, 0x8009b423, 0);
+L_80072058:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80072084;
+    }
+    store_byte_at(c, 0x8009b424, R(V0));
+    guest_branch(c, true);
+    goto L_8007208C;
+L_80072084:;
+    store_byte_at(c, 0x8009b424, 0);
+L_8007208C:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0));
+    set_reg(c, V1, 0x00020000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_800720B8;
+    }
+    store_byte_at(c, 0x8009b425, R(V0));
+    guest_branch(c, true);
+    goto L_800720C0;
+L_800720B8:;
+    store_byte_at(c, 0x8009b425, 0);
+L_800720C0:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_800720EC;
+    }
+    store_byte_at(c, 0x8009b426, R(V0));
+    guest_branch(c, true);
+    goto L_800720F4;
+L_800720EC:;
+    store_byte_at(c, 0x8009b426, 0);
+L_800720F4:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00020000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80072120;
+    }
+    store_byte_at(c, 0x8009b427, R(V0));
+    guest_branch(c, true);
+    goto L_80072128;
+L_80072120:;
+    store_byte_at(c, 0x8009b427, 0);
+L_80072128:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x4000);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80072154;
+    }
+    store_byte_at(c, 0x8009b428, R(V0));
+    guest_branch(c, true);
+    goto L_8007215C;
+L_80072154:;
+    store_byte_at(c, 0x8009b428, 0);
+L_8007215C:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x00200000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_80072188;
+    }
+    store_byte_at(c, 0x8009b429, R(V0));
+    guest_branch(c, true);
+    goto L_80072190;
+L_80072188:;
+    store_byte_at(c, 0x8009b429, 0);
+L_80072190:;
+    load_word(c, V0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(V0) + 0x4);
+    set_reg(c, V1, 0x04000000);
+    set_reg(c, V0, R(V0) & R(V1));
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x1;
+        if (guest_branch(c, taken))
+            goto L_800721BC;
+    }
+    store_byte_at(c, 0x8009b42a, R(V0));
+    MEM_W32(R(SP) + 0x18, 0);
+    guest_branch(c, true);
+    goto L_800721C8;
+L_800721BC:;
+    store_byte_at(c, 0x8009b42a, 0);
+    store_word(c, R(SP) + 0x18, 0);
+L_800721C8:;
+    set_reg(c, T0, 0);
+L_800721CC:;
+    set_reg(c, AT, guest_hi(0x8009b2b8));
+    set_reg(c, AT, R(AT) + R(T0));
+    load_byte(c, V0, R(AT) + lo(0x8009b2b8));
+    load_word(c, V1, R(SP) + 0x18);
+    set_reg(c, T0, R(T0) + 0x1);
+    set_reg(c, V1, R(V1) + R(V0));
+    set_reg(c, V0, R(T0) < 0x17cu);
+    {
+        const bool taken = R(V0) != 0;
+        MEM_W32(R(SP) + 0x18, R(V1));
+        if (guest_branch(c, taken))
+            goto L_800721CC;
+    }
+    set_address(c, S1, 0x8009b434);
+    R(V0) = nc_lwl(c, R(SP) + 0x1b, R(V0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V0) = nc_lwr(c, R(SP) + 0x18, R(V0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    guest_nop(c);
+    nc_swl(c, R(S1) + 0x3, R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(S1), R(V0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, A0, 0);
+    set_address(c, S0, 0x800194a8);
+    R(A1) = R(S0);
+    guest_call(c, 0x80070c20, 0x80072220);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = 0x1f;
+        if (guest_branch(c, taken))
+            goto L_800722EC;
+    }
+    R(A0) = 0;
+    guest_call(c, 0x80070f0c, 0x80072234);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) != 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_80072248;
+    }
+    R(V0) = 0x14;
+    guest_branch(c, true);
+    goto L_800722EC;
+L_80072248:;
+    set_reg(c, A1, R(S0));
+    R(A2) = 0x180;
+    guest_call(c, 0x80070d7c, 0x80072254);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) == 0;
+        R(A0) = 0;
+        if (guest_branch(c, taken))
+            goto L_800722E8;
+    }
+    set_reg(c, A1, R(S0));
+    set_reg(c, A2, R(S1) - 0x17c);
+    R(A3) = 0x180;
+    guest_call(c, 0x80070e40, 0x80072270);
+    set_reg(c, V0, R(V0) & 0xff);
+    {
+        const bool taken = R(V0) == 0;
+        R(V0) = 0x16;
+        if (guest_branch(c, taken))
+            goto L_800722EC;
+    }
+    load_word(c, V0, R(S3) + 0x70);
+    set_address(c, A2, 0x800194c8);
+    R(V1) = nc_lwl(c, R(A2) + 0x3, R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(V1) = nc_lwr(c, R(A2), R(V1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwl(c, R(A2) + 0x7, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A0) = nc_lwr(c, R(A2) + 0x4, R(A0));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwl(c, R(A2) + 0xb, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    R(A1) = nc_lwr(c, R(A2) + 0x8, R(A1));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    nc_swl(c, R(V0) + 0x3, R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0), R(V1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0x7, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x4, R(A0));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swl(c, R(V0) + 0xb, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    nc_swr(c, R(V0) + 0x8, R(A1));
+    NC_POLL(c, NC_INSN_CYCLES);
+    load_signed_byte(c, V1, R(A2) + 0xc);
+    guest_nop(c);
+    store_byte(c, R(V0) + 0xc, R(V1));
+    load_signed_half(c, V1, R(S2) + 0xa);
+    guest_nop(c);
+    set_reg(c, V0, R(V1) << 3);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, R(V0) << 2);
+    set_reg(c, V0, R(V0) + R(S3));
+    set_reg(c, V1, 0x69);
+    MEM_W16(R(V0) + 0xe, (u16)R(V1));
+    guest_branch(c, true);
+    goto L_800722F4;
+L_800722E8:;
+    set_reg(c, V0, 0x16);
+L_800722EC:;
+    store_word_at(c, 0x8008ef30, R(V0));
+L_800722F4:;
+    load_word(c, RA, R(SP) + 0x30);
+    load_word(c, S3, R(SP) + 0x2c);
+    load_word(c, S2, R(SP) + 0x28);
+    load_word(c, S1, R(SP) + 0x24);
+    load_word(c, S0, R(SP) + 0x20);
+    set_reg(c, SP, R(SP) + 0x38);
+    guest_return(c);
+    return true;
+}
