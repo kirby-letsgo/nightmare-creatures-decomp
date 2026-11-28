@@ -338,6 +338,12 @@ add_test(NAME psx_cd_rules COMMAND test_psx_cd)
 add_test(NAME psx_cd_disc COMMAND test_psx_cd "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
 set_tests_properties(psx_cd_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
 
+add_executable(test_stream_ring tests/stream_ring.c src/decomp/stream_ring.c src/port/no_gen.c)
+target_link_libraries(test_stream_ring PRIVATE nc_runtime)
+add_test(NAME stream_ring_rules COMMAND test_stream_ring)
+add_test(NAME stream_ring_disc COMMAND test_stream_ring "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
+set_tests_properties(stream_ring_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
+
 add_executable(test_psx_libc tests/psx_libc.c src/port/no_gen.c)
 target_link_libraries(test_psx_libc PRIVATE nc_decomp)
 add_test(NAME psx_libc_rules COMMAND test_psx_libc)

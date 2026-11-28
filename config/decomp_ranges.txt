@@ -1116,6 +1116,36 @@ psx_exe      8001F5A4    8001F5CC         psx_gpu.c
 psx_exe      8001F5CC    8001F5E0         psx_gpu.c
 psx_exe      80022AE4    80022B18         psx_cd.c
 psx_exe      80022B18    80022B4C         psx_cd.c
+stream1_exe  8002312C    8002315C         stream_ring.c
+stream1_exe  80026140    800261D4         stream_ring.c
+stream1_exe  800261F4    80026254         stream_ring.c
+stream1_exe  800262E4    80026344         stream_ring.c
+stream1_exe  80026344    800263CC         stream_ring.c
+stream1_exe  800263CC    80026488         stream_ring.c
+stream1_exe  80026488    800264C8         stream_ring.c
+stream1_exe  800264C8    8002658C         stream_ring.c
+stream1_exe  8002658C    800265AC         stream_ring.c
+stream1_exe  800265AC    80026F1C         stream_ring.c
+stream2_exe  80023104    80023134         stream_ring.c
+stream2_exe  80026118    800261AC         stream_ring.c
+stream2_exe  800261CC    8002622C         stream_ring.c
+stream2_exe  800262BC    8002631C         stream_ring.c
+stream2_exe  8002631C    800263A4         stream_ring.c
+stream2_exe  800263A4    80026460         stream_ring.c
+stream2_exe  80026460    800264A0         stream_ring.c
+stream2_exe  800264A0    80026564         stream_ring.c
+stream2_exe  80026564    80026584         stream_ring.c
+stream2_exe  80026584    80026EF4         stream_ring.c
+stream3_exe  80023104    80023134         stream_ring.c
+stream3_exe  80026118    800261AC         stream_ring.c
+stream3_exe  800261CC    8002622C         stream_ring.c
+stream3_exe  800262BC    8002631C         stream_ring.c
+stream3_exe  8002631C    800263A4         stream_ring.c
+stream3_exe  800263A4    80026460         stream_ring.c
+stream3_exe  80026460    800264A0         stream_ring.c
+stream3_exe  800264A0    80026564         stream_ring.c
+stream3_exe  80026564    80026584         stream_ring.c
+stream3_exe  80026584    80026EF4         stream_ring.c
 
 # STREAM1/2/3.EXE Psy-Q libcd and interrupt driver through the shared layout-driven headers.
 stream1_exe  8001B498    8001B574         stream_intr.c

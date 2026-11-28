@@ -1,0 +1,36 @@
+# Psy-Q libcd streaming ring in the FMV players (src/decomp/stream_ring.*).
+
+include decomp/stream_ring.h
+
+stream1_exe  8002312C  entry  nc_stream_set_ring(c, &nc_stream1_ring)
+stream1_exe  80026140  entry  nc_stream_read2(c, &nc_stream1_ring)
+stream1_exe  800261F4  entry  nc_stream_clear_ring(c, &nc_stream1_ring)
+stream1_exe  800262E4  entry  nc_stream_get_backloc(c, &nc_stream1_ring)
+stream1_exe  80026344  entry  nc_stream_set_stream(c, &nc_stream1_ring)
+stream1_exe  800263CC  entry  nc_stream_free_ring(c, &nc_stream1_ring)
+stream1_exe  80026488  entry  nc_stream_init_ring_status(c, &nc_stream1_ring)
+stream1_exe  800264C8  entry  nc_stream_get_next(c, &nc_stream1_ring)
+stream1_exe  8002658C  entry  nc_stream_set_mask(c, &nc_stream1_ring)
+stream1_exe  800265AC  entry  nc_stream_cd_interrupt(c, &nc_stream1_ring)
+
+stream2_exe  80023104  entry  nc_stream_set_ring(c, &nc_stream23_ring)
+stream2_exe  80026118  entry  nc_stream_read2(c, &nc_stream23_ring)
+stream2_exe  800261CC  entry  nc_stream_clear_ring(c, &nc_stream23_ring)
+stream2_exe  800262BC  entry  nc_stream_get_backloc(c, &nc_stream23_ring)
+stream2_exe  8002631C  entry  nc_stream_set_stream(c, &nc_stream23_ring)
+stream2_exe  800263A4  entry  nc_stream_free_ring(c, &nc_stream23_ring)
+stream2_exe  80026460  entry  nc_stream_init_ring_status(c, &nc_stream23_ring)
+stream2_exe  800264A0  entry  nc_stream_get_next(c, &nc_stream23_ring)
+stream2_exe  80026564  entry  nc_stream_set_mask(c, &nc_stream23_ring)
+stream2_exe  80026584  entry  nc_stream_cd_interrupt(c, &nc_stream23_ring)
+
+stream3_exe  80023104  entry  nc_stream_set_ring(c, &nc_stream23_ring)
+stream3_exe  80026118  entry  nc_stream_read2(c, &nc_stream23_ring)
+stream3_exe  800261CC  entry  nc_stream_clear_ring(c, &nc_stream23_ring)
+stream3_exe  800262BC  entry  nc_stream_get_backloc(c, &nc_stream23_ring)
+stream3_exe  8002631C  entry  nc_stream_set_stream(c, &nc_stream23_ring)
+stream3_exe  800263A4  entry  nc_stream_free_ring(c, &nc_stream23_ring)
+stream3_exe  80026460  entry  nc_stream_init_ring_status(c, &nc_stream23_ring)
+stream3_exe  800264A0  entry  nc_stream_get_next(c, &nc_stream23_ring)
+stream3_exe  80026564  entry  nc_stream_set_mask(c, &nc_stream23_ring)
+stream3_exe  80026584  entry  nc_stream_cd_interrupt(c, &nc_stream23_ring)
