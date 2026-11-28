@@ -1,0 +1,26 @@
+# Handwritten code from src/decomp/psx2_libc.* spliced into generated functions.
+
+include decomp/psx2_libc.h
+include decomp/launcher.h
+
+psx2_exe  8007293C  entry  nc_psx2_rand(c)
+psx2_exe  8007297C  entry  nc_psx2_strcat(c)
+psx2_exe  80072A24  entry  nc_psx2_strchr(c)
+psx2_exe  80072ABC  entry  nc_psx2_strcpy(c)
+psx2_exe  80072BB0  entry  nc_psx2_strncpy(c)
+psx2_exe  80072C64  entry  nc_psx2_format_output(c)
+psx2_exe  800732F0  entry  nc_psx2_change_case(c, true)
+psx2_exe  80073320  entry  nc_psx2_change_case(c, false)
+psx2_exe  800733A0  entry  nc_psx2_put_char(c)
+psx2_exe  80073454  entry  nc_psx2_sprintf(c)
+psx2_exe  80073DAC  entry  nc_launcher_switch_stack(c)
+psx2_exe  80073DFC  entry  nc_psx2_bios_service(c, 0xb0, 0x41)
+psx2_exe  80073E2C  entry  nc_psx2_bios_service(c, 0xb0, 0x45)
+psx2_exe  80074964  at     nc_psx2_longjmp(c); return;
+psx2_exe  8008147C  entry  nc_psx2_card_clear(c)
+psx2_exe  800814C4  entry  nc_psx2_init_card(c)
+psx2_exe  80081518  entry  nc_psx2_start_card(c)
+psx2_exe  80081550  entry  nc_psx2_stop_card(c)
+psx2_exe  80081608  entry  nc_psx2_patch_card(c)
+psx2_exe  800816C0  entry  nc_psx2_patch_card2(c)
+psx2_exe  80081750  entry  nc_psx2_exit_card(c)
