@@ -1,0 +1,30 @@
+# Handwritten code from src/decomp/stream_libc.* spliced into generated functions.
+
+include decomp/stream_libc.h
+
+stream1_exe  8001A5AC  entry  nc_stream_append_string(c, 0)
+stream1_exe  8001A654  entry  nc_stream_copy_string(c)
+stream1_exe  8001A704  entry  nc_stream_format_output(c, 0)
+stream1_exe  8001AD90  entry  nc_stream_change_case(c, 0, true)
+stream1_exe  8001ADC0  entry  nc_stream_change_case(c, 0, false)
+stream1_exe  8001AE40  entry  nc_stream_put_char(c, 0)
+stream1_exe  8001BA4C  at     nc_stream_longjmp(c); return;
+stream1_exe  8002717C  entry  nc_stream_init_heap(c)
+
+stream2_exe  8001A584  entry  nc_stream_append_string(c, 1)
+stream2_exe  8001A62C  entry  nc_stream_copy_string(c)
+stream2_exe  8001A6DC  entry  nc_stream_format_output(c, 1)
+stream2_exe  8001AD68  entry  nc_stream_change_case(c, 1, true)
+stream2_exe  8001AD98  entry  nc_stream_change_case(c, 1, false)
+stream2_exe  8001AE18  entry  nc_stream_put_char(c, 1)
+stream2_exe  8001BA24  at     nc_stream_longjmp(c); return;
+stream2_exe  80027154  entry  nc_stream_init_heap(c)
+
+stream3_exe  8001A584  entry  nc_stream_append_string(c, 2)
+stream3_exe  8001A62C  entry  nc_stream_copy_string(c)
+stream3_exe  8001A6DC  entry  nc_stream_format_output(c, 2)
+stream3_exe  8001AD68  entry  nc_stream_change_case(c, 2, true)
+stream3_exe  8001AD98  entry  nc_stream_change_case(c, 2, false)
+stream3_exe  8001AE18  entry  nc_stream_put_char(c, 2)
+stream3_exe  8001BA24  at     nc_stream_longjmp(c); return;
+stream3_exe  80027154  entry  nc_stream_init_heap(c)

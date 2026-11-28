@@ -56,6 +56,10 @@
 
 #include "decomp/sdk_puts.h"
 
+#include "decomp/sdk_string.h"
+
+#include "decomp/spu_common_attr.h"
+
 #include "decomp/spu_driver.h"
 
 #include "decomp/vblank_wait.h"
@@ -106,22 +110,6 @@ bool upload_clut__credits_sdk__psx_exe(CPUState *c, u32 width, u32 entry) {
     return true;
 }
 
-void ordering_table_prologue__credits_sdk__psx_exe(CPUState *c) {
-    c->budget--;
-    R(2) = MEM_R8(0x80026ee2);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(5);
-    R(2) = R(2) < 2;
-    c->budget -= 3;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget -= 2;
-}
-
 static const SpuDriverLayout spu_driver__credits_sdk__psx_exe = {
     .init = 0x80021c9c,
     .write_by_io = 0x80021f30,
@@ -169,73 +157,8 @@ static const CdControlLayout credits_cd_control_layout__credits_sdk__psx_exe = {
     .sync = 0x800236ec,
 };
 
-/* Both lengths are measured first. Strings with the same end address are
- * rejected. On success the destination length is scanned a second time. */
 bool nc_credits_append_string__psx_exe_8001A568(CPUState *c) {
-    if (c->budget <= 8)
-        return false;
-    R(29) -= 0x20;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(4);
-    MEM_W32(R(29) + 0x18, R(18));
-    R(18) = R(5);
-    MEM_W32(R(29) + 0x1c, R(31));
-    MEM_W32(R(29) + 0x10, R(16));
-    c->budget -= 8;
-    if (!R(17)) {
-        set_reg(c, 2, 0);
-    } else {
-        bool has_source = R(18) != 0;
-        R(2) = 0;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        if (has_source) {
-            R(31) = 0x8001a598;
-            R(4) = R(17);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x8001a610);
-            set_reg(c, 4, R(18));
-            R(31) = 0x8001a5a4;
-            R(16) = R(17) + R(2);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x8001a610);
-            set_reg(c, 2, R(18) + R(2));
-            bool same_end = R(16) == R(2);
-            R(3) = R(17);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            if (same_end) {
-                set_reg(c, 2, 0);
-            } else {
-                bool more;
-                do {
-                    R(2) = MEM_R8(R(17));
-                    NC_POLL(c, NC_LOAD_CYCLES);
-                    NC_POLL(c, NC_INSN_CYCLES);
-                    more = R(2) != 0;
-                    R(17)++;
-                    NC_POLL(c, 2 * NC_INSN_CYCLES);
-                } while (more);
-                set_reg(c, 17, R(17) - 1);
-                do {
-                    R(2) = MEM_R8(R(18));
-                    NC_POLL(c, NC_LOAD_CYCLES);
-                    set_reg(c, 18, R(18) + 1);
-                    MEM_W8(R(17), (u8)R(2));
-                    NC_POLL(c, NC_INSN_CYCLES);
-                    more = R(2) != 0;
-                    R(17)++;
-                    NC_POLL(c, 2 * NC_INSN_CYCLES);
-                } while (more);
-                R(2) = R(3);
-                NC_POLL(c, 2 * NC_INSN_CYCLES);
-            }
-        }
-    }
-    load_word(c, 31, R(29) + 0x1c);
-    for (int reg = 18; reg >= 16; reg--)
-        load_word(c, reg, R(29) + 0x10 + 4 * (reg - 16));
-    set_reg(c, 29, R(29) + 0x20);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
+    return sdk_strcat(c, 0x8001A568, 0x8001a610);
 }
 
 bool nc_credits_bios_96_remove__psx_exe_8001C398(CPUState *c) {
@@ -600,109 +523,6 @@ bool nc_credits_clear_ot_dma__psx_exe_8001ED5C(CPUState *c) {
     load_word(c, 16, R(29) + 16);
     set_reg(c, 29, R(29) + 32);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
-}
-
-/* Link each tag to the next and return the address of the final tag. */
-bool nc_credits_clear_otag__psx_exe_8001DC88(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    ordering_table_prologue__credits_sdk__psx_exe(c);
-    if (!R(2)) {
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80026EDC);
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x800186e8);
-        set_reg(c, 5, R(16));
-        u32 diagnostic = R(2);
-        R(31) = 0x8001dccc;
-        R(6) = R(17);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-
-    set_reg(c, 17, R(17) - 1);
-    R(3) = 0xff0000;
-    NC_POLL(c, 2);
-    if (R(17)) {
-        set_reg(c, 5, 0xff0000);
-        set_reg(c, 5, 0xffffff);
-        set_reg(c, 6, 0xff000000);
-        do {
-            set_reg(c, 17, R(17) - 1);
-            set_reg(c, 4, R(16) + 4);
-            MEM_W8(R(16) + 3, 0); /* zero packet length before updating its link */
-            NC_POLL(c, 1);
-            load_word(c, 2, R(16));
-            set_reg(c, 3, R(4) & R(5));
-            set_reg(c, 2, R(2) & R(6));
-            set_reg(c, 2, R(2) | R(3));
-            MEM_W32(R(16), R(2));
-            NC_POLL(c, 1);
-            R(16) = R(4);
-            NC_POLL(c, 2);
-        } while (R(17));
-        set_reg(c, 3, 0xff0000);
-    }
-    set_reg(c, 3, R(3) | 0xffff);
-    set_reg(c, 2, 0x80020000);
-    set_reg(c, 2, 0x80026F9C);
-    set_reg(c, 2, R(2) & R(3));
-    MEM_W32(R(16), R(2));
-    NC_POLL(c, 1);
-    set_reg(c, 2, R(16));
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
-}
-
-/* Build a reverse ordering table through the driver, then link its first tag
- * to the SDK terminator and return the original table address. */
-bool nc_credits_clear_otag_reverse__psx_exe_8001DD40(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    ordering_table_prologue__credits_sdk__psx_exe(c);
-
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018700);
-        set_reg(c, 5, R(16));
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80026EDC);
-        NC_POLL(c, 1);
-        u32 diagnostic = R(2);
-        R(31) = 0x8001dd88;
-        R(6) = R(17);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-    set_reg(c, 2, 0x80020000);
-    load_word(c, 2, 0x80026ED8);
-    set_reg(c, 4, R(16));
-    load_word(c, 2, R(2) + 0x2c);
-    NC_POLL(c, 1);
-    u32 clear_table = R(2);
-    R(31) = 0x8001dda4;
-    R(5) = R(17);
-    NC_POLL(c, 2);
-    nc_call(c, clear_table);
-
-    set_reg(c, 4, 0xff0000);
-    set_reg(c, 4, 0xffffff);
-    set_reg(c, 2, R(16));
-    set_reg(c, 3, 0x80020000);
-    set_reg(c, 3, 0x80026F9C);
-    set_reg(c, 3, R(3) & R(4));
-    MEM_W32(R(2), R(3));
-    NC_POLL(c, 1);
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
     return true;
 }
 
@@ -2391,82 +2211,6 @@ bool nc_credits_merge_primitives__psx_exe_8001D134(CPUState *c) {
     return true;
 }
 
-/* MoveImage fills in the VRAM copy packet and submits it through the active driver. */
-bool nc_credits_move_image__psx_exe_8001DBC4(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 24, R(18));
-    R(18) = R(5);
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(6);
-    R(4) = 0x800186dc; /* "MoveImage" */
-    c->budget -= 4;
-    MEM_W32(R(29) + 28, R(31));
-    R(31) = 0x8001dbf4;
-    R(5) = R(16);
-    c->budget -= 3;
-    nc_call(c, 0x8001d8a4); /* checkRECT */
-
-    R(2) = (s32)(s16)MEM_R16(R(16) + 4);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    NC_POLL(c, 1);
-    bool has_width = R(2) != 0;
-    R(2) = UINT32_MAX;
-    NC_POLL(c, 2);
-    if (has_width) {
-        R(2) = (s32)(s16)MEM_R16(R(16) + 6);
-        NC_POLL(c, NC_LOAD_CYCLES);
-        NC_POLL(c, 1);
-        bool has_height = R(2) != 0;
-        R(2) = R(17) << 16;
-        NC_POLL(c, 2);
-        if (has_height) {
-            set_reg(c, 3, R(18) & 0xffff);
-            set_reg(c, 2, R(2) | R(3));
-            set_reg(c, 5, 0x80020000);
-            set_reg(c, 5, 0x80026F90);
-            load_word(c, 4, R(16)); /* source XY */
-            set_reg(c, 3, 0x80020000);
-            load_word(c, 3, 0x80026ED8);
-            set_reg(c, 6, 20); /* packet size */
-            set_reg(c, 1, 0x80020000);
-            MEM_W32(0x80026f94, R(2)); /* destination XY */
-            NC_POLL(c, 1);
-            MEM_W32(R(5), R(4));
-            NC_POLL(c, 1);
-            load_word(c, 2, R(16) + 4);
-            set_reg(c, 7, 0);
-            set_reg(c, 1, 0x80020000);
-            MEM_W32(0x80026F98, R(2)); /* width and height */
-            NC_POLL(c, 1);
-            load_word(c, 4, R(3) + 0x18);
-            load_word(c, 2, R(3) + 8);
-            NC_POLL(c, 1);
-            u32 enqueue = R(2);
-            R(31) = 0x8001dc6c;
-            R(5) -= 8;
-            NC_POLL(c, 2);
-            nc_call(c, enqueue);
-        } else {
-            R(2) = UINT32_MAX;
-            NC_POLL(c, 2);
-        }
-    }
-    load_word(c, 31, R(29) + 28);
-    load_word(c, 18, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
-}
-
 /* SetSemiTrans and SetShadeTex change a single bit of the GP0 opcode. */
 bool nc_credits_packet_flag__psx_exe_8001CD7C(CPUState *c, u8 mask) {
     if (c->budget <= 9)
@@ -2741,66 +2485,6 @@ bool nc_credits_save_irq_context__psx_exe_8001C310(CPUState *c) {
     return save_irq_context(c);
 }
 
-/* SetDispMask invalidates the cached display environment when blanking the screen. */
-bool nc_credits_set_display_mask__psx_exe_8001D79C(CPUState *c) {
-    if (c->budget <= 13)
-        return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = 0x80026ee2;
-    c->budget -= 3;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    R(2) = MEM_R8(R(17)) < 2;
-    R(16) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 4;
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x8001866C);
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80026EDC);
-        NC_POLL(c, 1);
-        u32 diagnostic = R(2);
-        R(31) = 0x8001d7e4;
-        R(5) = R(16);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-    bool blank = R(16) == 0;
-    R(4) = R(17) + 0x6a;
-    NC_POLL(c, 2);
-    if (blank) {
-        set_reg(c, 5, UINT32_MAX);
-        R(31) = 0x8001d7f8;
-        R(6) = 20;
-        NC_POLL(c, 2);
-        nc_call(c, 0x800201d0); /* fill the display environment with 0xff */
-    }
-    set_reg(c, 4, 0x03000000);
-    set_reg(c, 2, 0x80020000);
-    load_word(c, 2, 0x80026ED8);
-    blank = R(16) == 0;
-    R(4) |= 1;
-    NC_POLL(c, 2);
-    if (!blank)
-        set_reg(c, 4, 0x03000000);
-    load_word(c, 2, R(2) + 16);
-    NC_POLL(c, 1);
-    u32 control = R(2);
-    R(31) = 0x8001d820;
-    NC_POLL(c, 2);
-    nc_call(c, control); /* GP1 display enable */
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
-}
-
 bool nc_credits_set_dma_slot__psx_exe_8001C6DC(CPUState *c) {
     return set_dma_slot(c, 0x80026e68);
 }
@@ -2840,75 +2524,6 @@ bool nc_credits_set_graph_debug__psx_exe_8001D608(CPUState *c) {
     load_word(c, 31, R(29) + 20);
     load_word(c, 16, R(29) + 16);
     set_reg(c, 29, R(29) + 24);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
-}
-
-/* Change GPU queue mode and detach the GPU DMA callback when the mode changes. */
-bool nc_credits_set_graph_queue__psx_exe_8001D674(CPUState *c) {
-    const int entry_cycles = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
-    if (c->budget <= entry_cycles)
-        return false;
-    c->budget--;
-    R(2) = MEM_R8(0x80026ee2);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = 0x80026EE1;
-    c->budget -= 3;
-    MEM_W32(R(29) + 28, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(18));
-    c->budget--;
-    R(18) = MEM_R8(R(17));
-    R(2) = R(2) < 2;
-    R(16) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 3;
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x8001863C);
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80026EDC);
-        NC_POLL(c, NC_INSN_CYCLES);
-        R(31) = 0x8001d6c4;
-        R(5) = R(16);
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, R(2));
-    }
-
-    /* The diagnostic may have changed the mode since the first load. */
-    R(2) = MEM_R8(R(17));
-    NC_POLL(c, NC_LOAD_CYCLES);
-    NC_POLL(c, NC_INSN_CYCLES);
-    const bool changed = R(16) != R(2);
-    R(2) = R(18);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    if (changed) {
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80026ED8);
-        NC_POLL(c, NC_INSN_CYCLES);
-        load_word(c, 2, R(2) + 0x34);
-        NC_POLL(c, NC_INSN_CYCLES);
-        R(31) = 0x8001d6f0;
-        R(4) = 1;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, R(2));
-
-        set_reg(c, 4, 2);
-        set_reg(c, 5, 0);
-        R(31) = 0x8001d700;
-        MEM_W8(R(17), (u8)R(16));
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x8001bc60); /* DMACallback(2, NULL) */
-        set_reg(c, 2, R(18));
-    }
-    load_word(c, 31, R(29) + 28);
-    load_word(c, 18, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }

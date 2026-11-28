@@ -2943,4 +2943,320 @@ static bool sdk_gpu_default_draw(CPUState *c, const NcGpuLayout *L) {
     return true;
 }
 
+/* SetDispMask invalidates the cached display environment when blanking the screen. */
+static bool sdk_gpu_set_display_mask(CPUState *c, const NcGpuLayout *L) {
+    if (c->budget <= 13)
+        return false;
+    R(29) -= 32;
+    c->budget--;
+    MEM_W32(R(29) + 20, R(17));
+    R(17) = L->data + 0xa;
+    c->budget -= 3;
+    MEM_W32(R(29) + 24, R(31));
+    c->budget--;
+    MEM_W32(R(29) + 16, R(16));
+    c->budget--;
+    R(2) = MEM_R8(R(17)) < 2;
+    R(16) = R(4);
+    c->budget -= NC_LOAD_CYCLES + 4;
+    graphics_diagnostic(c, L, L->strings + 0x1ac, L->code + 0xe78, 16);
+    bool blank = R(16) == 0;
+    R(4) = R(17) + 0x6a;
+    NC_POLL(c, 2);
+    if (blank) {
+        set_reg(c, 5, UINT32_MAX);
+        R(31) = L->code + 0xe8c;
+        R(6) = 20;
+        NC_POLL(c, 2);
+        nc_call(c, L->code + 0x3864); /* fill the display environment with 0xff */
+    }
+    set_reg(c, 4, 0x03000000);
+    set_reg(c, 2, gpu_hi(L->data));
+    load_word(c, 2, L->data);
+    blank = R(16) == 0;
+    R(4) |= 1;
+    NC_POLL(c, 2);
+    if (!blank)
+        set_reg(c, 4, 0x03000000);
+    load_word(c, 2, R(2) + 16);
+    NC_POLL(c, 1);
+    u32 control = R(2);
+    R(31) = L->code + 0xeb4;
+    NC_POLL(c, 2);
+    nc_call(c, control); /* GP1 display enable */
+    load_word(c, 31, R(29) + 24);
+    load_word(c, 17, R(29) + 20);
+    load_word(c, 16, R(29) + 16);
+    set_reg(c, 29, R(29) + 32);
+    NC_POLL(c, 2);
+    return true;
+}
+
+/* MoveImage fills in the VRAM copy packet and submits it through the active driver. */
+static bool sdk_gpu_move_image(CPUState *c, const NcGpuLayout *L) {
+    if (c->budget <= 12)
+        return false;
+    R(29) -= 32;
+    c->budget--;
+    MEM_W32(R(29) + 16, R(16));
+    R(16) = R(4);
+    c->budget -= 2;
+    MEM_W32(R(29) + 24, R(18));
+    R(18) = R(5);
+    c->budget -= 2;
+    MEM_W32(R(29) + 20, R(17));
+    R(17) = R(6);
+    R(4) = L->strings + 0x21c; /* "MoveImage" */
+    c->budget -= 4;
+    MEM_W32(R(29) + 28, R(31));
+    R(31) = L->code + 0x1288;
+    R(5) = R(16);
+    c->budget -= 3;
+    nc_call(c, L->code + 0xf38); /* checkRECT */
+
+    R(2) = (s32)(s16)MEM_R16(R(16) + 4);
+    NC_POLL(c, NC_LOAD_CYCLES);
+    NC_POLL(c, 1);
+    bool has_width = R(2) != 0;
+    R(2) = UINT32_MAX;
+    NC_POLL(c, 2);
+    if (has_width) {
+        R(2) = (s32)(s16)MEM_R16(R(16) + 6);
+        NC_POLL(c, NC_LOAD_CYCLES);
+        NC_POLL(c, 1);
+        bool has_height = R(2) != 0;
+        R(2) = R(17) << 16;
+        NC_POLL(c, 2);
+        if (has_height) {
+            const u32 packet = L->data + 0xb8;
+            set_reg(c, 3, R(18) & 0xffff);
+            set_reg(c, 2, R(2) | R(3));
+            set_reg(c, 5, gpu_hi(packet));
+            set_reg(c, 5, packet);
+            load_word(c, 4, R(16)); /* source XY */
+            set_reg(c, 3, gpu_hi(L->data));
+            load_word(c, 3, L->data);
+            set_reg(c, 6, 20); /* packet size */
+            set_reg(c, 1, gpu_hi(packet + 4));
+            MEM_W32(packet + 4, R(2)); /* destination XY */
+            NC_POLL(c, 1);
+            MEM_W32(R(5), R(4));
+            NC_POLL(c, 1);
+            load_word(c, 2, R(16) + 4);
+            set_reg(c, 7, 0);
+            set_reg(c, 1, gpu_hi(packet + 8));
+            MEM_W32(packet + 8, R(2)); /* width and height */
+            NC_POLL(c, 1);
+            load_word(c, 4, R(3) + 0x18);
+            load_word(c, 2, R(3) + 8);
+            NC_POLL(c, 1);
+            u32 enqueue = R(2);
+            R(31) = L->code + 0x1300;
+            R(5) -= 8;
+            NC_POLL(c, 2);
+            nc_call(c, enqueue);
+        } else {
+            R(2) = UINT32_MAX;
+            NC_POLL(c, 2);
+        }
+    }
+    load_word(c, 31, R(29) + 28);
+    load_word(c, 18, R(29) + 24);
+    load_word(c, 17, R(29) + 20);
+    load_word(c, 16, R(29) + 16);
+    set_reg(c, 29, R(29) + 32);
+    NC_POLL(c, 2);
+    return true;
+}
+
+static void ordering_table_prologue(CPUState *c, const NcGpuLayout *L) {
+    c->budget--;
+    R(2) = MEM_R8(L->data + 0xa);
+    R(29) -= 32;
+    c->budget -= NC_LOAD_CYCLES + 1;
+    MEM_W32(R(29) + 16, R(16));
+    R(16) = R(4);
+    c->budget -= 2;
+    MEM_W32(R(29) + 20, R(17));
+    R(17) = R(5);
+    R(2) = R(2) < 2;
+    c->budget -= 3;
+    MEM_W32(R(29) + 24, R(31));
+    c->budget -= 2;
+}
+
+static void ordering_table_epilogue(CPUState *c) {
+    load_word(c, 31, R(29) + 24);
+    load_word(c, 17, R(29) + 20);
+    load_word(c, 16, R(29) + 16);
+    set_reg(c, 29, R(29) + 32);
+    NC_POLL(c, 2);
+}
+
+/* ClearOTag links each tag to the next and returns the address of the final tag, which
+ * points at the SDK's terminator. */
+static bool sdk_gpu_clear_otag(CPUState *c, const NcGpuLayout *L) {
+    if (c->budget <= 12)
+        return false;
+    ordering_table_prologue(c, L);
+    if (!R(2)) {
+        set_reg(c, 2, gpu_hi(L->data + 4));
+        load_word(c, 2, L->data + 4);
+        set_reg(c, 4, gpu_hi(L->strings + 0x228));
+        set_reg(c, 4, L->strings + 0x228);
+        set_reg(c, 5, R(16));
+        u32 diagnostic = R(2);
+        R(31) = L->code + 0x1360;
+        R(6) = R(17);
+        NC_POLL(c, 2);
+        nc_call(c, diagnostic);
+    }
+
+    set_reg(c, 17, R(17) - 1);
+    R(3) = 0xff0000;
+    NC_POLL(c, 2);
+    if (R(17)) {
+        set_reg(c, 5, 0xff0000);
+        set_reg(c, 5, 0xffffff);
+        set_reg(c, 6, 0xff000000);
+        do {
+            set_reg(c, 17, R(17) - 1);
+            set_reg(c, 4, R(16) + 4);
+            MEM_W8(R(16) + 3, 0); /* zero packet length before updating its link */
+            NC_POLL(c, 1);
+            load_word(c, 2, R(16));
+            set_reg(c, 3, R(4) & R(5));
+            set_reg(c, 2, R(2) & R(6));
+            set_reg(c, 2, R(2) | R(3));
+            MEM_W32(R(16), R(2));
+            NC_POLL(c, 1);
+            R(16) = R(4);
+            NC_POLL(c, 2);
+        } while (R(17));
+        set_reg(c, 3, 0xff0000);
+    }
+    set_reg(c, 3, R(3) | 0xffff);
+    set_reg(c, 2, gpu_hi(L->data + 0xc4));
+    set_reg(c, 2, L->data + 0xc4);
+    set_reg(c, 2, R(2) & R(3));
+    MEM_W32(R(16), R(2));
+    NC_POLL(c, 1);
+    set_reg(c, 2, R(16));
+    ordering_table_epilogue(c);
+    return true;
+}
+
+/* ClearOTagR builds a reverse ordering table through the driver, then links its first tag
+ * to the SDK terminator and returns the original table address. */
+static bool sdk_gpu_clear_otag_reverse(CPUState *c, const NcGpuLayout *L) {
+    if (c->budget <= 12)
+        return false;
+    ordering_table_prologue(c, L);
+
+    if (!R(2)) {
+        set_reg(c, 4, gpu_hi(L->strings + 0x240));
+        set_reg(c, 4, L->strings + 0x240);
+        set_reg(c, 5, R(16));
+        set_reg(c, 2, gpu_hi(L->data + 4));
+        load_word(c, 2, L->data + 4);
+        NC_POLL(c, 1);
+        u32 diagnostic = R(2);
+        R(31) = L->code + 0x141c;
+        R(6) = R(17);
+        NC_POLL(c, 2);
+        nc_call(c, diagnostic);
+    }
+    set_reg(c, 2, gpu_hi(L->data));
+    load_word(c, 2, L->data);
+    set_reg(c, 4, R(16));
+    load_word(c, 2, R(2) + 0x2c);
+    NC_POLL(c, 1);
+    u32 clear_table = R(2);
+    R(31) = L->code + 0x1438;
+    R(5) = R(17);
+    NC_POLL(c, 2);
+    nc_call(c, clear_table);
+
+    set_reg(c, 4, 0xff0000);
+    set_reg(c, 4, 0xffffff);
+    set_reg(c, 2, R(16));
+    set_reg(c, 3, gpu_hi(L->data + 0xc4));
+    set_reg(c, 3, L->data + 0xc4);
+    set_reg(c, 3, R(3) & R(4));
+    MEM_W32(R(2), R(3));
+    NC_POLL(c, 1);
+    ordering_table_epilogue(c);
+    return true;
+}
+
+/* SetGraphQueue changes the GPU queue mode and detaches the GPU DMA callback when the mode
+ * changes. */
+static bool sdk_gpu_set_graph_queue(CPUState *c, const NcGpuLayout *L) {
+    const int entry_cycles = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
+    if (c->budget <= entry_cycles)
+        return false;
+    c->budget--;
+    R(2) = MEM_R8(L->data + 0xa);
+    R(29) -= 32;
+    c->budget -= NC_LOAD_CYCLES + 1;
+    MEM_W32(R(29) + 16, R(16));
+    c->budget--;
+    MEM_W32(R(29) + 20, R(17));
+    R(17) = L->data + 9;
+    c->budget -= 3;
+    MEM_W32(R(29) + 28, R(31));
+    c->budget--;
+    MEM_W32(R(29) + 24, R(18));
+    c->budget--;
+    R(18) = MEM_R8(R(17));
+    R(2) = R(2) < 2;
+    R(16) = R(4);
+    c->budget -= NC_LOAD_CYCLES + 3;
+    if (!R(2)) {
+        set_reg(c, 4, gpu_hi(L->strings + 0x17c));
+        set_reg(c, 4, L->strings + 0x17c);
+        set_reg(c, 2, gpu_hi(L->data + 4));
+        load_word(c, 2, L->data + 4);
+        NC_POLL(c, NC_INSN_CYCLES);
+        R(31) = L->code + 0xd58;
+        R(5) = R(16);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        nc_call(c, R(2));
+    }
+
+    /* The diagnostic may have changed the mode since the first load. */
+    R(2) = MEM_R8(R(17));
+    NC_POLL(c, NC_LOAD_CYCLES);
+    NC_POLL(c, NC_INSN_CYCLES);
+    const bool changed = R(16) != R(2);
+    R(2) = R(18);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (changed) {
+        set_reg(c, 2, gpu_hi(L->data));
+        load_word(c, 2, L->data);
+        NC_POLL(c, NC_INSN_CYCLES);
+        load_word(c, 2, R(2) + 0x34);
+        NC_POLL(c, NC_INSN_CYCLES);
+        R(31) = L->code + 0xd84;
+        R(4) = 1;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        nc_call(c, R(2));
+
+        set_reg(c, 4, 2);
+        set_reg(c, 5, 0);
+        R(31) = L->code + 0xd94;
+        MEM_W8(R(17), (u8)R(16));
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        nc_call(c, L->dma_callback); /* DMACallback(2, NULL) */
+        set_reg(c, 2, R(18));
+    }
+    load_word(c, 31, R(29) + 28);
+    load_word(c, 18, R(29) + 24);
+    load_word(c, 17, R(29) + 20);
+    load_word(c, 16, R(29) + 16);
+    set_reg(c, 29, R(29) + 32);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    return true;
+}
+
 #endif

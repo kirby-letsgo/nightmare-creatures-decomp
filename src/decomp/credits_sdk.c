@@ -23,6 +23,8 @@
 #include "decomp/sdk_printf.h"
 #include "decomp/sdk_putchar.h"
 #include "decomp/sdk_puts.h"
+#include "decomp/sdk_string.h"
+#include "decomp/spu_common_attr.h"
 #include "decomp/spu_driver.h"
 #include "decomp/vblank_wait.h"
 #include "decomp/vsync.h"
@@ -92,73 +94,8 @@ bool nc_credits_string_length(CPUState *c) {
     return sdk_string_length(c);
 }
 
-/* Both lengths are measured first. Strings with the same end address are
- * rejected. On success the destination length is scanned a second time. */
 bool nc_credits_append_string(CPUState *c) {
-    if (c->budget <= 8)
-        return false;
-    R(29) -= 0x20;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(4);
-    MEM_W32(R(29) + 0x18, R(18));
-    R(18) = R(5);
-    MEM_W32(R(29) + 0x1c, R(31));
-    MEM_W32(R(29) + 0x10, R(16));
-    c->budget -= 8;
-    if (!R(17)) {
-        set_reg(c, 2, 0);
-    } else {
-        bool has_source = R(18) != 0;
-        R(2) = 0;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        if (has_source) {
-            R(31) = 0x800199b8;
-            R(4) = R(17);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x80019a30);
-            set_reg(c, 4, R(18));
-            R(31) = 0x800199c4;
-            R(16) = R(17) + R(2);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            nc_call(c, 0x80019a30);
-            set_reg(c, 2, R(18) + R(2));
-            bool same_end = R(16) == R(2);
-            R(3) = R(17);
-            NC_POLL(c, 2 * NC_INSN_CYCLES);
-            if (same_end) {
-                set_reg(c, 2, 0);
-            } else {
-                bool more;
-                do {
-                    R(2) = MEM_R8(R(17));
-                    NC_POLL(c, NC_LOAD_CYCLES);
-                    NC_POLL(c, NC_INSN_CYCLES);
-                    more = R(2) != 0;
-                    R(17)++;
-                    NC_POLL(c, 2 * NC_INSN_CYCLES);
-                } while (more);
-                set_reg(c, 17, R(17) - 1);
-                do {
-                    R(2) = MEM_R8(R(18));
-                    NC_POLL(c, NC_LOAD_CYCLES);
-                    set_reg(c, 18, R(18) + 1);
-                    MEM_W8(R(17), (u8)R(2));
-                    NC_POLL(c, NC_INSN_CYCLES);
-                    more = R(2) != 0;
-                    R(17)++;
-                    NC_POLL(c, 2 * NC_INSN_CYCLES);
-                } while (more);
-                R(2) = R(3);
-                NC_POLL(c, 2 * NC_INSN_CYCLES);
-            }
-        }
-    }
-    load_word(c, 31, R(29) + 0x1c);
-    for (int reg = 18; reg >= 16; reg--)
-        load_word(c, reg, R(29) + 0x10 + 4 * (reg - 16));
-    set_reg(c, 29, R(29) + 0x20);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
+    return sdk_strcat(c, 0x80019988, 0x80019a30);
 }
 
 bool nc_credits_format_output(CPUState *c) {
@@ -1164,64 +1101,8 @@ bool nc_credits_priority_packet(CPUState *c) {
     return true;
 }
 
-/* SetDispMask invalidates the cached display environment when blanking the screen. */
 bool nc_credits_set_display_mask(CPUState *c) {
-    if (c->budget <= 13)
-        return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = 0x8002455a;
-    c->budget -= 3;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    R(2) = MEM_R8(R(17)) < 2;
-    R(16) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 4;
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018554);
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024554);
-        NC_POLL(c, 1);
-        u32 diagnostic = R(2);
-        R(31) = 0x8001c28c;
-        R(5) = R(16);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-    bool blank = R(16) == 0;
-    R(4) = R(17) + 0x6a;
-    NC_POLL(c, 2);
-    if (blank) {
-        set_reg(c, 5, UINT32_MAX);
-        R(31) = 0x8001c2a0;
-        R(6) = 20;
-        NC_POLL(c, 2);
-        nc_call(c, 0x8001ec78); /* fill the display environment with 0xff */
-    }
-    set_reg(c, 4, 0x03000000);
-    set_reg(c, 2, 0x80020000);
-    load_word(c, 2, 0x80024550);
-    blank = R(16) == 0;
-    R(4) |= 1;
-    NC_POLL(c, 2);
-    if (!blank)
-        set_reg(c, 4, 0x03000000);
-    load_word(c, 2, R(2) + 16);
-    NC_POLL(c, 1);
-    u32 control = R(2);
-    R(31) = 0x8001c2c8;
-    NC_POLL(c, 2);
-    nc_call(c, control); /* GP1 display enable */
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
+    return sdk_gpu_set_display_mask(c, &credits_gpu);
 }
 
 /* Build the VRAM rectangle in 16-bit words, upload it, then encode the texture page. */
@@ -1359,199 +1240,16 @@ bool nc_credits_load_clut2(CPUState *c) {
     return upload_clut(c, 16, 0x8001b3ac);
 }
 
-/* MoveImage fills in the VRAM copy packet and submits it through the active driver. */
 bool nc_credits_move_image(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 24, R(18));
-    R(18) = R(5);
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(6);
-    R(4) = 0x800185c4; /* "MoveImage" */
-    c->budget -= 4;
-    MEM_W32(R(29) + 28, R(31));
-    R(31) = 0x8001c69c;
-    R(5) = R(16);
-    c->budget -= 3;
-    nc_call(c, 0x8001c34c); /* checkRECT */
-
-    R(2) = (s32)(s16)MEM_R16(R(16) + 4);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    NC_POLL(c, 1);
-    bool has_width = R(2) != 0;
-    R(2) = UINT32_MAX;
-    NC_POLL(c, 2);
-    if (has_width) {
-        R(2) = (s32)(s16)MEM_R16(R(16) + 6);
-        NC_POLL(c, NC_LOAD_CYCLES);
-        NC_POLL(c, 1);
-        bool has_height = R(2) != 0;
-        R(2) = R(17) << 16;
-        NC_POLL(c, 2);
-        if (has_height) {
-            set_reg(c, 3, R(18) & 0xffff);
-            set_reg(c, 2, R(2) | R(3));
-            set_reg(c, 5, 0x80020000);
-            set_reg(c, 5, 0x80024608);
-            load_word(c, 4, R(16)); /* source XY */
-            set_reg(c, 3, 0x80020000);
-            load_word(c, 3, 0x80024550);
-            set_reg(c, 6, 20); /* packet size */
-            set_reg(c, 1, 0x80020000);
-            MEM_W32(0x8002460c, R(2)); /* destination XY */
-            NC_POLL(c, 1);
-            MEM_W32(R(5), R(4));
-            NC_POLL(c, 1);
-            load_word(c, 2, R(16) + 4);
-            set_reg(c, 7, 0);
-            set_reg(c, 1, 0x80020000);
-            MEM_W32(0x80024610, R(2)); /* width and height */
-            NC_POLL(c, 1);
-            load_word(c, 4, R(3) + 0x18);
-            load_word(c, 2, R(3) + 8);
-            NC_POLL(c, 1);
-            u32 enqueue = R(2);
-            R(31) = 0x8001c714;
-            R(5) -= 8;
-            NC_POLL(c, 2);
-            nc_call(c, enqueue);
-        } else {
-            R(2) = UINT32_MAX;
-            NC_POLL(c, 2);
-        }
-    }
-    load_word(c, 31, R(29) + 28);
-    load_word(c, 18, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
+    return sdk_gpu_move_image(c, &credits_gpu);
 }
 
-static void ordering_table_prologue(CPUState *c) {
-    c->budget--;
-    R(2) = MEM_R8(0x8002455a);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(5);
-    R(2) = R(2) < 2;
-    c->budget -= 3;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget -= 2;
-}
-
-/* Link each tag to the next and return the address of the final tag. */
 bool nc_credits_clear_otag(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    ordering_table_prologue(c);
-    if (!R(2)) {
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024554);
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x800185d0);
-        set_reg(c, 5, R(16));
-        u32 diagnostic = R(2);
-        R(31) = 0x8001c774;
-        R(6) = R(17);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-
-    set_reg(c, 17, R(17) - 1);
-    R(3) = 0xff0000;
-    NC_POLL(c, 2);
-    if (R(17)) {
-        set_reg(c, 5, 0xff0000);
-        set_reg(c, 5, 0xffffff);
-        set_reg(c, 6, 0xff000000);
-        do {
-            set_reg(c, 17, R(17) - 1);
-            set_reg(c, 4, R(16) + 4);
-            MEM_W8(R(16) + 3, 0); /* zero packet length before updating its link */
-            NC_POLL(c, 1);
-            load_word(c, 2, R(16));
-            set_reg(c, 3, R(4) & R(5));
-            set_reg(c, 2, R(2) & R(6));
-            set_reg(c, 2, R(2) | R(3));
-            MEM_W32(R(16), R(2));
-            NC_POLL(c, 1);
-            R(16) = R(4);
-            NC_POLL(c, 2);
-        } while (R(17));
-        set_reg(c, 3, 0xff0000);
-    }
-    set_reg(c, 3, R(3) | 0xffff);
-    set_reg(c, 2, 0x80020000);
-    set_reg(c, 2, 0x80024614);
-    set_reg(c, 2, R(2) & R(3));
-    MEM_W32(R(16), R(2));
-    NC_POLL(c, 1);
-    set_reg(c, 2, R(16));
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
+    return sdk_gpu_clear_otag(c, &credits_gpu);
 }
 
-/* Build a reverse ordering table through the driver, then link its first tag
- * to the SDK terminator and return the original table address. */
 bool nc_credits_clear_otag_reverse(CPUState *c) {
-    if (c->budget <= 12)
-        return false;
-    ordering_table_prologue(c);
-
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x800185e8);
-        set_reg(c, 5, R(16));
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024554);
-        NC_POLL(c, 1);
-        u32 diagnostic = R(2);
-        R(31) = 0x8001c830;
-        R(6) = R(17);
-        NC_POLL(c, 2);
-        nc_call(c, diagnostic);
-    }
-    set_reg(c, 2, 0x80020000);
-    load_word(c, 2, 0x80024550);
-    set_reg(c, 4, R(16));
-    load_word(c, 2, R(2) + 0x2c);
-    NC_POLL(c, 1);
-    u32 clear_table = R(2);
-    R(31) = 0x8001c84c;
-    R(5) = R(17);
-    NC_POLL(c, 2);
-    nc_call(c, clear_table);
-
-    set_reg(c, 4, 0xff0000);
-    set_reg(c, 4, 0xffffff);
-    set_reg(c, 2, R(16));
-    set_reg(c, 3, 0x80020000);
-    set_reg(c, 3, 0x80024614);
-    set_reg(c, 3, R(3) & R(4));
-    MEM_W32(R(2), R(3));
-    NC_POLL(c, 1);
-    load_word(c, 31, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2);
-    return true;
+    return sdk_gpu_clear_otag_reverse(c, &credits_gpu);
 }
 
 /* DrawPrim saves the packet length before synchronizing, then submits its payload. */
@@ -1601,73 +1299,8 @@ bool nc_credits_draw_sync_callback(CPUState *c) {
     return sdk_gpu_draw_sync_callback(c, &credits_gpu);
 }
 
-/* Change GPU queue mode and detach the GPU DMA callback when the mode changes. */
 bool nc_credits_set_graph_queue(CPUState *c) {
-    const int entry_cycles = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
-    if (c->budget <= entry_cycles)
-        return false;
-    c->budget--;
-    R(2) = MEM_R8(0x8002455a);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = 0x80024559;
-    c->budget -= 3;
-    MEM_W32(R(29) + 28, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(18));
-    c->budget--;
-    R(18) = MEM_R8(R(17));
-    R(2) = R(2) < 2;
-    R(16) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 3;
-    if (!R(2)) {
-        set_reg(c, 4, 0x80020000);
-        set_reg(c, 4, 0x80018524);
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024554);
-        NC_POLL(c, NC_INSN_CYCLES);
-        R(31) = 0x8001c16c;
-        R(5) = R(16);
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, R(2));
-    }
-
-    /* The diagnostic may have changed the mode since the first load. */
-    R(2) = MEM_R8(R(17));
-    NC_POLL(c, NC_LOAD_CYCLES);
-    NC_POLL(c, NC_INSN_CYCLES);
-    const bool changed = R(16) != R(2);
-    R(2) = R(18);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    if (changed) {
-        set_reg(c, 2, 0x80020000);
-        load_word(c, 2, 0x80024550);
-        NC_POLL(c, NC_INSN_CYCLES);
-        load_word(c, 2, R(2) + 0x34);
-        NC_POLL(c, NC_INSN_CYCLES);
-        R(31) = 0x8001c198;
-        R(4) = 1;
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, R(2));
-
-        set_reg(c, 4, 2);
-        set_reg(c, 5, 0);
-        R(31) = 0x8001c1a8;
-        MEM_W8(R(17), (u8)R(16));
-        NC_POLL(c, 2 * NC_INSN_CYCLES);
-        nc_call(c, 0x8001a6f8); /* DMACallback(2, NULL) */
-        set_reg(c, 2, R(18));
-    }
-    load_word(c, 31, R(29) + 28);
-    load_word(c, 18, R(29) + 24);
-    load_word(c, 17, R(29) + 20);
-    load_word(c, 16, R(29) + 16);
-    set_reg(c, 29, R(29) + 32);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
-    return true;
+    return sdk_gpu_set_graph_queue(c, &credits_gpu);
 }
 
 bool nc_credits_set_graph_debug(CPUState *c) {
@@ -1755,152 +1388,10 @@ bool nc_credits_tim_info(CPUState *c) {
     return true;
 }
 
-/* A zero attribute mask selects every field. The delay slot still writes v0. */
-static bool common_attr_selected(CPUState *c, u32 bit) {
-    bool all = R(10) != 0;
-    R(2) = R(9) & bit;
-    NC_POLL(c, 2);
-    if (all)
-        return true;
-    bool selected = R(2) != 0;
-    NC_POLL(c, 2);
-    return selected;
-}
-
-static void load_spu_register_base(CPUState *c, unsigned reg) {
-    set_reg(c, reg, 0x80020000);
-    load_word(c, reg, 0x80024678);
-}
-
-static void set_common_master_volume(CPUState *c, unsigned channel) {
-    unsigned volume = channel ? 8 : 6, sample = channel ? 6 : 7;
-    unsigned offset = 4 + 2 * channel;
-    bool all = R(10) != 0;
-    /* The left channel initializes t0 in the first branch's delay slot. */
-    if (channel)
-        R(2) = R(9) & 2;
-    else
-        R(8) = 0;
-    NC_POLL(c, 2);
-    bool use_mode = all;
-    if (!all) {
-        if (!channel)
-            set_reg(c, 2, R(9) & 1);
-        bool selected = R(2) != 0;
-        R(2) = R(9) & (4u << channel);
-        NC_POLL(c, 2);
-        if (!selected)
-            return;
-        use_mode = R(2) != 0;
-        NC_POLL(c, 2);
-    }
-
-    bool sweep = false;
-    if (use_mode) {
-        load_image_halfword(c, 3, R(4) + offset + 4, true);
-        NC_POLL(c, 1);
-        set_reg(c, 2, R(3) < 8);
-        bool valid = R(2) != 0;
-        R(2) = R(3) << 2;
-        NC_POLL(c, 2);
-        if (valid) {
-            set_reg(c, 1, 0x80020000);
-            set_reg(c, 1, R(1) + R(2));
-            load_word(c, 2, R(1) - 0x7954 + 32 * channel);
-            NC_POLL(c, 1);
-            NC_POLL(c, 2);
-            /* Mode zero uses direct volume. Modes 1..7 select sweep bits. */
-            u32 first_sweep = channel ? 0x8001eebc : 0x8001edf4;
-            if (R(2) >= first_sweep && R(2) < first_sweep + 56) {
-                R(5) = 0x8000 + ((R(2) - first_sweep) / 8) * 0x1000;
-                NC_POLL(c, 2);
-                sweep = true;
-            }
-        }
-    }
-    if (!sweep) {
-        load_image_halfword(c, volume, R(4) + offset, false);
-        set_reg(c, 5, 0);
-    }
-    R(2) = R(volume) & 0x7fff;
-    NC_POLL(c, 2);
-    if (sweep) {
-        load_image_halfword(c, sample, R(4) + offset, true);
-        NC_POLL(c, 1);
-        set_reg(c, 2, (s32)R(sample) < 128);
-        bool in_range = R(2) != 0;
-        R(3) = R(sample);
-        NC_POLL(c, 2);
-        if (in_range) {
-            bool negative = (s32)R(sample) < 0;
-            R(volume) = R(3);
-            NC_POLL(c, 2);
-            if (negative)
-                set_reg(c, volume, 0);
-        } else {
-            R(volume) = 127;
-            NC_POLL(c, 2);
-        }
-        set_reg(c, 2, R(volume) & 0x7fff);
-    }
-    load_spu_register_base(c, 3);
-    set_reg(c, 2, R(2) | R(5));
-    MEM_W16(R(3) + 0x180 + 2 * channel, (u16)R(2));
-    NC_POLL(c, 1);
-}
-
-/* SpuSetCommonAttr configures master volume and the CD/external audio inputs. */
 bool nc_credits_set_spu_common_attributes(CPUState *c) {
-    if (c->budget <= 2)
-        return false;
-    R(29) -= 16;
-    R(6) = 0;
-    c->budget -= 2;
-    load_word(c, 9, R(4));
-    NC_POLL(c, 1);
-    set_reg(c, 10, R(9) == 0);
-    set_common_master_volume(c, 0);
-    set_common_master_volume(c, 1);
-
-    const unsigned volume_bits[] = {0x40, 0x80, 0x400, 0x800};
-    const unsigned volume_offsets[] = {16, 18, 28, 30};
-    for (unsigned i = 0; i < 4; i++) {
-        if (common_attr_selected(c, volume_bits[i])) {
-            load_spu_register_base(c, 3);
-            load_image_halfword(c, 2, R(4) + volume_offsets[i], false);
-            NC_POLL(c, 1);
-            MEM_W16(R(3) + 0x1b0 + 2 * i, (u16)R(2));
-            NC_POLL(c, 1);
-        }
-    }
-
-    /* CD reverb, CD mix, external reverb, external mix, in hardware order. */
-    const unsigned attr_bits[] = {0x100, 0x200, 0x1000, 0x2000};
-    const unsigned flag_offsets[] = {20, 24, 32, 36};
-    const unsigned control_bits[] = {4, 1, 8, 2};
-    for (unsigned i = 0; i < 4; i++) {
-        if (common_attr_selected(c, attr_bits[i])) {
-            load_word(c, 2, R(4) + flag_offsets[i]);
-            NC_POLL(c, 1);
-            bool enable = R(2) != 0;
-            NC_POLL(c, 2);
-            load_spu_register_base(c, 2);
-            NC_POLL(c, 1);
-            load_image_halfword(c, 3, R(2) + 0x1aa, false);
-            if (enable) {
-                NC_POLL(c, 1);
-                set_reg(c, 3, R(3) | control_bits[i]);
-            } else {
-                R(3) &= ~control_bits[i];
-                NC_POLL(c, 2);
-            }
-            MEM_W16(R(2) + 0x1aa, (u16)R(3));
-            NC_POLL(c, 1);
-        }
-    }
-    set_reg(c, 29, R(29) + 16);
-    NC_POLL(c, 2);
-    return true;
+    static const SpuCommonAttrLayout layout = {
+        .entry = 0x8001ed98, .jump_table = 0x800186ac, .registers = 0x80024678};
+    return spu_set_common_attr(c, &layout);
 }
 
 static const SpuDriverLayout spu_driver = {

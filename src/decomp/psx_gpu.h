@@ -35,6 +35,11 @@ bool nc_psx_execute_gpu_queue(CPUState *c);
 bool nc_psx_reset_gpu_driver(CPUState *c);
 bool nc_psx_sync_gpu_queue(CPUState *c);
 bool nc_psx_check_queue_alarm(CPUState *c);
+bool nc_psx_set_graph_queue(CPUState *c);
+bool nc_psx_set_display_mask(CPUState *c);
+bool nc_psx_move_image(CPUState *c);
+bool nc_psx_clear_otag(CPUState *c);
+bool nc_psx_clear_otag_reverse(CPUState *c);
 
 bool nc_psx_set_geom_offset(CPUState *c);
 bool nc_psx_gpu_control(CPUState *c);

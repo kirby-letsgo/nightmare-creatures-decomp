@@ -1,0 +1,24 @@
+# Handwritten code from src/decomp/stream_gpu.* spliced into generated functions.
+
+include decomp/stream_gpu.h
+
+stream1_exe  8001CD84  entry  nc_stream_set_graph_queue(c, 0)
+stream1_exe  8001CEAC  entry  nc_stream_set_display_mask(c, 0)
+stream1_exe  8001D2D4  entry  nc_stream_move_image(c, 0)
+stream1_exe  8001D398  entry  nc_stream_clear_otag(c, 0)
+stream1_exe  8001D450  entry  nc_stream_clear_otag_reverse(c, 0)
+stream1_exe  800221DC  entry  nc_stream_set_spu_common_attributes(c, 0)
+
+stream2_exe  8001CD5C  entry  nc_stream_set_graph_queue(c, 1)
+stream2_exe  8001CE84  entry  nc_stream_set_display_mask(c, 1)
+stream2_exe  8001D2AC  entry  nc_stream_move_image(c, 1)
+stream2_exe  8001D370  entry  nc_stream_clear_otag(c, 1)
+stream2_exe  8001D428  entry  nc_stream_clear_otag_reverse(c, 1)
+stream2_exe  800221B4  entry  nc_stream_set_spu_common_attributes(c, 1)
+
+stream3_exe  8001CD5C  entry  nc_stream_set_graph_queue(c, 2)
+stream3_exe  8001CE84  entry  nc_stream_set_display_mask(c, 2)
+stream3_exe  8001D2AC  entry  nc_stream_move_image(c, 2)
+stream3_exe  8001D370  entry  nc_stream_clear_otag(c, 2)
+stream3_exe  8001D428  entry  nc_stream_clear_otag_reverse(c, 2)
+stream3_exe  800221B4  entry  nc_stream_set_spu_common_attributes(c, 2)

@@ -60,7 +60,9 @@ static bool (*const routines[])(CPUState *) = {
     nc_psx_upload_gpu_image,  nc_psx_read_gpu_image,    nc_psx_submit_gpu_command,
     nc_psx_execute_gpu_queue, nc_psx_reset_gpu_driver,  nc_psx_sync_gpu_queue,
     nc_psx_check_queue_alarm, nc_psx_set_geom_offset,   nc_psx_patch_gte,
-    nc_psx_gpu_control,       nc_psx_gpu_control_byte,
+    nc_psx_gpu_control,       nc_psx_gpu_control_byte,  nc_psx_set_graph_queue,
+    nc_psx_set_display_mask,  nc_psx_move_image,        nc_psx_clear_otag,
+    nc_psx_clear_otag_reverse,
 };
 
 static bool check_declines(void) {
@@ -205,6 +207,11 @@ int main(int argc, char **argv) {
     pass = pass && CHECK(check_gpu_clear_rectangle());
     pass = pass && CHECK(check_gpu_image_transfer(false));
     pass = pass && CHECK(check_gpu_image_transfer(true));
+    pass = pass && CHECK(check_set_graph_queue());
+    pass = pass && CHECK(check_display_mask());
+    pass = pass && CHECK(check_move_image());
+    pass = pass && CHECK(check_clear_otag());
+    pass = pass && CHECK(check_clear_otag_reverse());
     disc_close();
     return pass ? 0 : 1;
 }

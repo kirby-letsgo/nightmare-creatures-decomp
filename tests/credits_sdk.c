@@ -16,6 +16,7 @@
 #include "sdk_puts.h"
 #include "cd_reset.h"
 #include "jump_context.h"
+#include "spu_common_attr.h"
 #include "spu_driver.h"
 #include "decomp/credits.h"
 #include "port/bios.h"
@@ -413,50 +414,6 @@ static bool check_dump_palette(void) {
     return true;
 }
 
-static bool check_display_mask(void) {
-    const u32 env = 0x800245c4, gp1 = 0x1f801814;
-    const u32 masks[] = {0, 1, UINT32_MAX};
-    StateIO saved = {0};
-    cpu_serialize(&saved);
-    gpu_serialize(&saved);
-    bool ok = !saved.error;
-    for (unsigned i = 0; i < sizeof masks / sizeof masks[0] && ok; i++)
-        for (unsigned debug = 0; debug < 2 && ok; debug++) {
-            StateIO native = {0}, guest = {0};
-            for (unsigned run = 0; run < 2 && ok; run++) {
-                MEM_W8(0x8002455a, debug ? 2 : 0);
-                MEM_W32(0x80024554, 0x8001935c); /* no-op diagnostic */
-                memset(nc_fast_ptr(env - 1), 0x55, 22);
-                MEM_W32(gp1, 0x03000000u | (masks[i] != 0));
-                nc_cpu = arguments(masks[i], 2, 3, 13);
-                if (!run && nc_credits_set_display_mask(&nc_cpu))
-                    ok = false;
-                nc_cpu.budget = debug ? 14 : 4096;
-                if (run)
-                    interp_call(&nc_cpu, 0x8001c244);
-                else
-                    ok = nc_credits_set_display_mask(&nc_cpu) && ok;
-                StateIO *result = run ? &guest : &native;
-                cpu_serialize(result);
-                gpu_serialize(result);
-                ok = ok && ((MEM_R32(gp1) >> 23) & 1) == (masks[i] == 0) &&
-                     MEM_R8(env - 1) == 0x55 && MEM_R8(env + 20) == 0x55;
-                for (unsigned j = 0; j < 20; j++)
-                    ok = ok && MEM_R8(env + j) == (masks[i] ? 0x55 : 0xff);
-                saved.loading = true;
-                saved.pos = 0;
-                cpu_serialize(&saved);
-                gpu_serialize(&saved);
-            }
-            ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
-                 !memcmp(native.buf, guest.buf, guest.len);
-            free(native.buf);
-            free(guest.buf);
-        }
-    free(saved.buf);
-    return ok;
-}
-
 static bool check_draw_primitive(void) {
     const u32 slot = 0x80024550, table = 0x80061000, sync = 0x80060c00, packet = 0x80062000;
     const u32 counts[] = {1, 0, 2, 255};
@@ -571,43 +528,6 @@ static bool check_load_clut(u32 entry, bool (*routine)(CPUState *), u16 width) {
     return ok && !saved.error;
 }
 
-static bool check_move_image(void) {
-    const u32 rect = 0x80062000, packet = 0x80024600, record = 0x80027488;
-    const u32 driver = MEM_R32(0x80024550);
-    const u32 sizes[] = {0x00020004, 0x00020000, 0x00000004, 0xffff0004};
-    StateIO saved = {0};
-    cpu_serialize(&saved);
-    defer_graphics_queue(0x80060c00);
-    MEM_W32(0x80024554, 0x8001935c); /* no-op diagnostic */
-    bool ok = !saved.error;
-    for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0] && ok; i++) {
-        MEM_W8(0x8002455a, i ? 2 : 0);
-        MEM_W32(0x8002465c, 0);
-        MEM_W32(0x80024660, 0);
-        MEM_W32(rect, 0x00100020);
-        MEM_W32(rect + 4, sizes[i]);
-        memset(nc_fast_ptr(packet + 8), 0xaa, 12);
-        memset(nc_fast_ptr(record), 0xcc, 96);
-        CPUState state = arguments(rect, 0x12340031, 0xabcd0042, i ? 13 : 4096);
-        ok = compare(state, 0x8001c66c, nc_credits_move_image, 12);
-        if (i == 1 || i == 2) {
-            ok = ok && nc_cpu.r[2] == UINT32_MAX && MEM_R32(0x8002465c) == 0 &&
-                 MEM_R32(packet + 8) == 0xaaaaaaaa && MEM_R32(record) == 0xcccccccc;
-        } else {
-            ok = ok && MEM_R32(record) == MEM_R32(driver + 0x18) &&
-                 MEM_R32(record + 4) == record + 12 && MEM_R32(record + 8) == 0 &&
-                 MEM_R32(packet + 8) == MEM_R32(rect) && MEM_R32(packet + 12) == 0x00420031 &&
-                 MEM_R32(packet + 16) == sizes[i] &&
-                 !memcmp(nc_fast_ptr(record + 12), nc_fast_ptr(packet), 20) &&
-                 MEM_R8(record + 32) == 0xcc;
-        }
-    }
-    saved.loading = true;
-    cpu_serialize(&saved);
-    free(saved.buf);
-    return ok && !saved.error;
-}
-
 static bool check_cd_controls(void) {
     const CdControlLayout layout = {
         .location_table = 0x800246d4, .callback = 0x8002475c,
@@ -616,33 +536,6 @@ static bool check_cd_controls(void) {
     return compare_cd_control(0x8001ffac, nc_credits_cd_control, CD_CONTROL, &layout) &&
            compare_cd_control(0x800200e4, nc_credits_cd_control_f, CD_CONTROL_FAST, &layout) &&
            compare_cd_control(0x80020210, nc_credits_cd_control_b, CD_CONTROL_BLOCKING, &layout);
-}
-
-static bool check_set_graph_queue(void) {
-    const u32 mode = 0x80024559, diagnostic = 0x80060c00;
-    const u32 requested[] = {1, 0, 0x101, 7};
-    const int threshold = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
-    StateIO saved = {0};
-    cpu_serialize(&saved);
-    MEM_W32(diagnostic, 0x03e00008);     /* jr ra */
-    MEM_W32(diagnostic + 4, 0xa1090000); /* sb t1, 0(t0) */
-    MEM_W32(0x80024554, diagnostic);
-    MEM_W32(MEM_R32(0x80024550) + 0x34, 0x8001935c);
-    MEM_W32(MEM_R32(0x800244a0) + 4, 0x8001935c);
-    bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof requested / sizeof requested[0]; i++) {
-        MEM_W8(mode, 1);
-        MEM_W8(0x8002455a, i == 3 ? 2 : 0);
-        CPUState state = arguments(requested[i], 0x1234, 0x5678, i ? threshold + 1 : 4096);
-        state.r[8] = mode;
-        state.r[9] = 7;
-        ok = compare(state, 0x8001c11c, nc_credits_set_graph_queue, threshold) &&
-             nc_cpu.r[2] == 1 && MEM_R8(mode) == (u8)requested[i];
-    }
-    saved.loading = true;
-    cpu_serialize(&saved);
-    free(saved.buf);
-    return ok && !saved.error;
 }
 
 static bool check_set_graph_debug(void) {
@@ -1179,54 +1072,6 @@ static bool spu_write_delay(CPUState *c) {
 
 static bool spu_read_delay(CPUState *c) {
     return nc_credits_spu_set_delay(c, true);
-}
-
-static bool check_spu_common_attributes(void) {
-    const u32 attr = 0x80061000, regs = 0x80063000;
-    u32 old_base = MEM_R32(0x80024678);
-    MEM_W32(0x80024678, regs); /* inspect every SPU register write in RAM */
-    const s16 levels[] = {-1, 0, 1, 126, 127, 128, 32767, -32768};
-    const u32 masks[] = {
-        0, 1, 2, 4, 8, 5, 10, 0x40, 0x80, 0x400, 0x800,
-        0x100, 0x200, 0x1000, 0x2000, 0x30, 0x3fcf,
-    };
-    bool ok = true;
-    for (unsigned i = 0; ok && i < sizeof masks / sizeof masks[0]; i++) {
-        /* Sweep all modes, plus negative and too-large modes, for the full mask. */
-        unsigned count = masks[i] ? 1 : 10;
-        for (unsigned j = 0; ok && j < count; j++) {
-            u32 mask = masks[i];
-            MEM_W32(attr, mask);
-            memset(nc_fast_ptr(regs), 0x5a, 0x200);
-            u16 master[2];
-            for (unsigned ch = 0; ch < 2; ch++) {
-                s16 mode = (s16)((j + 3 * ch) % 10) - 1;
-                s16 level = levels[(i + j + ch) % 8];
-                MEM_W16(attr + 4 + 2 * ch, (u16)level);
-                MEM_W16(attr + 8 + 2 * ch, (u16)mode);
-                master[ch] = 0x5a5a;
-                if (!mask || (mask & (1u << ch))) {
-                    master[ch] = (u16)level & 0x7fff;
-                    if ((!mask || (mask & (4u << ch))) && mode >= 1 && mode <= 7) {
-                        unsigned rate = level < 0 ? 0 : level > 127 ? 127 : level;
-                        master[ch] = (u16)(((7 + mode) << 12) | rate);
-                    }
-                }
-            }
-            for (unsigned input = 0; input < 2; input++) {
-                u32 port = attr + 16 + 12 * input;
-                MEM_W16(port, 0x1234 + input);
-                MEM_W16(port + 2, 0xfedc - input);
-                MEM_W32(port + 4, (i + j + input) & 1);
-                MEM_W32(port + 8, (i + j + input + 1) & 1);
-            }
-            CPUState state = arguments(attr, 2, 3, (i + j) & 1 ? 3 : 4096);
-            ok = compare(state, 0x8001ed98, nc_credits_set_spu_common_attributes, 2) &&
-                 MEM_R16(regs + 0x180) == master[0] && MEM_R16(regs + 0x182) == master[1];
-        }
-    }
-    MEM_W32(0x80024678, old_base);
-    return ok;
 }
 
 static bool check_spu_dma_complete(void) {
@@ -2033,30 +1878,6 @@ static bool check_cd_data_sync(void) {
     return ok && !saved.error;
 }
 
-static bool check_clear_otag(void) {
-    const u32 counts[] = {1, 2, 19};
-    StateIO saved = {0};
-    cpu_serialize(&saved);
-    bool ok = !saved.error;
-    for (unsigned i = 0; i < sizeof counts / sizeof counts[0] && ok; i++) {
-        u32 table = i == 1 ? SCRATCH_BASE + 32 : 0xa0062000;
-        u32 last = table + 4 * (counts[i] - 1);
-        MEM_W8(0x8002455a, i ? 2 : 0);
-        MEM_W32(0x80024554, 0x8001935c); /* no-op diagnostic */
-        memset(nc_fast_ptr(table - 4), 0xcc, (counts[i] + 2) * 4);
-        CPUState state = arguments(table, counts[i], 3, i ? 13 : 4096);
-        ok = compare(state, 0x8001c730, nc_credits_clear_otag, 12) &&
-             nc_cpu.r[2] == last && MEM_R32(last) == 0x24614 &&
-             MEM_R32(table - 4) == 0xcccccccc && MEM_R32(last + 4) == 0xcccccccc;
-        for (u32 tag = table; tag < last && ok; tag += 4)
-            ok = MEM_R32(tag) == ((tag + 4) & 0xffffff);
-    }
-    saved.loading = true;
-    cpu_serialize(&saved);
-    free(saved.buf);
-    return ok && !saved.error;
-}
-
 static bool check_clear_ot_dma(void) {
     const u32 regs = 0x80061000, table = 0xa0062000, control = regs + 8;
     const u32 start = 0x8001e9fc, poll = 0x8001ea30;
@@ -2093,44 +1914,6 @@ static bool check_clear_ot_dma(void) {
     free(saved.buf);
     nc_set_module(module);
     return ok && !saved.error;
-}
-
-static bool check_clear_otag_reverse(void) {
-    const u32 counts[] = {1, 7};
-    StateIO saved = {0};
-    interrupt_start_state(&saved);
-    bool ok = !saved.error;
-    for (unsigned i = 0; i < sizeof counts / sizeof counts[0] && ok; i++) {
-        const u32 table = i ? 0xa0062000 : 0x80062000;
-        StateIO native = {0}, guest = {0};
-        for (unsigned run = 0; run < 2 && ok; run++) {
-            MEM_W8(0x8002455a, i ? 2 : 0);
-            MEM_W32(0x80024554, 0x8001935c); /* no-op diagnostic */
-            memset(nc_fast_ptr(table - 4), 0xcc, (counts[i] + 2) * 4);
-            nc_cpu = arguments(table, counts[i], 3, 12);
-            if (!run && nc_credits_clear_otag_reverse(&nc_cpu))
-                ok = false;
-            nc_cpu.budget = i ? 13 : 4096;
-            if (run)
-                interp_call(&nc_cpu, 0x8001c7e8);
-            else
-                ok = nc_credits_clear_otag_reverse(&nc_cpu) && ok;
-            ok = ok && nc_cpu.r[2] == table && MEM_R32(table) == 0x24614 &&
-                 MEM_R32(table - 4) == 0xcccccccc && MEM_R32(table + 4 * counts[i]) == 0xcccccccc;
-            for (unsigned tag = 1; tag < counts[i] && ok; tag++)
-                ok = MEM_R32(table + 4 * tag) == ((table + 4 * (tag - 1)) & 0xffffff);
-            interrupt_start_state(run ? &guest : &native);
-            saved.loading = true;
-            saved.pos = 0;
-            interrupt_start_state(&saved);
-        }
-        ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
-             !memcmp(native.buf, guest.buf, guest.len);
-        free(native.buf);
-        free(guest.buf);
-    }
-    free(saved.buf);
-    return ok;
 }
 
 static bool check_dma_slot(void) {
@@ -3180,7 +2963,8 @@ int main(int argc, char **argv) {
     pass = pass && check_default_draw();
     pass = pass && check_cd_test_parameter_count();
     pass = pass && check_spu_initialization(&credits_spu);
-    pass = pass && check_spu_common_attributes();
+    pass = pass && check_spu_common_attributes(0x8001ed98, 0x80024678,
+                                               nc_credits_set_spu_common_attributes);
     pass = pass && check_spu_fifo_write(&credits_spu);
     pass = pass && check_spu_dma_complete();
     pass = pass && check_spu_read_blocks();

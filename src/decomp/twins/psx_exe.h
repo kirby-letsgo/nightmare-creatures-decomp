@@ -30,7 +30,9 @@
 #include "decomp/sdk_putchar.h"
 #include "decomp/sdk_puts.h"
 #include "decomp/sdk_start.h"
+#include "decomp/sdk_string.h"
 #include "decomp/shared_record.h"
+#include "decomp/spu_common_attr.h"
 #include "decomp/spu_driver.h"
 #include "decomp/vblank_wait.h"
 #include "decomp/vsync.h"
@@ -38,7 +40,6 @@
 
 void call__credits_roll__psx_exe(CPUState *c, u32 target, u32 resume);
 bool upload_clut__credits_sdk__psx_exe(CPUState *c, u32 width, u32 entry);
-void ordering_table_prologue__credits_sdk__psx_exe(CPUState *c);
 void read_spu_dma_mode__credits_sdk__psx_exe(CPUState *c);
 bool nc_credits_skip_input__psx_exe_80019938(CPUState *c);
 bool nc_credits_empty_hook__psx_exe_80025CD8(CPUState *c);
@@ -91,8 +92,6 @@ bool nc_credits_clear_irq_words__psx_exe_8001C2E4(CPUState *c);
 bool nc_credits_clear_irq_words__psx_exe_8001C4DC(CPUState *c);
 bool nc_credits_clear_irq_words__psx_exe_8001C784(CPUState *c);
 bool nc_credits_clear_ot_dma__psx_exe_8001ED5C(CPUState *c);
-bool nc_credits_clear_otag__psx_exe_8001DC88(CPUState *c);
-bool nc_credits_clear_otag_reverse__psx_exe_8001DD40(CPUState *c);
 bool nc_credits_copy_bytes__psx_exe_8001A508(CPUState *c);
 bool nc_credits_default_display__psx_exe_8001CA3C(CPUState *c);
 bool nc_credits_deliver_event__psx_exe_80022848(CPUState *c);
@@ -161,7 +160,6 @@ bool nc_credits_load_clut2__psx_exe_8001C904(CPUState *c);
 bool nc_credits_load_clut__psx_exe_8001C89C(CPUState *c);
 bool nc_credits_load_tpage__psx_exe_8001C7B0(CPUState *c);
 bool nc_credits_merge_primitives__psx_exe_8001D134(CPUState *c);
-bool nc_credits_move_image__psx_exe_8001DBC4(CPUState *c);
 bool nc_credits_packet_flag__psx_exe_8001CD7C(CPUState *c, u8 mask);
 bool nc_credits_packet_flag__psx_exe_8001CDA4(CPUState *c, u8 mask);
 bool nc_credits_packet_link__psx_exe_8001CC90(CPUState *c, bool check_end);
@@ -181,10 +179,8 @@ bool nc_credits_reset_irq_entry__psx_exe_8001C3C0(CPUState *c);
 bool nc_credits_restart_callback__psx_exe_8001BD24(CPUState *c);
 bool nc_credits_return_from_exception__psx_exe_8001C3B0(CPUState *c);
 bool nc_credits_save_irq_context__psx_exe_8001C310(CPUState *c);
-bool nc_credits_set_display_mask__psx_exe_8001D79C(CPUState *c);
 bool nc_credits_set_dma_slot__psx_exe_8001C6DC(CPUState *c);
 bool nc_credits_set_graph_debug__psx_exe_8001D608(CPUState *c);
-bool nc_credits_set_graph_queue__psx_exe_8001D674(CPUState *c);
 bool nc_credits_set_queue_alarm__psx_exe_8001FF54(CPUState *c);
 bool nc_credits_set_vsync_slot__psx_exe_8001C4B0(CPUState *c);
 bool nc_credits_spu_dma_complete__psx_exe_800220FC(CPUState *c);

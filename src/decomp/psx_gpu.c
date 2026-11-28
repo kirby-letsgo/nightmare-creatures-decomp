@@ -203,3 +203,23 @@ bool nc_psx_patch_gte(CPUState *c) {
     NC_POLL(c, 3 * NC_INSN_CYCLES);
     return true;
 }
+
+bool nc_psx_set_graph_queue(CPUState *c) {
+    return sdk_gpu_set_graph_queue(c, &psx_gpu);
+}
+
+bool nc_psx_set_display_mask(CPUState *c) {
+    return sdk_gpu_set_display_mask(c, &psx_gpu);
+}
+
+bool nc_psx_move_image(CPUState *c) {
+    return sdk_gpu_move_image(c, &psx_gpu);
+}
+
+bool nc_psx_clear_otag(CPUState *c) {
+    return sdk_gpu_clear_otag(c, &psx_gpu);
+}
+
+bool nc_psx_clear_otag_reverse(CPUState *c) {
+    return sdk_gpu_clear_otag_reverse(c, &psx_gpu);
+}

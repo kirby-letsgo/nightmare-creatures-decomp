@@ -9,6 +9,7 @@
 
 #include "cd_sector_dma.h" /* interrupt_start_state, hw.h */
 #include "jump_context.h"
+#include "sdk_gpu_sys.h"
 #include <string.h>
 
 static bool check_draw_mode_words(void) {
@@ -103,17 +104,6 @@ static bool check_dump_environment(bool draw, u8 graph) {
             }
     MEM_W32(GA(0x80024554), previous);
     return true;
-}
-
-static void defer_graphics_queue(u32 scratch) {
-    /* Keep DMA busy so the original driver records the submission in queue slot zero. */
-    MEM_W32(GA(0x80023404), scratch);
-    MEM_W32(GA(0x800244a8), scratch + 4);
-    MEM_W32(GA(0x80024638), scratch + 8);
-    MEM_W32(scratch + 8, 1u << 24);
-    MEM_W32(GA(0x800244a0), scratch + 16);
-    MEM_W32(scratch + 20, GA(0x8001935c));
-    MEM_W8(GA(0x80024559), 1);
 }
 
 static bool check_image_queue(u32 entry, bool (*routine)(CPUState *), u32 method_offset) {

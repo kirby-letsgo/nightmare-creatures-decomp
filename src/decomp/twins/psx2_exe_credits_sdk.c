@@ -56,6 +56,10 @@
 
 #include "decomp/sdk_puts.h"
 
+#include "decomp/sdk_string.h"
+
+#include "decomp/spu_common_attr.h"
+
 #include "decomp/spu_driver.h"
 
 #include "decomp/vblank_wait.h"
