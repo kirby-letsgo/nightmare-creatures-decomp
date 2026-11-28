@@ -63,7 +63,7 @@ bool nc_stream_append_string(CPUState *c, unsigned stream) {
 }
 
 /* InitHeap is BIOS A0:39. */
-bool nc_stream_init_heap(CPUState *c) {
+bool nc_stream_bios_init_heap(CPUState *c) {
     return bios_service(c, 0xa0, 0x39);
 }
 

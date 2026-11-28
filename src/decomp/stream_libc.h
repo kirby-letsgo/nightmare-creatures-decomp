@@ -12,7 +12,7 @@ bool nc_stream_put_char(CPUState *c, unsigned stream);
 bool nc_stream_format_output(CPUState *c, unsigned stream);
 bool nc_stream_copy_string(CPUState *c);
 bool nc_stream_append_string(CPUState *c, unsigned stream);
-bool nc_stream_init_heap(CPUState *c);
+bool nc_stream_bios_init_heap(CPUState *c);
 void nc_stream_longjmp(CPUState *c);
 
 #endif

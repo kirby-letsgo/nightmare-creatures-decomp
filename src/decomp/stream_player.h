@@ -31,6 +31,7 @@ bool nc_stream_ring_callback(CPUState *c, NcStream s);
 /* The bitstream (VLC) decoder. */
 bool nc_stream_decode_vlc(CPUState *c, NcStream s);
 bool nc_stream_vlc_limit(CPUState *c, NcStream s);
+bool nc_stream_call_vlc_limit(CPUState *c, NcStream s);
 bool nc_stream_decode_vlc_v2(CPUState *c, NcStream s);
 bool nc_stream_decode_vlc_v3(CPUState *c, NcStream s);
 bool nc_stream_vlc_dc(CPUState *c, NcStream s);

@@ -107,7 +107,7 @@ static bool check_init_heap(void) {
     const int budgets[] = {4, 4096};
     for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++) {
         CPUState state = arguments(0x80062000, 0x1000, 3, budgets[i]);
-        if (!compare(state, entries[stream].init_heap, nc_stream_init_heap, 3) ||
+        if (!compare(state, entries[stream].init_heap, nc_stream_bios_init_heap, 3) ||
             nc_cpu.r[10] != 0xa0 || nc_cpu.r[9] != 0x39 || nc_cpu.r[4] != state.r[4] ||
             nc_cpu.r[5] != state.r[5] || nc_cpu.r[31] != state.r[31])
             return false;
@@ -158,7 +158,7 @@ static bool rules_copy(void) {
 
 static bool rules_init_heap(void) {
     nc_cpu = arguments(1, 2, 3, 3);
-    return !nc_stream_init_heap(&nc_cpu) && nc_cpu.r[9] == 0x468b7u * 9 &&
+    return !nc_stream_bios_init_heap(&nc_cpu) && nc_cpu.r[9] == 0x468b7u * 9 &&
            nc_cpu.r[10] == 0x468b7u * 10;
 }
 

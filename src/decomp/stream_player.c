@@ -82,6 +82,7 @@ enum {
     FMV_CD_SEARCH_FILE = 0x800250a8,
     FMV_CD_READ2 = 0x80026140,
     FMV_ST_SET_STREAM = 0x80026344,
+    FMV_VLC_LIMIT_SET = 0x80021888, /* vlc_limit */
     FMV_ST_FREE_RING = 0x800263cc,
     FMV_ST_GET_NEXT = 0x800264c8,
     FMV_ST_CD_INTERRUPT = 0x800265ac,
@@ -1176,6 +1177,19 @@ bool nc_stream_vlc_limit(CPUState *c, NcStream s) {
     store_word_at(c, at(l, FMV_VLC_LIMIT), R(V0));
     R(V0) = R(V1);
     guest_return(c);
+    return true;
+}
+
+/* The routine splat groups after timeout: vlc_limit in a frame that saves only ra. Nothing in
+ * the player calls it. */
+bool nc_stream_call_vlc_limit(CPUState *c, NcStream s) {
+    const StreamLayout *l = &layouts[s];
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x18);
+    store_word(c, R(SP) + 0x10, R(RA));
+    call(c, l, FMV_VLC_LIMIT_SET, 0x80021828);
+    guest_leave_ra(c, 0x18, 0x10);
     return true;
 }
 

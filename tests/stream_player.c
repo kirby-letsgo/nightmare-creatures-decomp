@@ -79,6 +79,7 @@ enum {
     DEC_DCT_OUT_CALLBACK = 0x8002135c,
     DECODE_VLC = 0x80021838,
     VLC_LIMIT_SET = 0x80021888,
+    VLC_LIMIT_CALL = 0x80021818,
     DECODE_VLC_V2 = 0x800218b8,
     DECODE_VLC_V3 = 0x80021bec,
     VLC_DC = 0x80021fc8,
@@ -395,6 +396,7 @@ WRAP(wait_frame)
 WRAP(ring_callback)
 WRAP(decode_vlc)
 WRAP(vlc_limit)
+WRAP(call_vlc_limit)
 WRAP(decode_vlc_v2)
 WRAP(decode_vlc_v3)
 WRAP(vlc_dc)
@@ -731,6 +733,10 @@ static bool vlc_paths(void) {
         args(limit ? 0x123 : 0, 0, 0, 0);
         MEM_W32(A(VLC_LIMIT), 0xabcdef);
         if (!check("vlc limit", VLC_LIMIT_SET, w_vlc_limit))
+            return false;
+        args(limit ? 0x123 : 0, 0, 0, 0);
+        MEM_W32(A(VLC_LIMIT), 0xabcdef);
+        if (!check("vlc limit wrapper", VLC_LIMIT_CALL, w_call_vlc_limit))
             return false;
     }
 
