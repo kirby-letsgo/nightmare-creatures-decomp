@@ -6,7 +6,7 @@
  * instruction is charged where the interpreter charges it, so events fall at the same cycle.
  * Names are addresses until the routines are understood. */
 
-enum { ZERO, AT, V0, V1, A0, A1, A2, A3, GP = 28, SP = 29, RA = 31 };
+enum { ZERO, AT, V0, V1, A0, A1, A2, A3, T0, T1, S0 = 16, GP = 28, SP = 29, RA = 31 };
 
 enum { MEMSET = 0x80072910, PRINTF = 0x80072c28 };
 
@@ -41,6 +41,42 @@ static bool clear_with_memset(CPUState *c, u32 table, u32 size, u32 resume) {
     R(A2) = size;
     guest_call(c, MEMSET, resume);
     guest_leave_ra(c, 0x18, 0x10);
+    return true;
+}
+
+/* The first nonnull entry of a pointer table whose halfword at `field` equals a0 (as a
+ * signed halfword), or 0:
+ *   a2 = 0; a0 = (s16)a0; a1 = table;
+ *   loop: v1 = *a1; if (v1 && (v0 = *(u16 *)(v1 + field), v0 == a0)) return v1;
+ *         a2++; a1 += 4; while (a2 < count); return 0 */
+static bool find_record(CPUState *c, u32 table, u32 count, u32 field) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, A2, 0);
+    set_reg(c, A0, R(A0) << 16);
+    set_reg(c, A0, (u32)((s32)R(A0) >> 16));
+    set_address(c, A1, table);
+    bool again;
+    do {
+        load_word(c, V1, R(A1));
+        guest_nop(c);
+        if (!guest_branch(c, R(V1) == 0)) {
+            load_half(c, V0, R(V1) + field);
+            guest_nop(c);
+            const bool found = R(V0) == R(A0);
+            R(V0) = R(V1);
+            if (guest_branch(c, found)) {
+                guest_return(c);
+                return true;
+            }
+        }
+        set_reg(c, A2, R(A2) + 1);
+        set_reg(c, V0, (s32)R(A2) < (s32)count);
+        again = R(V0) != 0;
+        R(A1) += 4;
+    } while (guest_branch(c, again));
+    set_reg(c, V0, 0);
+    guest_return(c);
     return true;
 }
 
@@ -493,6 +529,283 @@ bool nc_psx2_8006EF9C(CPUState *c) {
     store_word(c, R(A0) + 0x10, R(V0));
     store_word(c, R(GP) + 0x230, 0);
     store_word(c, R(GP) + 0x234, R(A1));
+    guest_return(c);
+    return true;
+}
+
+/* Classify the actor's state flags: 0, or 1-3 from the 0x2000000 and 0x4000000 bits. */
+bool nc_psx2_8001A7B8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(A0) + 0x2c8);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x1000);
+    bool zero = R(V0) == 0;
+    R(V0) = 0x2000000;
+    if (guest_branch(c, zero)) {
+        set_reg(c, V0, 0);
+    } else {
+        load_word(c, A0, R(A0) + 0x2cc);
+        guest_nop(c);
+        set_reg(c, V0, R(A0) & R(V0));
+        zero = R(V0) == 0;
+        R(V1) = 0x4000000;
+        if (!guest_branch(c, zero)) {
+            R(V0) = 2;
+            guest_branch(c, true); /* j and its delay slot */
+        } else {
+            set_reg(c, V1, R(A0) & R(V1));
+            zero = R(V1) == 0;
+            R(V0) = 1;
+            if (!guest_branch(c, zero)) {
+                R(V0) = 3;
+                guest_branch(c, true);
+            }
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+/* Whether every one of the five actor slots at 0x800D4CAC is in use and has flag 4 clear. */
+bool nc_psx2_8001BBD8(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, A0, 0);
+    set_address(c, V1, 0x800d4cac);
+    bool again;
+    do {
+        load_word(c, V0, R(V1));
+        guest_nop(c);
+        bool fail = guest_branch(c, R(V0) == 0);
+        if (!fail) {
+            load_word(c, V0, R(V0) + 0x2c);
+            guest_nop(c);
+            set_reg(c, V0, R(V0) & 4);
+            fail = !guest_branch(c, R(V0) == 0);
+        }
+        if (fail) {
+            R(V0) = 0;
+            guest_branch(c, true); /* j and its delay slot */
+            guest_return(c);
+            return true;
+        }
+        set_reg(c, A0, R(A0) + 1);
+        set_reg(c, V0, (s32)R(A0) < 5);
+        again = R(V0) != 0;
+        R(V1) += 4;
+    } while (guest_branch(c, again));
+    set_reg(c, V0, 1);
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8002E4E4(CPUState *c) {
+    return find_record(c, 0x800cf184, 0x140, 0x58);
+}
+
+bool nc_psx2_800353B0(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, SP, R(SP) - 0x28);
+    store_word(c, R(SP) + 0x20, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x24, R(RA));
+    load_word(c, A1, R(S0) + 0x264);
+    guest_nop(c);
+    if (!guest_branch(c, R(A1) == 0)) {
+        load_word(c, A0, R(S0) + 0x20);
+        R(A2) = R(SP) + 0x10;
+        guest_call(c, 0x8003433c, 0x800353dc);
+        load_word(c, V0, R(S0) + 0x2dc);
+        store_half(c, R(S0) + 0x2a6, 0);
+        store_half(c, R(S0) + 0x29e, 0);
+        store_half(c, R(S0) + 0x350, R(V0));
+    }
+    guest_leave(c, 0x28, 0x24, S0, S0, 0x20);
+    return true;
+}
+
+bool nc_psx2_80039910(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, V0, 0x400);
+    store_half(c, R(A0) + 0x36e, R(V0));
+    load_word(c, V0, R(A0) + 0x2c8);
+    set_reg(c, V1, (u32)-0x2001);
+    static const u16 cleared[] = {0x344, 0x346, 0x348, 0x34a, 0x34c,
+                                  0x34e, 0x350, 0x352, 0x354, 0x35c};
+    for (unsigned i = 0; i < sizeof cleared / sizeof cleared[0]; i++)
+        store_half(c, R(A0) + cleared[i], 0);
+    set_reg(c, V0, R(V0) & R(V1));
+    store_word(c, R(A0) + 0x2c8, R(V0));
+    load_word(c, V0, R(A0) + 0x330);
+    set_reg(c, V1, (u32)-0x5801);
+    set_reg(c, V0, R(V0) & R(V1));
+    MEM_W32(R(A0) + 0x330, R(V0));
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_800453F0(CPUState *c) {
+    return find_record(c, 0x800ceaa0, 0x28, 0x386);
+}
+
+bool nc_psx2_8004BE3C(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(A0) + 0x50);
+    guest_nop(c);
+    if (!guest_branch(c, R(V0) == 0)) {
+        set_address(c, A1, 0x800d779c);
+        load_half(c, V1, R(A1));
+        guest_nop(c);
+        set_reg(c, V0, R(V1) & 0x50);
+        const bool busy = R(V0) != 0;
+        R(V0) = 2;
+        if (!guest_branch(c, busy)) {
+            store_word_at(c, 0x800d77a0, R(V0));
+            store_word_at(c, 0x800d77a4, R(V0));
+            set_reg(c, V0, R(V1) | 0x40);
+            store_word_at(c, 0x800d7794, R(A0));
+            store_half(c, R(A1), R(V0));
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8004BE90(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_address(c, A2, 0x800d779c);
+    load_half(c, A1, R(A2));
+    guest_nop(c);
+    set_reg(c, V0, R(A1) & 0x40);
+    if (!guest_branch(c, R(V0) == 0)) {
+        load_byte(c, V0, R(A0) + 0x392);
+        guest_nop(c);
+        const bool busy = R(V0) != 0;
+        R(V0) = 2;
+        if (!guest_branch(c, busy)) {
+            set_reg(c, V1, guest_hi(0x800d77a0));
+            load_word(c, V1, 0x800d77a0);
+            guest_nop(c);
+            const bool other = R(V1) != R(V0);
+            R(V0) = R(A1) & 0xffbf;
+            if (!guest_branch(c, other)) {
+                MEM_W16(R(A2), (u16)R(V0)); /* in the delay slot of the j */
+                guest_branch(c, true);
+            } else {
+                store_word_at(c, 0x800d77a0, 0);
+            }
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8004D224(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, T0, 0xfdff0000);
+    set_reg(c, T0, R(T0) | 0xffe7);
+    set_reg(c, T1, 0xfff70000);
+    set_reg(c, T1, R(T1) | 0xffff);
+    set_reg(c, A3, 0xffef0000);
+    set_reg(c, A3, R(A3) | 0xffff);
+    set_reg(c, A2, 0xfeff0000);
+    load_word(c, V1, R(A0) + 0x330);
+    load_word(c, V0, R(A0) + 0x2c8);
+    set_reg(c, A2, R(A2) | 0xffff);
+    store_byte(c, R(A0) + 0x38a, 0);
+    store_byte(c, R(A0) + 0x39a, 0);
+    store_byte(c, R(A0) + 0x399, 0);
+    store_byte(c, R(A0) + 0x3a3, 0);
+    store_byte(c, R(A0) + 0x39b, R(A1));
+    set_reg(c, V1, R(V1) & R(T0));
+    set_reg(c, V0, R(V0) & R(T1));
+    set_reg(c, V0, R(V0) & R(A3));
+    set_reg(c, V0, R(V0) & R(A2));
+    store_word(c, R(A0) + 0x330, R(V1));
+    MEM_W32(R(A0) + 0x2c8, R(V0));
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_8004F978(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, V0, R(A0) + 0x330);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) & 0x8000);
+    if (!guest_branch(c, R(V0) == 0)) {
+        load_byte(c, V0, R(A0) + 0x39b);
+        guest_nop(c);
+        const bool same = R(V0) == R(A1);
+        R(V0) = 0x7f;
+        if (!guest_branch(c, same)) {
+            store_byte(c, R(A0) + 0x39c, R(V0));
+            load_word(c, V0, R(A0) + 0x330);
+            set_reg(c, V1, (u32)-0x19);
+            store_byte(c, R(A0) + 0x38a, 0);
+            store_byte(c, R(A0) + 0x38e, 0);
+            store_byte(c, R(A0) + 0x39b, R(A1));
+            set_reg(c, V0, R(V0) & R(V1));
+            store_word(c, R(A0) + 0x330, R(V0));
+        }
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80058348(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    set_reg(c, V0, guest_hi(0x800cf6ec));
+    load_word(c, V0, 0x800cf6ec);
+    guest_nop(c);
+    const bool off = R(V0) == 0;
+    R(V0) = 1;
+    if (!guest_branch(c, off)) {
+        store_half(c, R(A1) + 0x3a, R(V0));
+        store_half(c, R(A1), R(V0));
+        set_reg(c, V0, 0x13);
+        store_half(c, R(A1) + 2, R(V0));
+        set_reg(c, V0, 0x14);
+        store_half(c, R(A1) + 0x30, R(V0));
+        set_reg(c, V0, (u32)((s32)R(A3) >> 16));
+        store_half(c, R(A1) + 0x28, R(V0));
+        set_reg(c, V0, R(A3) & 0xff);
+        store_word(c, R(A1) + 0x40, 0);
+        store_half(c, R(A1) + 0x38, 0);
+        store_half(c, R(A1) + 0x2a, R(V0));
+        store_half(c, R(A1) + 0x2c, R(A2));
+    }
+    guest_return(c);
+    return true;
+}
+
+bool nc_psx2_80069944(CPUState *c) {
+    if (c->budget <= 1)
+        return false;
+    load_word(c, A0, R(GP) + 0x244);
+    guest_nop(c);
+    load_word(c, V0, R(A0));
+    set_reg(c, V1, 0x100000);
+    set_reg(c, V0, R(V0) | R(V1));
+    load_word(c, V1, R(GP) + 0x204);
+    store_word(c, R(A0), R(V0));
+    set_reg(c, V0, guest_hi(0x800d7634));
+    load_signed_half(c, V0, 0x800d7634);
+    set_reg(c, A0, guest_hi(0x800d7630));
+    load_signed_half(c, A0, 0x800d7630);
+    set_reg(c, V0, -R(V0));
+    store_word(c, R(GP) + 0x208, R(V1));
+    store_word(c, R(GP) + 0x290, R(A0));
+    store_word(c, R(GP) + 0x294, R(V0));
+    store_word(c, R(GP) + 0x374, R(A0));
+    store_word(c, R(GP) + 0x378, R(V0));
     guest_return(c);
     return true;
 }
