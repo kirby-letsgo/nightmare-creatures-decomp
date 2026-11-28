@@ -464,6 +464,7 @@ bool nc_psx2_80063CCC(CPUState *c);
 bool nc_psx2_80064DE8(CPUState *c);
 bool nc_psx2_80065EAC(CPUState *c);
 bool nc_psx2_80065EDC(CPUState *c);
+bool nc_psx2_80065F60(CPUState *c);
 bool nc_psx2_80066910(CPUState *c);
 bool nc_psx2_80066978(CPUState *c);
 bool nc_psx2_80066B3C(CPUState *c);

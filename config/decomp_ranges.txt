@@ -1805,6 +1805,7 @@ psx2_exe     80063CCC    80064DE8         psx2_game_g1.c
 psx2_exe     80064DE8    80064F28         psx2_game_g3.c
 psx2_exe     80065EAC    80065EDC         psx2_game_g3.c
 psx2_exe     80065EDC    80065F60         psx2_game.c
+psx2_exe     80065F60    80066910         psx2_game_g3.c
 psx2_exe     80066910    80066978         psx2_game.c
 psx2_exe     80066978    80066B68         psx2_game_g3.c
 psx2_exe     80066B68    80066ED0         psx2_game_g3.c
