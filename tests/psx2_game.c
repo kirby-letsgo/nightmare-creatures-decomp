@@ -114,6 +114,43 @@ static void prepare(u32 entry, CPUState *c) {
     case 0x80027104u: /* initializes 67 KB of primitives from a0: keep them off the stack */
         c->r[4] = REGION + 4 * (next() % 0x400);
         break;
+    case 0x8001F5E0u: { /* allocates 80 KB: give the allocator a heap, set up as the game does */
+        CPUState heap = *c;
+        heap.r[4] = REGION + 0x8000;
+        heap.r[5] = 0x30000;
+        heap.budget = 1 << 20;
+        nc_psx2_8006EF9C(&heap);
+        break;
+    }
+    case 0x80024B70u: { /* a level grid whose cell lists end, and coordinates inside it */
+        const u32 grid = REGION + 0x30000, zones = REGION + 0x33000;
+        c->r[4] = next() % 0x8000;
+        c->r[5] = next() % 0x8000;
+        MEM_W32(0x800d0074u, grid);
+        MEM_W32(0x8008f0c8u, zones);
+        for (u32 cell = 0; cell < 64 * 64; cell++)
+            MEM_W16(grid + 4 + 2 * cell, (u16)(0x2000 + 8 * (cell % 4)));
+        for (u32 list = 0; list < 4; list++) {
+            const u32 at = grid + 4 + 0x2000 + 8 * list;
+            const u32 n = next() % 4;
+            for (u32 i = 0; i < n; i++)
+                MEM_W16(at + 2 * i, (u16)(next() % 8));
+            MEM_W16(at + 2 * n, 0xffff);
+        }
+        for (u32 z = 0; z < 8; z++) {
+            const u32 r = zones + 36 * z;
+            const bool near = next() % 2;
+            const u32 x = near ? c->r[4] : next() % 0x8000, y = near ? c->r[5] : next() % 0x8000;
+            MEM_W16(r + 0xe, (u16)(x - next() % 0x100));
+            MEM_W16(r + 0x10, (u16)(x + next() % 0x100));
+            MEM_W16(r + 0x12, (u16)(y - next() % 0x100));
+            MEM_W16(r + 0x14, (u16)(y + next() % 0x100));
+            MEM_W32(r + 4, next());
+            MEM_W32(r + 0x18, next());
+            MEM_W32(r + 0x1c, pointer());
+        }
+        break;
+    }
     default:
         break;
     }
