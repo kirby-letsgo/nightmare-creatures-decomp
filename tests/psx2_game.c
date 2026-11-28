@@ -15,6 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "credits_compare.h"
 
@@ -300,6 +304,28 @@ static bool check(const Routine *r) {
     return true;
 }
 
+/* Check a routine in a child process (where fork exists), so a routine that crashes or hangs
+ * the interpreter on random state fails alone instead of ending the run. */
+static bool isolated_check(const Routine *r) {
+#ifndef _WIN32
+    fflush(stdout);
+    pid_t child = fork();
+    if (child == 0) {
+        alarm(300); /* a routine that hangs on random state fails as SIGALRM */
+        _exit(check(r) ? 0 : 1);
+    }
+    int status = 0;
+    if (child < 0 || waitpid(child, &status, 0) < 0)
+        return check(r);
+    if (WIFEXITED(status))
+        return WEXITSTATUS(status) == 0;
+    printf("psx2_exe %08X: crashed (signal %d)\n", r->entry, WTERMSIG(status));
+    return false;
+#else
+    return check(r);
+#endif
+}
+
 /* Without the disc, each routine must still decline on budgets that cannot run it. */
 static bool declines(void) {
     for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++)
@@ -329,12 +355,12 @@ int main(int argc, char **argv) {
     bool pass = declines();
     /* NC_TEST_ONLY=8001D040,8001F5B8 checks just those routines (declines are always all). */
     const char *only = getenv("NC_TEST_ONLY");
-    for (unsigned i = 0; pass && i < sizeof routines / sizeof routines[0]; i++) {
+    for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++) {
         char name[9];
         snprintf(name, sizeof name, "%08X", routines[i].entry);
         if (only && !strstr(only, name))
             continue;
-        pass = check(&routines[i]);
+        pass = isolated_check(&routines[i]) && pass;
     }
     printf("%u PSX2.EXE game routines checked\n", (unsigned)(sizeof routines / sizeof routines[0]));
     return pass ? 0 : 1;
