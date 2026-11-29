@@ -118,11 +118,15 @@ static bool check(const char *name, u32 entry, bool (*native)(CPUState *), int l
     current = name;
     if (getenv("NC_TEST_VERBOSE"))
         fprintf(stderr, "check %s\n", name);
-    /* Budgets below the decline threshold make no sense as comparisons. */
-    int budgets[sizeof sweep / sizeof sweep[0]];
+    /* Budgets below the decline threshold make no sense as comparisons. A routine that runs
+     * at any budget (low 0) is compared at every budget up to past its own instructions. */
+    enum { DENSE = 400 };
+    int budgets[DENSE + sizeof sweep / sizeof sweep[0]];
     unsigned count = 0;
+    for (int budget = 1; low == 0 && budget <= DENSE; budget++)
+        budgets[count++] = budget;
     for (unsigned i = 0; i < sizeof sweep / sizeof sweep[0]; i++)
-        if (sweep[i] > low)
+        if (sweep[i] > (low == 0 ? DENSE : low))
             budgets[count++] = sweep[i];
     return check_budgets(entry, native, low, budgets, count);
 }
@@ -389,7 +393,7 @@ static bool card_file_checks(void) {
         stub_list(sizes, 8);
         stub_const(0x8001b7f4, 1);
         args(0, 0, 0, 0);
-        if (!check("free blocks", 0x8001943c, nc_psx_card_free_blocks, 13))
+        if (!check("free blocks", 0x8001943c, nc_psx_card_free_blocks, 0))
             return false;
     }
     return true;
@@ -679,7 +683,7 @@ static bool front_end_paths(void) {
         stub_const(0x8001943c, cards[i].free_blocks);
         stub_const(0x800193e4, cards[i].exists);
         fresh_cpu();
-        if (!check("front end", 0x8001952c, nc_psx_front_end, 5))
+        if (!check("front end", 0x8001952c, nc_psx_front_end, 0))
             return false;
     }
     unstub_all();
@@ -708,7 +712,7 @@ static bool front_end_paths(void) {
         stub_const(0x8001a268, 0);
         args(0x80018028, screens[i].frames, 640, 256);
         MEM_W32(STACK + 0x10, screens[i].skippable);
-        if (!check("show tim screen", 0x8001986c, nc_psx_show_tim_screen, 15))
+        if (!check("show tim screen", 0x8001986c, nc_psx_show_tim_screen, 0))
             return false;
     }
 
@@ -800,11 +804,11 @@ static bool small_paths(void) {
         MEM_W32(DATA + 0x1044, 0x7f);
         fresh_cpu();
         nc_cpu.r[3] = DATA;
-        if (!check("card wait ack", 0x80025a64, nc_psx_card_wait_ack, 2))
+        if (!check("card wait ack", 0x80025a64, nc_psx_card_wait_ack, 0))
             return false;
         fresh_cpu();
         nc_cpu.r[3] = DATA;
-        if (!check("card patch jump", 0x80025a50, nc_psx_card_patch_jump, 4))
+        if (!check("card patch jump", 0x80025a50, nc_psx_card_patch_jump, 0))
             return false;
     }
     unstub_all();
@@ -844,10 +848,10 @@ static bool rules(void) {
         {nc_psx_card_probe, 8},
         {nc_psx_card_formatted, 8},
         {nc_psx_card_file_exists, 8},
-        {nc_psx_card_free_blocks, 13},
-        {nc_psx_front_end, 5},
+        {nc_psx_card_free_blocks, 0},
+        {nc_psx_front_end, 0},
         {nc_psx_main, 4},
-        {nc_psx_show_tim_screen, 15},
+        {nc_psx_show_tim_screen, 0},
         {nc_psx_load_screen_tim, 5},
         {nc_psx_init_display_buffers, 19},
         {nc_psx_setup_display, 33},

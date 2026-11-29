@@ -1,71 +1,74 @@
 #include "decomp/credits.h"
+#include "decomp/guest_ops.h"
 #include "decomp/heap.h"
 #include "decomp/shared_record.h"
 
-/* CREDITS.EXE 80018C8C. The display loop polls the first InitPAD buffer
- * after VSync. With an event due, let the generated code poll at each
- * original instruction so the pad packet can change during the read. */
+/* CREDITS.EXE 80018C8C. The display loop polls the first InitPAD buffer after VSync. Each
+ * instruction polls as on the disc, so the pad packet can change during the read. */
 bool nc_credits_skip_input(CPUState *c) {
-    if (c->budget <= 34)
+    if (c->budget <= 0)
         return false;
-
-    const u32 packet = 0x80024CA4;
+    bool taken;
+    set_address(c, 2, 0x80024ca4);
+    load_byte(c, 2, R(2));
+    set_reg(c, 3, 0xff);
+    set_reg(c, 2, R(2) & 0xff);
+    taken = R(2) == R(3);
     R(2) = 0;
-    R(3) = 0xff;
-    c->budget -= 11; /* status check, including the common jr and delay slot */
-    if (MEM_R8(packet) == 0xff)
-        return true;
-
-    const u16 pressed = (u16)~MEM_R16(packet + 2);
-    const u32 type = MEM_R8(packet + 1) >> 4;
-    R(4) = pressed;
-    R(3) = type;
-    c->budget -= 14;
-    if (type != 4) {
-        c->budget -= 2;
-        if (type != 7)
-            return true;
+    if (guest_branch(c, taken)) /* no controller */
+        goto done;
+    set_reg(c, 2, guest_hi(0x80024ca6));
+    load_half(c, 2, 0x80024ca6);
+    set_reg(c, 3, guest_hi(0x80024ca5));
+    load_byte(c, 3, 0x80024ca5);
+    set_reg(c, 2, ~R(2));
+    set_reg(c, 4, R(2) & 0xffff);
+    set_reg(c, 3, R(3) >> 4);
+    set_reg(c, 2, 4);
+    taken = R(3) == R(2);
+    R(2) = 7;
+    if (!guest_branch(c, taken)) {
+        taken = R(3) != R(2);
+        R(2) = 0;
+        if (guest_branch(c, taken)) /* neither digital nor analog */
+            goto done;
     }
-
+    set_reg(c, 2, R(4) & 0x4000); /* Cross */
+    taken = R(2) != 0;
     R(2) = 1;
-    c->budget -= 3;
-    if (pressed & 0x4000) /* Cross */
-        return true;
-    c->budget -= 3;
-    if (pressed & 0x0008) /* Start */
-        return true;
-
-    R(2) = 0;
-    c->budget--;
+    if (guest_branch(c, taken))
+        goto done;
+    set_reg(c, 2, R(4) & 0x0008); /* Start */
+    taken = R(2) != 0;
+    R(2) = 1;
+    if (guest_branch(c, taken))
+        goto done;
+    set_reg(c, 2, 0);
+done:
+    guest_return(c);
     return true;
 }
 
 /* Build the SpuCommonAttr used by the per-frame CD fade. The caller supplies
  * independent channel levels; zero converts to 0xffff, as on the disc. */
 bool nc_credits_set_cd_volume(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-
-    R(29) -= 0x40;
-    const u32 attr = R(29) + 0x10;
-    const u32 left = (R(4) << 7) - 1;
-    R(5) = (R(5) << 7) - 1;
-    MEM_W32(attr, 0x2c0); /* CD left volume, right volume, and mix enable */
-    R(2) = 1;
-    MEM_W16(attr + 0x10, (u16)left);
-    R(4) = attr;
-    MEM_W32(R(29) + 0x38, R(31));
-    MEM_W16(attr + 0x12, (u16)R(5));
-    R(31) = 0x8001931c;
-    MEM_W32(attr + 0x18, 1);
-    c->budget -= 14;
-    nc_call(c, 0x8001ed98); /* SpuSetCommonAttr */
-
-    R(31) = MEM_R32(R(29) + 0x38);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(29) += 0x40;
-    NC_POLL(c, NC_INSN_CYCLES);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    set_reg(c, 29, R(29) - 0x40);
+    set_reg(c, 2, 0x2c0); /* CD left volume, right volume, and mix enable */
+    set_reg(c, 4, R(4) << 7);
+    set_reg(c, 4, R(4) - 1);
+    set_reg(c, 5, R(5) << 7);
+    set_reg(c, 5, R(5) - 1);
+    store_word(c, R(29) + 0x10, R(2));
+    set_reg(c, 2, 1);
+    store_half(c, R(29) + 0x20, R(4));
+    set_reg(c, 4, R(29) + 0x10);
+    store_word(c, R(29) + 0x38, R(31));
+    store_half(c, R(29) + 0x22, R(5));
+    MEM_W32(R(29) + 0x28, R(2));
+    guest_call(c, 0x8001ed98, 0x8001931c); /* SpuSetCommonAttr */
+    guest_leave_ra(c, 0x40, 0x38);
     return true;
 }
 

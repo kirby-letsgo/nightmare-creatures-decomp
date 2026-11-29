@@ -218,15 +218,13 @@ static void check_card(CPUState *c) {
 }
 
 bool nc_psx_front_end(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x68;
-    MEM_W32(R(29) + 0x60, R(16));
-    MEM_W32(R(29) + 0x64, R(31));
-    R(31) = FRONT_END + 0x14;
+    set_reg(c, 29, R(29) - 0x68);
+    store_word(c, R(29) + 0x60, R(16));
+    store_word(c, R(29) + 0x64, R(31));
     R(16) = 15; /* free save blocks on an empty card */
-    c->budget -= 5;
-    nc_call(c, RESET_CALLBACK);
+    guest_call(c, RESET_CALLBACK, FRONT_END + 0x14);
     R(4) = 0;
     guest_call(c, RESET_GRAPH, FRONT_END + 0x1c);
     R(4) = 0;
@@ -292,21 +290,19 @@ bool nc_psx_front_end(CPUState *c) {
  * for `frames` VBlanks (or until Cross or Start when skippable) and release it. */
 bool nc_psx_show_tim_screen(CPUState *c) {
     enum { FRAMES = 16, IMAGE = 17, SKIPPABLE = 18, DONE = 19 };
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x70;
-    MEM_W32(R(29) + 0x68, R(31));
+    set_reg(c, 29, R(29) - 0x70);
+    store_word(c, R(29) + 0x68, R(31));
     for (unsigned reg = DONE; reg >= FRAMES; reg--)
-        MEM_W32(R(29) + 0x58 + 4 * (reg - FRAMES), R(reg));
-    R(SKIPPABLE) = MEM_R32(R(29) + 0x80);
-    R(FRAMES) = R(5);
-    MEM_W16(R(29) + 0x10, 0); /* unused RECT */
-    MEM_W16(R(29) + 0x12, 0);
-    MEM_W16(R(29) + 0x14, (u16)R(6));
-    R(31) = SHOW_TIM_SCREEN + 0x34;
+        store_word(c, R(29) + 0x58 + 4 * (reg - FRAMES), R(reg));
+    load_word(c, SKIPPABLE, R(29) + 0x80);
+    set_reg(c, FRAMES, R(5));
+    store_half(c, R(29) + 0x10, 0); /* unused RECT */
+    store_half(c, R(29) + 0x12, 0);
+    store_half(c, R(29) + 0x14, R(6));
     MEM_W16(R(29) + 0x16, (u16)R(7));
-    c->budget -= 15;
-    nc_call(c, LOAD_FILE);
+    guest_call(c, LOAD_FILE, SHOW_TIM_SCREEN + 0x34);
     set_reg(c, IMAGE, R(2));
     if (!guest_branch(c, R(IMAGE) == 0)) {
         R(4) = R(IMAGE);
@@ -416,10 +412,10 @@ bool nc_psx_init_shared_record(CPUState *c) {
 
 /* The memory card driver's patch: a jump to the code that follows it. */
 bool nc_psx_card_patch_jump(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(2) = 0x80025a64;
-    c->budget -= 4;
+    set_address(c, 2, 0x80025a64);
+    guest_branch(c, true); /* jr v0 and its delay slot */
     nc_jump(c, R(2));
     return true;
 }
@@ -427,7 +423,7 @@ bool nc_psx_card_patch_jump(CPUState *c) {
 /* With the controller and memory card interrupt enabled (base v1, normally I/O), wait for
  * JOY_STAT bit 7 to clear and continue at the first entry of the driver's table. */
 bool nc_psx_card_wait_ack(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     load_word(c, 2, R(3) + 0x1074);
     guest_nop(c);
@@ -495,22 +491,20 @@ bool nc_psx_card_file_exists(CPUState *c) {
 bool nc_psx_card_free_blocks(CPUState *c) {
     enum { HANDLE = 16, ENTRY = 17, FREE_BLOCKS = 18, PORT = 19 };
     const u32 entry = CARD_FREE_BLOCKS;
-    if (c->budget <= 13)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x150;
-    MEM_W32(R(29) + 0x144, R(PORT));
-    R(PORT) = R(4);
-    MEM_W32(R(29) + 0x140, R(FREE_BLOCKS));
-    R(FREE_BLOCKS) = 15;
-    R(4) = R(29) + 0x10;
-    R(5) = CARD_PATTERN;
-    R(6) = R(PORT);
-    MEM_W32(R(29) + 0x148, R(31));
-    MEM_W32(R(29) + 0x13c, R(ENTRY));
-    R(31) = entry + 0x34;
+    set_reg(c, 29, R(29) - 0x150);
+    store_word(c, R(29) + 0x144, R(PORT));
+    set_reg(c, PORT, R(4));
+    store_word(c, R(29) + 0x140, R(FREE_BLOCKS));
+    set_reg(c, FREE_BLOCKS, 15);
+    set_reg(c, 4, R(29) + 0x10);
+    set_address(c, 5, CARD_PATTERN);
+    set_reg(c, 6, R(PORT));
+    store_word(c, R(29) + 0x148, R(31));
+    store_word(c, R(29) + 0x13c, R(ENTRY));
     MEM_W32(R(29) + 0x138, R(HANDLE));
-    c->budget -= 13;
-    nc_call(c, SPRINTF);
+    guest_call(c, SPRINTF, entry + 0x34);
     set_reg(c, 4, R(29) + 0x10);
     set_reg(c, HANDLE, R(29) + 0x90); /* struct DIRENTRY */
     R(5) = R(HANDLE);

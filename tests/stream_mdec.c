@@ -51,9 +51,10 @@ static const u32 stream23_entries[ROUTINE_COUNT] = {
     0x80021578, 0x80021610, 0x800216c0, 0x80026ef4, 0x80026f28,
 };
 
-/* The cheapest first instruction: a load for DecDCTBufSize, one cycle for the others. */
+/* Every routine runs at any positive budget. */
 static int low_budget(unsigned id) {
-    return id == DCT_BUF_SIZE ? NC_LOAD_CYCLES : NC_INSN_CYCLES;
+    (void)id;
+    return 0;
 }
 
 enum {
@@ -74,6 +75,8 @@ static bool check(unsigned id, u32 a0, u32 a1, u32 a2, u32 a3, const int *budget
     current = names[id];
     if (getenv("NC_TEST_VERBOSE"))
         fprintf(stderr, "STREAM%u %s(%x, %x, %x, %x)\n", module, current, a0, a1, a2, a3);
+    if (module == 1 && budgets == sweep) /* the others are the same code at other addresses */
+        budgets = dense_budgets(&count);
     return check_budgets(entries[id], natives[module - 1][id], low_budget(id), budgets, count);
 }
 
@@ -195,8 +198,10 @@ static bool dma_paths(u32 cd_status_pointer) {
         MEM_W32(STREAM_STACK + 0x10, 0x11000000);
         MEM_W32(STREAM_STACK + 0x14, interrupt ? 0x12345601 : 0x12345600);
         current = names[DMA_EXECUTE];
-        ok = check_budgets(entries[DMA_EXECUTE], natives[module - 1][DMA_EXECUTE], NC_INSN_CYCLES,
-                           busy ? few : sweep, busy ? 2 : sizeof sweep / sizeof sweep[0]);
+        unsigned count = busy ? 2 : sizeof sweep / sizeof sweep[0];
+        const int *budgets = busy ? few : module == 1 ? dense_budgets(&count) : sweep;
+        ok = check_budgets(entries[DMA_EXECUTE], natives[module - 1][DMA_EXECUTE], 0, budgets,
+                           count);
     }
     set_dma_busy(3, false);
     MEM_W32(cd_status_pointer, saved);

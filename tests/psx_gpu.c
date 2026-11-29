@@ -1,5 +1,5 @@
-#include "decomp/cd_state.h"
 #include "decomp/psx_gpu.h"
+#include "decomp/cd_state.h"
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/savestate.h"
@@ -49,26 +49,26 @@ static u32 psx_address(u32 address) {
 /* Every handwritten routine leaves the machine untouched when the budget cannot reach its
  * first call or the end of a leaf; none runs on one cycle. */
 static bool (*const routines[])(CPUState *) = {
-    nc_psx_default_draw,      nc_psx_texture_page,      nc_psx_dump_texture_page,
-    nc_psx_draw_tpage,        nc_psx_dump_draw,         nc_psx_dump_display,
-    nc_psx_reset_graph,       nc_psx_set_graph_reverse, nc_psx_draw_sync_callback,
-    nc_psx_draw_sync,         nc_psx_check_rect,        nc_psx_clear_image,
-    nc_psx_clear_image2,      nc_psx_load_image,        nc_psx_store_image,
-    nc_psx_draw_otag,         nc_psx_put_draw_env,      nc_psx_draw_otag_env,
-    nc_psx_put_display_env,   nc_psx_draw_area_packet,  nc_psx_draw_offset_packet,
-    nc_psx_draw_mode_packet,  nc_psx_set_draw_env,      nc_psx_clear_gpu_rectangle,
-    nc_psx_upload_gpu_image,  nc_psx_read_gpu_image,    nc_psx_submit_gpu_command,
-    nc_psx_execute_gpu_queue, nc_psx_reset_gpu_driver,  nc_psx_sync_gpu_queue,
-    nc_psx_check_queue_alarm, nc_psx_set_geom_offset,   nc_psx_patch_gte,
-    nc_psx_gpu_control,       nc_psx_gpu_control_byte,  nc_psx_set_graph_queue,
-    nc_psx_set_display_mask,  nc_psx_move_image,        nc_psx_clear_otag,
+    nc_psx_default_draw,       nc_psx_texture_page,      nc_psx_dump_texture_page,
+    nc_psx_draw_tpage,         nc_psx_dump_draw,         nc_psx_dump_display,
+    nc_psx_reset_graph,        nc_psx_set_graph_reverse, nc_psx_draw_sync_callback,
+    nc_psx_draw_sync,          nc_psx_check_rect,        nc_psx_clear_image,
+    nc_psx_clear_image2,       nc_psx_load_image,        nc_psx_store_image,
+    nc_psx_draw_otag,          nc_psx_put_draw_env,      nc_psx_draw_otag_env,
+    nc_psx_put_display_env,    nc_psx_draw_area_packet,  nc_psx_draw_offset_packet,
+    nc_psx_draw_mode_packet,   nc_psx_set_draw_env,      nc_psx_clear_gpu_rectangle,
+    nc_psx_upload_gpu_image,   nc_psx_read_gpu_image,    nc_psx_submit_gpu_command,
+    nc_psx_execute_gpu_queue,  nc_psx_reset_gpu_driver,  nc_psx_sync_gpu_queue,
+    nc_psx_check_queue_alarm,  nc_psx_set_geom_offset,   nc_psx_patch_gte,
+    nc_psx_gpu_control,        nc_psx_gpu_control_byte,  nc_psx_set_graph_queue,
+    nc_psx_set_display_mask,   nc_psx_move_image,        nc_psx_clear_otag,
     nc_psx_clear_otag_reverse,
 };
 
 static bool check_declines(void) {
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof routines / sizeof routines[0]; i++)
-        for (int budget = -1; ok && budget <= 1; budget++) {
+        for (int budget = -1; ok && budget <= 0; budget++) {
             StateIO before = {0}, after = {0};
             nc_cpu = arguments(0x80060000, 0x80060100, 0x80060200, budget);
             cpu_serialize(&before);
@@ -95,16 +95,16 @@ static bool check_geom_offset_rules(void) {
              gte_read_ctrl(&nc_cpu, 24) == values[i][0] << 16 &&
              gte_read_ctrl(&nc_cpu, 25) == values[i][1] << 16 && nc_cpu.budget == 1;
     }
-    nc_cpu = arguments(1, 2, 0, 6);
+    nc_cpu = arguments(1, 2, 0, 0);
     return ok && !nc_psx_set_geom_offset(&nc_cpu) && nc_cpu.r[4] == 1;
 }
 
 static bool check_geom_offset(void) {
     const u32 values[][2] = {{0, 0}, {160, 120}, {0xffff, 0x8000}, {0x12345678, 0xfffffff0}};
     for (unsigned i = 0; i < sizeof values / sizeof values[0]; i++)
-        for (int budget = 7; budget <= 9; budget++)
+        for (int budget = 1; budget <= 9; budget++)
             if (!compare(arguments(values[i][0], values[i][1], 0, budget), 0x80021a38,
-                         nc_psx_set_geom_offset, 6))
+                         nc_psx_set_geom_offset, 0))
                 return false;
     return true;
 }
@@ -127,8 +127,7 @@ static bool check_gpu_control(void) {
     const u32 commands[] = {0x00000000, 0x03000001, 0x05012345, 0x08000037, 0xff0000ab};
     for (unsigned i = 0; i < sizeof commands / sizeof commands[0]; i++)
         for (int budget = 13; budget <= 64; budget += 17) {
-            if (!compare(arguments(commands[i], 0, 0, budget), 0x8001f5a4, nc_psx_gpu_control,
-                         12))
+            if (!compare(arguments(commands[i], 0, 0, budget), 0x8001f5a4, nc_psx_gpu_control, 12))
                 return false;
             if (!compare(arguments(commands[i] >> 24, 0, 0, budget - 5), 0x8001f5cc,
                          nc_psx_gpu_control_byte, 7))

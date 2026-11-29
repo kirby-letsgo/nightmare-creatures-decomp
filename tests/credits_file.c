@@ -4,6 +4,7 @@
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/interp.h"
+#include "test_clock.h"
 #include <stdio.h>
 
 typedef struct Calls {
@@ -101,9 +102,9 @@ static bool check_entry(void) {
 }
 
 const NcFuncEntry credits_exe_table[] = {{0x80018d6c, read_sectors}, {0x80018f94, enter_roll},
-                                         {0x80019680, allocate},
-                                         {0x80020210, set_location}, {0x80021c34, search},
-                                         {0x80022ae0, cd_read},      {0x80022be8, cd_sync}};
+                                         {0x80019680, allocate},     {0x80020210, set_location},
+                                         {0x80021c34, search},       {0x80022ae0, cd_read},
+                                         {0x80022be8, cd_sync}};
 const unsigned credits_exe_table_len = sizeof credits_exe_table / sizeof credits_exe_table[0];
 
 static bool check(u32 bytes, unsigned retries) {
@@ -139,7 +140,7 @@ static bool check(u32 bytes, unsigned retries) {
            !memcmp(result_ram, nc_ram, sizeof result_ram);
 }
 
-static bool check_read(u32 size, unsigned failures, unsigned waits, bool positioned) {
+static bool check_read(u32 size, unsigned failures, unsigned waits, bool positioned, int budget) {
     rejects = failures;
     busy_polls = waits;
     seek_ok = positioned;
@@ -152,15 +153,17 @@ static bool check_read(u32 size, unsigned failures, unsigned waits, bool positio
     initial.r[7] = size;
     initial.r[29] = 0x801fef00;
     initial.r[31] = 0x80010000;
-    initial.budget = 15;
+    initial.budget = 0;
     CPUState native = initial;
     memcpy(initial_ram, nc_ram, sizeof initial_ram);
     if (nc_credits_read_sectors(&native) || memcmp(&native, &initial, sizeof initial) ||
         memcmp(initial_ram, nc_ram, sizeof initial_ram))
         return false;
-    initial.budget = 4096;
+    initial.budget = budget;
     native = initial;
     sectors = (SectorTrace){0};
+    static StateIO clock;
+    save_clock(&clock);
     if (!nc_credits_read_sectors(&native) || sectors.location != initial.r[6] ||
         native.r[2] != (positioned ? size : 0) ||
         sectors.reads != (positioned ? (failures < 11 ? failures + 1 : 11) : 0) ||
@@ -168,7 +171,8 @@ static bool check_read(u32 size, unsigned failures, unsigned waits, bool positio
         return false;
     SectorTrace expected = sectors;
     memcpy(result_ram, nc_ram, sizeof result_ram);
-    memcpy(nc_ram, initial_ram, sizeof initial_ram);
+    if (!restore_clock(&clock))
+        return false;
     sectors = (SectorTrace){0};
     CPUState guest = initial;
     interp_call(&guest, 0x80018d6c);
@@ -199,15 +203,22 @@ int main(int argc, char **argv) {
             }
     const unsigned failures[] = {0, 1, 10, 11};
     for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
-        if (!check_read(sizes[i], 0, 0, false))
-            return 1;
-        for (unsigned j = 0; j < sizeof failures / sizeof failures[0]; j++)
-            for (unsigned waits = 0; waits <= 2; waits++)
-                if (!check_read(sizes[i], failures[j], waits, true)) {
-                    fprintf(stderr, "sector read mismatch for size %08x, rejects %u, waits %u\n",
-                            sizes[i], failures[j], waits);
-                    return 1;
-                }
+        /* Every budget up to past the longest path for one size, an unhurried one for all. */
+        const int last = sizes[i] == 2049 ? 220 : 1;
+        for (int budget = 1; budget <= last; budget++) {
+            const int b = budget < last ? budget : 4096;
+            if (!check_read(sizes[i], 0, 0, false, b))
+                return 1;
+            for (unsigned j = 0; j < sizeof failures / sizeof failures[0]; j++)
+                for (unsigned waits = 0; waits <= 2; waits++)
+                    if (!check_read(sizes[i], failures[j], waits, true, b)) {
+                        fprintf(stderr,
+                                "sector read mismatch for size %08x, rejects %u, waits %u, "
+                                "budget %d\n",
+                                sizes[i], failures[j], waits, b);
+                        return 1;
+                    }
+        }
     }
     disc_close();
     return 0;

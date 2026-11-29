@@ -10,15 +10,19 @@
 
 #include "decomp/gte_patch.h"
 
+#include "decomp/guest_ops.h"
+
 #include "decomp/sdk_gpu.h"
 
 bool nc_psx_set_geom_offset__psx2_exe_8007A470(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(4) <<= 16;
-    R(5) <<= 16;
+    set_reg(c, 4, R(4) << 16);
+    set_reg(c, 5, R(5) << 16);
     gte_write_ctrl(c, 24, R(4));
+    NC_POLL(c, NC_INSN_CYCLES);
     gte_write_ctrl(c, 25, R(5));
-    c->budget -= 6;
+    NC_POLL(c, NC_INSN_CYCLES);
+    guest_return(c);
     return true;
 }

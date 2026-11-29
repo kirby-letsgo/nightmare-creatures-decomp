@@ -40,7 +40,7 @@ static void stream_copy_env_words(CPUState *c, unsigned src, unsigned dst, unsig
 
 /* DecDCTReset(mode): ResetCallback() for mode 0, then MDEC_reset(mode). */
 static bool stream_dct_reset(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     store_word(c, R(29) + 0x10, R(16));
@@ -57,7 +57,7 @@ static bool stream_dct_reset(CPUState *c, const StreamMdecLayout *L) {
 
 /* DecDCTGetEnv(env): copies both quantization tables and the scale table into env. */
 static bool stream_dct_get_env(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 6, R(4));
     set_address(c, 5, L->iq_packet + 4);
@@ -81,7 +81,7 @@ static bool stream_dct_get_env(CPUState *c, const StreamMdecLayout *L) {
 
 /* DecDCTPutEnv(env): installs env's quantization tables and sends both packets. */
 static bool stream_dct_put_env(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     store_word(c, R(29) + 0x10, R(16));
@@ -110,7 +110,7 @@ static bool stream_dct_put_env(CPUState *c, const StreamMdecLayout *L) {
 /* DecDCTBufSize(bs): the first halfword of the bitstream header. */
 static bool stream_dct_buf_size(CPUState *c, const StreamMdecLayout *L) {
     (void)L;
-    if (c->budget <= NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
     load_half(c, 2, R(4));
     guest_return(c);
@@ -120,7 +120,7 @@ static bool stream_dct_buf_size(CPUState *c, const StreamMdecLayout *L) {
 /* DecDCTin(buf, mode): bit 0 of mode clears the 24-bit output flag in the command word (bit
  * 27), bit 1 sets the signed flag (bit 25); then MDEC_in(buf, low halfword of the command). */
 static bool stream_dct_in(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     set_reg(c, 2, R(5) & 1);
@@ -160,7 +160,7 @@ static bool stream_dct_in(CPUState *c, const StreamMdecLayout *L) {
 
 /* DecDCTinSync / DecDCToutSync(mode): mode 0 waits, otherwise the busy bit of MDEC_status. */
 static bool stream_dct_sync(CPUState *c, u32 entry, u32 wait, u32 status, unsigned bit) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     const bool poll = R(4) != 0;
@@ -187,7 +187,7 @@ static bool stream_dct_out_sync(CPUState *c, const StreamMdecLayout *L) {
 
 /* DecDCTinCallback / DecDCToutCallback(func): DMACallback(channel, func). */
 static bool stream_dct_callback(CPUState *c, const StreamMdecLayout *L, u32 entry, u32 channel) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     store_word(c, R(29) + 0x10, R(31));
@@ -209,7 +209,7 @@ static bool stream_dct_out_callback(CPUState *c, const StreamMdecLayout *L) {
 /* MDEC_reset(mode): mode 0 resets the decoder, stops both DMA channels and resends the default
  * tables; mode 1 only resets and stops; other modes print an error. */
 static bool stream_mdec_reset(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     const u32 entry = L->mdec_reset;
     set_reg(c, 29, R(29) - 0x18);
@@ -267,7 +267,7 @@ static bool stream_mdec_reset(CPUState *c, const StreamMdecLayout *L) {
 /* MDEC_in(packet, words): waits for the decoder, then starts DMA0 from packet + 4 in blocks of
  * 32 words after writing the packet's command word to MDEC0. */
 static bool stream_mdec_in(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x20);
     store_word(c, R(29) + 0x14, R(17));
@@ -301,7 +301,7 @@ static bool stream_mdec_in(CPUState *c, const StreamMdecLayout *L) {
 
 /* MDEC_out(buffer, words): waits for the previous output, then starts DMA1 into buffer. */
 static bool stream_mdec_out(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x20);
     store_word(c, R(29) + 0x14, R(17));
@@ -336,7 +336,7 @@ static bool stream_mdec_out(CPUState *c, const StreamMdecLayout *L) {
  * timeout(name) and returning -1 when it does not. The counter lives on the stack. */
 static bool stream_mdec_sync(CPUState *c, const StreamMdecLayout *L, u32 entry, u32 reg, u32 busy,
                              u32 name) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x20);
     stream_load_register(c, 3, L, reg);
@@ -389,7 +389,7 @@ static bool stream_mdec_out_sync(CPUState *c, const StreamMdecLayout *L) {
 /* timeout(name): prints the DMA and MDEC status, then resets the decoder and stops both
  * channels. */
 static bool stream_mdec_timeout(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     const u32 entry = L->timeout;
     set_reg(c, 29, R(29) - 0x28);
@@ -457,7 +457,7 @@ static bool stream_mdec_timeout(CPUState *c, const StreamMdecLayout *L) {
 /* mem2mem(dst, src, words): a word copy. */
 static bool stream_mem2mem(CPUState *c, const StreamMdecLayout *L) {
     (void)L;
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 8);
     const bool empty = R(6) == 0;
@@ -484,7 +484,7 @@ static bool stream_mem2mem(CPUState *c, const StreamMdecLayout *L) {
  * clears the channel's DICR enable bit, enables the channel in DPCR, programs MADR and BCR, waits
  * for CD-ROM data and starts the transfer. */
 static bool stream_dma_execute(CPUState *c, const StreamMdecLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     const u32 entry = L->dma_execute;
     set_reg(c, 29, R(29) - 0x38);

@@ -105,10 +105,24 @@ static bool check_budgets(u32 entry, bool (*native)(CPUState *), int low, const 
 }
 
 /* Budgets that move the next event through a routine, plus some far away. */
-static const int sweep[] = {2,  3,  4,   5,   6,   7,   8,   9,    10,   11,    12,
-                            13, 14, 15,  17,  19,  23,  29,  31,   37,   41,    53,
-                            67, 97, 131, 257, 263, 401, 577, 1000, 4096, 100000};
+static const int sweep[] = {1,  2,  3,  4,   5,   6,   7,   8,   9,    10,   11,
+                            12, 13, 14, 15,  17,  19,  23,  29,  31,   37,   41,
+                            53, 67, 97, 131, 257, 263, 401, 577, 1000, 4096, 100000};
 #define SWEEP sweep, sizeof sweep / sizeof sweep[0]
+
+/* Every budget from 1 to past a routine's own instructions, then some far away: for routines
+ * that run at any budget, so each of their poll points is compared. */
+enum { DENSE_LAST = 600 };
+static inline const int *dense_budgets(unsigned *count) {
+    static int list[DENSE_LAST + 3];
+    for (int i = 0; i < DENSE_LAST; i++)
+        list[i] = i + 1;
+    list[DENSE_LAST] = 1000;
+    list[DENSE_LAST + 1] = 4096;
+    list[DENSE_LAST + 2] = 100000;
+    *count = DENSE_LAST + 3;
+    return list;
+}
 static const int few[] = {2, 7, 23, 131, 100000};
 #define FEW few, sizeof few / sizeof few[0]
 

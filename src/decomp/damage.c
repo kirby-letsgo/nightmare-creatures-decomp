@@ -1,4 +1,5 @@
 #include "decomp/damage.h"
+#include "decomp/guest_ops.h"
 #include "port/game_vars.h"
 
 enum {
@@ -172,20 +173,20 @@ bool nc_clear_hit_reaction_flags(CPUState *c) {
 /* US 80039964. Restart the actor's reaction animation with three sentinel
  * bytes at 127. The state setter used on death has different reset values. */
 bool nc_reset_hit_animation(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-    const u32 actor = R(4);
-    MEM_W8(actor + 0x39c, 127);
-    MEM_W8(actor + 0x38e, 127);
-    MEM_W8(actor + 0x39a, 127);
-    R(2) = MEM_R32(actor + 0x330);
-    R(3) = ~8u;
-    MEM_W8(actor + 0x39b, 0);
-    MEM_W8(actor + 0x38a, 0);
-    MEM_W8(actor + 0x399, 0);
-    R(2) &= R(3);
-    MEM_W32(actor + 0x330, R(2));
-    c->budget -= 14;
+    set_reg(c, 2, 127);
+    store_byte(c, R(4) + 0x39c, R(2));
+    store_byte(c, R(4) + 0x38e, R(2));
+    store_byte(c, R(4) + 0x39a, R(2));
+    load_word(c, 2, R(4) + 0x330);
+    set_reg(c, 3, ~8u);
+    store_byte(c, R(4) + 0x39b, 0);
+    store_byte(c, R(4) + 0x38a, 0);
+    store_byte(c, R(4) + 0x399, 0);
+    set_reg(c, 2, R(2) & R(3));
+    MEM_W32(R(4) + 0x330, R(2));
+    guest_return(c);
     return true;
 }
 
@@ -327,103 +328,88 @@ bool nc_apply_lethal_reaction(CPUState *c, bool player) {
 
 /* Reset the animation fields before installing the new actor state. */
 bool nc_set_actor_state(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-    const u32 actor = R(4);
-    R(2) = MEM_R32(actor + 0x330);
-    R(3) = ~0x18u;
-    MEM_W8(actor + 0x38a, 0);
-    MEM_W8(actor + 0x38e, 0);
-    MEM_W8(actor + 0x39a, 0);
-    MEM_W8(actor + 0x399, 0);
-    MEM_W8(actor + 0x3a3, 0);
-    MEM_W8(actor + 0x39c, 0);
-    MEM_W8(actor + 0x39b, R(5));
-    R(2) &= R(3);
-    MEM_W32(actor + 0x330, R(2));
-    c->budget -= 14;
+    load_word(c, 2, R(4) + 0x330);
+    set_reg(c, 3, ~0x18u);
+    store_byte(c, R(4) + 0x38a, 0);
+    store_byte(c, R(4) + 0x38e, 0);
+    store_byte(c, R(4) + 0x39a, 0);
+    store_byte(c, R(4) + 0x399, 0);
+    store_byte(c, R(4) + 0x3a3, 0);
+    store_byte(c, R(4) + 0x39c, 0);
+    store_byte(c, R(4) + 0x39b, R(5));
+    set_reg(c, 2, R(2) & R(3));
+    MEM_W32(R(4) + 0x330, R(2));
+    guest_return(c);
     return true;
 }
 
-/* The optional effect depends on the actor flags and a signed index into
- * the level's table of 36-byte records. Delay slots leave constants in v0. */
-static bool death_effect_enabled(CPUState *c) {
-    R(4) = MEM_R32(R(17) + 0x2c8);
-    R(2) = 0x00200000;
-    c->budget -= 7;
-    if (!(R(4) & 1))
-        return false;
-    R(2) &= R(4);
-    c->budget -= 3;
-    if (R(2))
-        return false;
-
-    s32 index = (s16)MEM_R16(R(17) + 0x360);
-    u32 records = MEM_R32(0x8008f0c8);
-    R(3) = MEM_R32(records + (u32)index * 36);
-    R(2) = 0x48000000;
-    c->budget -= 19;
-    if (R(3) & 0x90000000)
-        return false;
-    R(2) = 0x00400000;
-    c->budget -= 3;
-    return (R(3) & 0x48000000) != 0;
-}
-
+/* Zero health, install state flags and reset the animation; then, when the actor flags and a
+ * signed index into the level's table of 36-byte records allow it, spawn effects 2..47. Delay
+ * slots leave constants in v0. */
 bool nc_enter_death_state(CPUState *c) {
-    /* Prologue (12), fixed-cost state setter (14) and effect setup (up to 36).
-     * The effect calls can take arbitrary time. Poll each instruction from there. */
-    if (c->budget <= 62)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(4);
-    MEM_W32(R(29) + 0x18, R(31));
-    MEM_W32(R(29) + 0x10, R(16));
-    R(2) = MEM_R32(R(17) + 0x2c8);
-    MEM_W16(R(17) + ACTOR_HEALTH_OFFSET, 0);
-    R(2) |= R(6);
-    R(31) = 0x8004d0f4;
+    bool taken;
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(4));
+    store_word(c, R(29) + 0x18, R(31));
+    store_word(c, R(29) + 0x10, R(16));
+    load_word(c, 2, R(17) + 0x2c8);
+    store_half(c, R(17) + ACTOR_HEALTH_OFFSET, 0);
+    set_reg(c, 2, R(2) | R(6));
     MEM_W32(R(17) + 0x2c8, R(2));
-    c->budget -= 12;
-    nc_call(c, 0x8004d1a0);
+    guest_call(c, 0x8004d1a0, 0x8004d0f4); /* set_actor_state */
 
-    if (death_effect_enabled(c)) {
-        R(2) |= R(4);
-        MEM_W32(R(17) + 0x2c8, R(2));
-        R(16) = 2;
+    load_word(c, 4, R(17) + 0x2c8);
+    guest_nop(c);
+    set_reg(c, 2, R(4) & 1);
+    taken = R(2) == 0;
+    R(2) = 0x00200000;
+    if (guest_branch(c, taken))
+        goto leave;
+    set_reg(c, 2, R(4) & R(2));
+    if (guest_branch(c, R(2) != 0))
+        goto leave;
+    load_signed_half(c, 3, R(17) + 0x360);
+    guest_nop(c);
+    set_reg(c, 2, R(3) << 3);
+    set_reg(c, 2, R(2) + R(3));
+    load_word_hi(c, 3, 0x8008f0c8);
+    set_reg(c, 2, R(2) << 2);
+    set_reg(c, 2, R(2) + R(3));
+    load_word(c, 3, R(2));
+    set_reg(c, 2, 0x90000000);
+    set_reg(c, 2, R(3) & R(2));
+    taken = R(2) != 0;
+    R(2) = 0x48000000;
+    if (guest_branch(c, taken))
+        goto leave;
+    set_reg(c, 2, R(3) & R(2));
+    taken = R(2) == 0;
+    R(2) = 0x00400000;
+    if (guest_branch(c, taken))
+        goto leave;
+
+    set_reg(c, 2, R(4) | R(2));
+    store_word(c, R(17) + 0x2c8, R(2));
+    set_reg(c, 16, 2);
+    set_reg(c, 4, R(17));
+    do {
+        set_reg(c, 5, 17);
+        set_reg(c, 6, 0x00800000);
+        set_reg(c, 6, R(6) | 0x8080);
+        R(7) = R(16);
+        guest_call(c, 0x80058b9c, 0x8004d178);
+        set_reg(c, 16, R(16) + 1);
+        set_reg(c, 2, (s32)R(16) < 48);
+        taken = R(2) != 0;
         R(4) = R(17);
-        c->budget -= 4;
-        bool more;
-        do {
-            R(5) = 17;
-            NC_POLL(c, 1);
-            R(6) = 0x00800000;
-            NC_POLL(c, 1);
-            R(6) |= 0x8080;
-            NC_POLL(c, 1);
-            R(31) = 0x8004d178;
-            R(7) = R(16);
-            NC_POLL(c, 2);
-            nc_call(c, 0x80058b9c);
-            R(16)++;
-            NC_POLL(c, 1);
-            R(2) = (s32)R(16) < 48;
-            NC_POLL(c, 1);
-            more = R(2) != 0;
-            R(4) = R(17);
-            NC_POLL(c, 2);
-        } while (more);
-    }
+    } while (guest_branch(c, taken));
 
-    R(31) = MEM_R32(R(29) + 0x18);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(17) = MEM_R32(R(29) + 0x14);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(16) = MEM_R32(R(29) + 0x10);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(29) += 32;
-    NC_POLL(c, 1);
-    NC_POLL(c, 2);
+leave:
+    guest_leave(c, 32, 0x18, 16, 17, 0x10);
     return true;
 }

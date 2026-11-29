@@ -48,14 +48,16 @@ static bool check_packet(unsigned module, u32 first, const int *budgets, unsigne
     if (getenv("NC_TEST_VERBOSE"))
         fprintf(stderr, "%s\n", name);
     const u32 entry = module == 1 ? 0x8001ff38 : 0x8001ff10;
-    return check_budgets(entry, natives[module - 1], NC_INSN_CYCLES, budgets, count);
+    if (module == 1 && budgets == sweep) /* the others are the same code at other addresses */
+        budgets = dense_budgets(&count);
+    return check_budgets(entry, natives[module - 1], 0, budgets, count);
 }
 
 static bool module_paths(unsigned n) {
     if (!load_stream(n))
         return failed("cannot load the module");
     const u32 graph_debug = n == 1 ? 0x80028372 : 0x8002834a; /* GetGraphDebug's level */
-    static const int some[] = {2, 5, 13, 29, 41, 67, 97, 131, 200, 100000};
+    static const int some[] = {1, 5, 13, 29, 41, 67, 97, 131, 200, 100000};
     bool ok = true;
     for (u32 level = 0; ok && level <= 2; level += 2) {
         MEM_W8(graph_debug, (u8)level);
@@ -83,7 +85,7 @@ static bool rules(void) {
     blank_module();
     current = "rules";
     for (unsigned m = 0; m < 3; m++)
-        if (!declines(natives[m], NC_INSN_CYCLES))
+        if (!declines(natives[m], 0))
             return failed("ran on a low budget");
     /* A flat triangle (F3): the colour three times, the vertex indices, the normal index. */
     fill_packet(0x22000304); /* with the light-source bit */

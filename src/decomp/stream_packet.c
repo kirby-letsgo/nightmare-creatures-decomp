@@ -222,7 +222,7 @@ static unsigned stream_packet_kind(u32 kind) {
 }
 
 static bool stream_unpack_packet(CPUState *c, const StreamPacketLayout *L) {
-    if (c->budget <= NC_INSN_CYCLES)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x20);
     store_word(c, R(29) + 0x10, R(16));

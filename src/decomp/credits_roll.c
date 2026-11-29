@@ -1,5 +1,6 @@
 #include "decomp/cd_load_file.h"
 #include "decomp/credits.h"
+#include "decomp/guest_ops.h"
 #include "decomp/sdk_start.h"
 
 /* The TIM occupies three 320 x 512 strips laid out side by side in VRAM.
@@ -146,17 +147,14 @@ static void show_credits(CPUState *c) {
 }
 
 bool nc_credits_run(CPUState *c) {
-    /* Batch the initial stack saves only if no event can interrupt them. */
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0xb8;
-    MEM_W32(R(29) + 0xb0, R(31));
+    set_reg(c, 29, R(29) - 0xb8);
+    store_word(c, R(29) + 0xb0, R(31));
     for (int reg = 21; reg >= 17; reg--)
-        MEM_W32(R(29) + 0x98 + 4 * (reg - 16), R(reg));
-    R(31) = 0x80018fb8;
+        store_word(c, R(29) + 0x98 + 4 * (reg - 16), R(reg));
     MEM_W32(R(29) + 0x98, R(16));
-    c->budget -= 9;
-    nc_call(c, 0x8002335c);
+    call(c, 0x8002335c, 0x80018fb8);
 
     R(17) = 120;
     call(c, RESET_CALLBACK, 0x80018fc0);
@@ -229,15 +227,13 @@ static void upload_tim_rect(CPUState *c, bool palette) {
 }
 
 bool nc_credits_load_tim(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x48;
-    MEM_W32(R(29) + 0x40, R(31));
-    MEM_W32(R(29) + 0x3c, R(17));
-    R(31) = 0x80018ef8;
+    set_reg(c, 29, R(29) - 0x48);
+    store_word(c, R(29) + 0x40, R(31));
+    store_word(c, R(29) + 0x3c, R(17));
     MEM_W32(R(29) + 0x38, R(16));
-    c->budget -= 5;
-    nc_call(c, 0x80018e28); /* read file into the credits heap */
+    call(c, 0x80018e28, 0x80018ef8); /* read file into the credits heap */
     set_reg(c, 17, R(2));
     set_reg(c, 4, R(17) + 4); /* skip TIM magic */
     R(5) = R(29) + 0x10;
@@ -278,25 +274,23 @@ bool nc_credits_load_file(CPUState *c) {
 /* The credits reader sets the CD location, retries a rejected read up to
  * ten times, then polls completion even if all eleven attempts failed. */
 bool nc_credits_read_sectors(CPUState *c) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x28;
-    MEM_W32(R(29) + 0x1c, R(19));
-    R(19) = R(5); /* destination */
-    R(4) = 2;     /* CdlSetloc */
-    R(5) = R(29) + 0x30;
-    MEM_W32(R(29) + 0x30, R(6));
-    R(6) = 0;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(7); /* byte length */
-    MEM_W32(R(29) + 0x24, R(31));
-    MEM_W32(R(29) + 0x20, R(20));
-    MEM_W32(R(29) + 0x18, R(18));
-    MEM_W32(R(29) + 0x10, R(16));
-    R(31) = 0x80018da8;
+    set_reg(c, 29, R(29) - 0x28);
+    store_word(c, R(29) + 0x1c, R(19));
+    set_reg(c, 19, R(5)); /* destination */
+    set_reg(c, 4, 2);     /* CdlSetloc */
+    set_reg(c, 5, R(29) + 0x30);
+    store_word(c, R(29) + 0x30, R(6));
+    set_reg(c, 6, 0);
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(7)); /* byte length */
+    store_word(c, R(29) + 0x24, R(31));
+    store_word(c, R(29) + 0x20, R(20));
+    store_word(c, R(29) + 0x18, R(18));
+    store_word(c, R(29) + 0x10, R(16));
     MEM_W32(R(29) + 0x34, R(7));
-    c->budget -= 15;
-    nc_call(c, 0x80020210); /* CdControlB */
+    call(c, 0x80020210, 0x80018da8); /* CdControlB */
 
     const bool positioned = R(2) != 0;
     R(4) = R(17) + 2047;
@@ -351,17 +345,15 @@ bool nc_credits_read_sectors(CPUState *c) {
 /* Give both pad ports their receive buffers, start polling, and sample the
  * credits skip buttons once after the first VBlank. */
 bool nc_credits_init_pad(CPUState *c) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(4) = 0x80024ca4;
-    R(5) = 0x22;
-    R(6) = R(4) + 0x22;
-    R(31) = 0x80018d1c;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    set_address(c, 4, 0x80024ca4);
+    set_reg(c, 5, 0x22);
+    set_reg(c, 6, R(4) + 0x22);
     R(7) = 0x22;
-    c->budget -= 8;
-    nc_call(c, 0x8001a324);          /* InitPAD */
+    call(c, 0x8001a324, 0x80018d1c); /* InitPAD */
     call(c, 0x8001a38c, 0x80018d24); /* StartPAD */
     R(4) = 0;
     call(c, 0x8001a2ac, 0x80018d2c); /* ChangeClearPad */
@@ -377,13 +369,11 @@ bool nc_credits_init_pad(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80018d5c;
-    c->budget -= 4;
-    nc_call(c, 0x8001a28c);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call(c, 0x8001a28c, 0x80018d5c);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -391,15 +381,13 @@ bool nc_credits_stop_pad(CPUState *c) {
 }
 
 bool nc_credits_play_track(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(16));
-    MEM_W32(R(29) + 0x14, R(31));
-    R(31) = 0x80019378;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(16));
+    store_word(c, R(29) + 0x14, R(31));
     R(16) = R(4);
-    c->budget -= 5;
-    nc_call(c, 0x8001935c);
+    call(c, 0x8001935c, 0x80019378);
 
     /* Save the selected track in the two-word track list, then choose the
      * CdPlay mode. Tracks 11 through 25 use mode 1. */
@@ -425,15 +413,13 @@ bool nc_credits_play_track(CPUState *c) {
 
 /* Silence both CD channels, then clear both entries of the track list. */
 bool nc_credits_reset_music(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    R(4) = 0;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80019340;
+    set_reg(c, 29, R(29) - 0x18);
+    set_reg(c, 4, 0);
+    store_word(c, R(29) + 0x10, R(31));
     R(5) = 0;
-    c->budget -= 5;
-    nc_call(c, CD_VOLUME);
+    call(c, CD_VOLUME, 0x80019340);
     MEM_W32(R(28) + 0x34, 0);
     NC_POLL(c, NC_INSN_CYCLES);
     set_reg(c, 1, 0x80020000);

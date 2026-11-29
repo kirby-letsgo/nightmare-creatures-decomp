@@ -60,23 +60,29 @@ static bool hit_refills(void) {
         MEM_W32(actor + 0x2c8, 0x84002000 | (role == 2));
         for (unsigned k = 0; k < sizeof kinds / sizeof kinds[0]; ++k) {
             cpu.r[5] = kinds[k];
-            cpu.budget = k & 1 ? 38 : 4096;
-            const u16 flags = 0x81e3 ^ (k << 4);
-            MEM_W16(0x800cbff8, flags);
-            MEM_W16(0x800cbffe, 777);
-            MEM_W16(ADDR_ADRENALINE, 9);
-            bool refill = role != 2 && kinds[k] != 40 && kinds[k] != 41;
-            if (!compare(cpu, 0x80052b80, nc_refill_hit_adrenaline, 37) ||
-                MEM_R16(ADDR_ADRENALINE) != (refill ? 256 : 9) ||
-                MEM_R16(0x800cbff8) != (refill ? flags & ~0x60u : flags) ||
-                MEM_R16(0x800cbffe) != (refill ? 0 : 777))
-                return false;
+            /* Every budget up to past the longest path (38 cycles), then an unhurried one. */
+            for (int budget = 1; budget <= 41; ++budget) {
+                cpu.budget = budget <= 40 ? budget : 4096;
+                const u16 flags = 0x81e3 ^ (k << 4);
+                MEM_W16(0x800cbff8, flags);
+                MEM_W16(0x800cbffe, 777);
+                MEM_W16(ADDR_ADRENALINE, 9);
+                bool refill = role != 2 && kinds[k] != 40 && kinds[k] != 41;
+                if (!compare(cpu, 0x80052b80, nc_refill_hit_adrenaline, 0) ||
+                    MEM_R16(ADDR_ADRENALINE) != (refill ? 256 : 9) ||
+                    MEM_R16(0x800cbff8) != (refill ? flags & ~0x60u : flags) ||
+                    MEM_R16(0x800cbffe) != (refill ? 0 : 777))
+                    return false;
+            }
         }
     }
-    cpu.budget = 12;
-    MEM_W16(0x800cbffe, 0x1234);
-    MEM_W16(0x800cbff8, 0xffff);
-    return compare(cpu, 0x800562a0, nc_clear_adrenaline_hud, 11);
+    for (cpu.budget = 1; cpu.budget <= 13; ++cpu.budget) {
+        MEM_W16(0x800cbffe, 0x1234);
+        MEM_W16(0x800cbff8, 0xffff);
+        if (!compare(cpu, 0x800562a0, nc_clear_adrenaline_hud, 0))
+            return false;
+    }
+    return true;
 }
 
 int main(int argc, char **argv) {

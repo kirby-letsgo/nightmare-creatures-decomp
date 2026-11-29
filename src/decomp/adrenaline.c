@@ -1,4 +1,5 @@
 #include "decomp/adrenaline.h"
+#include "decomp/guest_ops.h"
 #include "port/game_vars.h"
 #include "port/patches.h"
 
@@ -101,48 +102,41 @@ bool nc_update_adrenaline(CPUState *c) {
 
 /* The same HUD reset is also called directly by the gauge update. */
 bool nc_clear_adrenaline_hud(CPUState *c) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R16(HUD_FLAGS);
-    R(1) = 0x800d0000;
-    MEM_W16(HUD_COUNTER, 0);
-    R(2) &= 0xff9f;
-    MEM_W16(HUD_FLAGS, R(2));
-    c->budget -= 11;
+    set_reg(c, 2, guest_hi(HUD_FLAGS));
+    load_half(c, 2, HUD_FLAGS);
+    store_half_at(c, HUD_COUNTER, 0);
+    set_reg(c, 2, R(2) & 0xff9f);
+    store_half_at(c, HUD_FLAGS, R(2));
+    guest_return(c);
     return true;
 }
 
 /* US 80052B80. An absent actor is eligible for the reward. The player
  * and hit kinds 40 and 41 skip it, keeping the HUD and meter intact. */
 bool nc_refill_hit_adrenaline(CPUState *c) {
-    if (c->budget <= 37)
+    if (c->budget <= 0)
         return false;
-    const u32 actor = R(4), kind = R(5);
-    R(29) -= 24;
+    set_reg(c, 29, R(29) - 24);
+    const bool absent = R(4) == 0;
     MEM_W32(R(29) + 16, R(31));
-    c->budget -= 3;
-    if (actor) {
-        R(2) = MEM_R32(actor + 0x2c8) & 1;
-        c->budget -= 7;
+    if (!guest_branch(c, absent)) {
+        load_word(c, 2, R(4) + 0x2c8);
+        guest_nop(c);
+        set_reg(c, 2, R(2) & 1);
+        if (guest_branch(c, R(2) != 0)) /* the player */
+            goto leave;
     }
-    if (!actor || !R(2)) {
-        R(2) = 40; /* Delay slot of the comparison with kind 41. */
-        c->budget -= 3;
-        if (kind != 41) {
-            c->budget -= 2;
-            if (kind != 40) {
-                R(31) = 0x80052bbc;
-                c->budget -= 2;
-                nc_clear_adrenaline_hud(c);
-                R(2) = 256;
-                R(1) = 0x800d0000;
-                MEM_W16(ADDR_ADRENALINE, R(2));
-                c->budget -= 3;
-            }
-        }
-    }
-    R(31) = MEM_R32(R(29) + 16);
-    R(29) += 24;
-    c->budget -= 6;
+    set_reg(c, 2, 41);
+    const bool kind_41 = R(5) == R(2);
+    R(2) = 40;
+    if (guest_branch(c, kind_41) || guest_branch(c, R(5) == R(2)))
+        goto leave;
+    guest_call(c, 0x800562a0, 0x80052bbc); /* clear the HUD */
+    set_reg(c, 2, 256);
+    store_half_at(c, ADDR_ADRENALINE, R(2));
+leave:
+    guest_leave_ra(c, 24, 16);
     return true;
 }

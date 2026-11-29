@@ -3,6 +3,7 @@
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/interp.h"
+#include "test_clock.h"
 #include <stdio.h>
 
 typedef struct Call {
@@ -53,19 +54,30 @@ static bool compare(u32 entry, bool (*routine)(CPUState *), int threshold,
     if (routine(&native) || memcmp(&initial, &native, sizeof native) ||
         memcmp(before, nc_ram, sizeof before))
         return false;
-    native.budget = initial.budget = 4096;
-    if (!routine(&native) || count != expected_calls)
-        return false;
-    Call expected[5];
-    memcpy(expected, calls, sizeof expected);
-    memcpy(after, nc_ram, sizeof after);
-    memcpy(nc_ram, before, sizeof before);
-    count = 0;
-    memset(calls, 0, sizeof calls);
-    CPUState guest = initial;
-    interp_call(&guest, entry);
-    return count == expected_calls && !memcmp(expected, calls, sizeof expected) &&
-           !memcmp(&native, &guest, sizeof guest) && !memcmp(nc_ram, after, sizeof after);
+    /* Every budget up to past the routine's own instructions, then an unhurried one. */
+    static StateIO clock;
+    for (int budget = 1; budget <= 41; budget++) {
+        initial.budget = budget <= 40 ? budget : 4096;
+        native = initial;
+        count = 0;
+        memset(calls, 0, sizeof calls);
+        save_clock(&clock);
+        if (!routine(&native) || count != expected_calls)
+            return false;
+        Call expected[5];
+        memcpy(expected, calls, sizeof expected);
+        memcpy(after, nc_ram, sizeof after);
+        if (!restore_clock(&clock))
+            return false;
+        count = 0;
+        memset(calls, 0, sizeof calls);
+        CPUState guest = initial;
+        interp_call(&guest, entry);
+        if (count != expected_calls || memcmp(expected, calls, sizeof expected) ||
+            memcmp(&native, &guest, sizeof guest) || memcmp(nc_ram, after, sizeof after))
+            return false;
+    }
+    return true;
 }
 
 int main(int argc, char **argv) {
@@ -78,8 +90,8 @@ int main(int argc, char **argv) {
     ExecInfo exe;
     if (!disc_open(argv[1]) || !exe_load("cdrom:\\CREDITS.EXE;1", &exe))
         return 1;
-    bool ok = compare(0x80018cfc, nc_credits_init_pad, 8, 5) &&
-              compare(0x80018d4c, nc_credits_stop_pad, 4, 1);
+    bool ok = compare(0x80018cfc, nc_credits_init_pad, 0, 5) &&
+              compare(0x80018d4c, nc_credits_stop_pad, 0, 1);
     disc_close();
     return ok ? 0 : 1;
 }

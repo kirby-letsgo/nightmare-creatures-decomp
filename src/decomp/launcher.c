@@ -7,6 +7,7 @@
 #include "decomp/cd_read_retry.h"
 #include "decomp/cd_read_sync.h"
 #include "decomp/cd_state.h"
+#include "decomp/guest_ops.h"
 #include "decomp/interrupt_dispatch.h"
 #include "decomp/sdk_formatter.h"
 #include "decomp/vblank_wait.h"
@@ -91,7 +92,7 @@ static void call_launcher_service(CPUState *c, u32 address, u32 resume) {
 /* Psy-Q startup clears BSS before it has a stack, then uses the area
  * between BSS and the reserved stack for the BIOS heap. */
 bool nc_launcher_startup(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, 0x80010000);
     set_reg(c, 2, R(2) + 0x5b78);
@@ -203,19 +204,19 @@ bool nc_launcher_format_output(CPUState *c) {
 
 /* The SDK indexes its character-class table with the low byte of the argument. */
 bool nc_launcher_convert_case(CPUState *c, bool upper) {
-    if (c->budget <= NC_LOAD_CYCLES + 11)
+    if (c->budget <= 0)
         return false;
-    R(3) = R(4);
-    R(1) = 0x80010000u + (R(4) & 0xff);
-    c->budget -= 4;
-    u32 flags = MEM_R8(R(1) + 0x56bd);
-    c->budget -= NC_LOAD_CYCLES + 4;
-    if (flags & (upper ? 2u : 1u)) {
-        R(3) = upper ? R(4) - 32 : R(4) + 32;
-        c->budget--;
-    }
+    set_reg(c, 3, R(4));
+    set_reg(c, 2, R(3) & 0xff);
+    set_reg(c, 1, guest_hi(0x800156bd));
+    set_reg(c, 1, R(1) + R(2));
+    load_byte(c, 2, R(1) + 0x56bd);
+    guest_nop(c);
+    set_reg(c, 2, R(2) & (upper ? 2u : 1u));
+    if (!guest_branch(c, R(2) == 0))
+        set_reg(c, 3, upper ? R(4) - 32 : R(4) + 32);
     R(2) = R(3) & 0xff;
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
@@ -235,7 +236,7 @@ bool nc_launcher_switch_stack(CPUState *c) {
 /* Resident launcher main. Returning overlays select the next executable by
  * writing its index into the shared record at offset 0x24. */
 bool nc_launcher_run_modules(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     R(29) -= 0x18;
     NC_POLL(c, 1);
@@ -334,7 +335,7 @@ static void set_record_byte(CPUState *c, u32 offset, u8 value) {
 /* Initialize the shared record before the PSX.EXE handoff. The guest
  * reloads its pointer between byte stores and leaves several gaps intact. */
 bool nc_launcher_init_shared_record(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_record_pointer(c, 2);
     NC_POLL(c, 1);
@@ -395,32 +396,25 @@ bool nc_launcher_init_shared_record(CPUState *c) {
 /* The linker encoded a zero callback count in both SN runtime tables.
  * __main sets the guard on first use. The destructor entry only reads it. */
 bool nc_launcher_global_callbacks(CPUState *c, bool constructors) {
-    if (c->budget <= 30)
+    if (c->budget <= 0)
         return false;
-    R(8) = MEM_R32(0x800145f4);
-    R(29) -= 16;
-    MEM_W32(R(29) + 4, R(16));
-    MEM_W32(R(29) + 8, R(17));
-    MEM_W32(R(29) + 12, R(31));
-    bool initialized = R(8) != 0;
-    int cycles = 22;
+    load_word_hi(c, 8, 0x800145f4);
+    set_reg(c, 29, R(29) - 16);
+    store_word(c, R(29) + 4, R(16));
+    store_word(c, R(29) + 8, R(17));
+    store_word(c, R(29) + 12, R(31));
+    const bool initialized = R(8) != 0;
     if (constructors)
-        R(8) = 1;
-    if (constructors != initialized) {
-        if (constructors) {
-            R(1) = 0x80010000;
-            MEM_W32(0x800145f4, R(8));
-            cycles += 2;
-        }
-        R(16) = 0x80010000;
-        R(17) = 0;
-        cycles += 6;
+        R(8) = 1; /* delay slot of the guard branch */
+    if (!guest_branch(c, constructors == initialized)) {
+        if (constructors)
+            store_word_at(c, 0x800145f4, R(8));
+        set_address(c, 16, 0x80010000);
+        set_reg(c, 17, 0);
+        set_reg(c, 17, R(17));
+        guest_branch(c, true); /* the linker's callback count is zero */
     }
-    R(31) = MEM_R32(R(29) + 12);
-    R(17) = MEM_R32(R(29) + 8);
-    R(16) = MEM_R32(R(29) + 4);
-    R(29) += 16;
-    c->budget -= cycles;
+    guest_leave(c, 16, 12, 16, 17, 4);
     return true;
 }
 

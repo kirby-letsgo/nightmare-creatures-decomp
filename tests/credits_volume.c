@@ -1,3 +1,4 @@
+#include "credits_compare.h"
 #include "decomp/credits.h"
 #include "port/disc.h"
 #include "port/exe.h"
@@ -6,6 +7,19 @@
 
 static u8 initial_ram[RAM_SIZE], guest_ram[RAM_SIZE];
 static u8 initial_scratch[SCRATCH_SIZE], guest_scratch[SCRATCH_SIZE];
+
+/* Every budget from 1 to past the routine's own instructions, around the SPU call. */
+static bool check_budgets(CPUState initial, u16 control) {
+    const u32 spu = 0x1f801c00;
+    memcpy(nc_ram, initial_ram, sizeof initial_ram);
+    memcpy(nc_scratch, initial_scratch, sizeof initial_scratch);
+    for (initial.budget = 1; initial.budget <= 40; initial.budget++) {
+        MEM_W16(spu + 0x1aa, control);
+        if (!compare(initial, 0x800192e4, nc_credits_set_cd_volume, 0))
+            return false;
+    }
+    return true;
+}
 
 static bool check(u32 left, u32 right, u16 control, u32 sp) {
     const u32 spu = 0x1f801c00;
@@ -16,7 +30,7 @@ static bool check(u32 left, u32 right, u16 control, u32 sp) {
     initial.r[5] = right;
     initial.r[29] = sp;
     initial.r[31] = 0x80010000;
-    initial.budget = 14;
+    initial.budget = 0;
     memset(nc_fast_ptr(sp - 0x50), 0xa5, 0x60);
     memcpy(initial_ram, nc_ram, sizeof initial_ram);
     memcpy(initial_scratch, nc_scratch, sizeof initial_scratch);
@@ -50,7 +64,7 @@ static bool check(u32 left, u32 right, u16 control, u32 sp) {
            !memcmp(nc_ram, guest_ram, sizeof guest_ram) &&
            !memcmp(nc_scratch, guest_scratch, sizeof guest_scratch) &&
            cd_left == MEM_R16(spu + 0x1b0) && cd_right == MEM_R16(spu + 0x1b2) &&
-           cd_control == MEM_R16(spu + 0x1aa);
+           cd_control == MEM_R16(spu + 0x1aa) && check_budgets(initial, control);
 }
 
 int main(int argc, char **argv) {

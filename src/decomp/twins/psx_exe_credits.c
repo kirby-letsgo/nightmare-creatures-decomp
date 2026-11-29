@@ -8,44 +8,54 @@
 
 #include "decomp/credits.h"
 
+#include "decomp/guest_ops.h"
+
 #include "decomp/heap.h"
 
 #include "decomp/shared_record.h"
 
-/* CREDITS.EXE 80018C8C. The display loop polls the first InitPAD buffer
- * after VSync. With an event due, let the generated code poll at each
- * original instruction so the pad packet can change during the read. */
+/* CREDITS.EXE 80018C8C. The display loop polls the first InitPAD buffer after VSync. Each
+ * instruction polls as on the disc, so the pad packet can change during the read. */
 bool nc_credits_skip_input__psx_exe_80019938(CPUState *c) {
-    if (c->budget <= 34)
+    if (c->budget <= 0)
         return false;
-
-    const u32 packet = 0x80027C84;
+    bool taken;
+    set_address(c, 2, 0x80027c84);
+    load_byte(c, 2, R(2));
+    set_reg(c, 3, 0xff);
+    set_reg(c, 2, R(2) & 0xff);
+    taken = R(2) == R(3);
     R(2) = 0;
-    R(3) = 0xff;
-    c->budget -= 11; /* status check, including the common jr and delay slot */
-    if (MEM_R8(packet) == 0xff)
-        return true;
-
-    const u16 pressed = (u16)~MEM_R16(packet + 2);
-    const u32 type = MEM_R8(packet + 1) >> 4;
-    R(4) = pressed;
-    R(3) = type;
-    c->budget -= 14;
-    if (type != 4) {
-        c->budget -= 2;
-        if (type != 7)
-            return true;
+    if (guest_branch(c, taken)) /* no controller */
+        goto done;
+    set_reg(c, 2, guest_hi(0x80027c86));
+    load_half(c, 2, 0x80027c86);
+    set_reg(c, 3, guest_hi(0x80027c85));
+    load_byte(c, 3, 0x80027c85);
+    set_reg(c, 2, ~R(2));
+    set_reg(c, 4, R(2) & 0xffff);
+    set_reg(c, 3, R(3) >> 4);
+    set_reg(c, 2, 4);
+    taken = R(3) == R(2);
+    R(2) = 7;
+    if (!guest_branch(c, taken)) {
+        taken = R(3) != R(2);
+        R(2) = 0;
+        if (guest_branch(c, taken)) /* neither digital nor analog */
+            goto done;
     }
-
+    set_reg(c, 2, R(4) & 0x4000); /* Cross */
+    taken = R(2) != 0;
     R(2) = 1;
-    c->budget -= 3;
-    if (pressed & 0x4000) /* Cross */
-        return true;
-    c->budget -= 3;
-    if (pressed & 0x0008) /* Start */
-        return true;
-
-    R(2) = 0;
-    c->budget--;
+    if (guest_branch(c, taken))
+        goto done;
+    set_reg(c, 2, R(4) & 0x0008); /* Start */
+    taken = R(2) != 0;
+    R(2) = 1;
+    if (guest_branch(c, taken))
+        goto done;
+    set_reg(c, 2, 0);
+done:
+    guest_return(c);
     return true;
 }

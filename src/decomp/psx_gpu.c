@@ -1,5 +1,6 @@
 #include "decomp/psx_gpu.h"
 #include "decomp/gte_patch.h"
+#include "decomp/guest_ops.h"
 #include "decomp/sdk_gpu.h"
 
 /* PSX.EXE links the same libgpu as CREDITS.EXE, its code 0x1558 bytes later. */
@@ -152,13 +153,15 @@ bool nc_psx_gpu_control_byte(CPUState *c) {
 }
 
 bool nc_psx_set_geom_offset(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(4) <<= 16;
-    R(5) <<= 16;
+    set_reg(c, 4, R(4) << 16);
+    set_reg(c, 5, R(5) << 16);
     gte_write_ctrl(c, 24, R(4));
+    NC_POLL(c, NC_INSN_CYCLES);
     gte_write_ctrl(c, 25, R(5));
-    c->budget -= 6;
+    NC_POLL(c, NC_INSN_CYCLES);
+    guest_return(c);
     return true;
 }
 

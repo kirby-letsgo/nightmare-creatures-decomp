@@ -314,16 +314,16 @@ static bool check_attack_parts(bool disc) {
             u32 want = slot == 18 || slot == 20 ? first : slot == 19 || slot == 21 ? second : 0;
             if (!nc_attack_part(&native) || native.r[2] != want)
                 return false;
-            if (disc) {
-                CPUState guest = c;
-                interp_call(&guest, 0x80041540);
-                if (memcmp(&guest, &native, sizeof guest)) {
-                    fprintf(stderr, "attack part %u: budget %d/%d\n", slot, guest.budget,
-                            native.budget);
+            /* Every budget up to past the longest path (14 cycles). */
+            for (int budget = 1; disc && budget <= 16; budget++) {
+                CPUState low = c;
+                low.budget = budget;
+                if (!compare(low, 0x80041540, nc_attack_part, 0) || nc_cpu.r[2] != want) {
+                    fprintf(stderr, "attack part %u: budget %d\n", slot, budget);
                     return false;
                 }
             }
-            c.budget -= native.budget;
+            c.budget = 0;
             CPUState cutoff = c;
             if (nc_attack_part(&cutoff) || memcmp(&c, &cutoff, sizeof c))
                 return false;
@@ -375,13 +375,13 @@ static bool check_actor_noninteractive(bool disc) {
         initial.r[31] = 0;
         MEM_W32(actor + 0x2c8, cases[i]);
 
-        initial.budget = 17;
+        initial.budget = 0;
         CPUState native = initial;
         if (nc_mark_actor_noninteractive(&native) || memcmp(&native, &initial, sizeof native) ||
             MEM_R32(actor + 0x2c8) != cases[i])
             return false;
 
-        initial.budget++;
+        initial.budget = 18;
         native = initial;
         const bool protected = (cases[i] & 0x4000) && !(cases[i] & 0x02000000);
         const u32 expected_flags = protected ? cases[i] : cases[i] | 0x00200000;
@@ -391,12 +391,13 @@ static bool check_actor_noninteractive(bool disc) {
             native.r[29] != initial.r[29] || native.budget != initial.budget - cycles)
             return false;
 
-        if (disc) {
+        /* Every budget up to past the longest path (17 cycles). */
+        for (initial.budget = 1; disc && initial.budget <= 19; initial.budget++) {
             MEM_W32(actor + 0x2c8, cases[i]);
-            CPUState guest = initial;
-            interp_call(&guest, 0x80034D2C);
-            if (memcmp(&guest, &native, sizeof guest) || MEM_R32(actor + 0x2c8) != expected_flags) {
-                fprintf(stderr, "actor flag mismatch: input %08x\n", cases[i]);
+            if (!compare(initial, 0x80034D2C, nc_mark_actor_noninteractive, 0) ||
+                MEM_R32(actor + 0x2c8) != expected_flags) {
+                fprintf(stderr, "actor flag mismatch: input %08x, budget %d\n", cases[i],
+                        initial.budget);
                 return false;
             }
         }

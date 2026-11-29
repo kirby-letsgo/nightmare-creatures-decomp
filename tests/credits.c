@@ -1,4 +1,5 @@
 #include "decomp/credits.h"
+#include "credits_compare.h"
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/interp.h"
@@ -25,23 +26,22 @@ static bool check_input(u8 status, u8 id, u16 buttons, bool use_disc) {
     initial.hi = 11;
     initial.lo = 22;
     initial.r[31] = 0x80010000;
-    initial.budget = 34;
+    initial.budget = 0;
     CPUState native = initial;
     if (nc_credits_skip_input(&native) || memcmp(&native, &initial, sizeof initial) ||
         !memory_unchanged())
         return false;
 
-    native.budget = ++initial.budget;
+    native.budget = initial.budget = 35;
     const bool supported = (id >> 4) == 4 || (id >> 4) == 7;
     const bool skip = status != 0xff && supported && (~buttons & 0x4008);
     if (!nc_credits_skip_input(&native) || native.r[2] != (u32)skip || !memory_unchanged())
         return false;
-    if (use_disc) {
-        CPUState guest = initial;
-        interp_call(&guest, 0x80018C8C);
-        if (memcmp(&guest, &native, sizeof guest) || !memory_unchanged()) {
-            fprintf(stderr, "pad %02x/%02x/%04x, guest/native budget %d/%d\n", status, id, buttons,
-                    guest.budget, native.budget);
+    /* Every budget up to the longest path, so each instruction's poll is compared. */
+    for (initial.budget = 1; use_disc && initial.budget <= 36; initial.budget++) {
+        if (!compare(initial, 0x80018C8C, nc_credits_skip_input, 0) || nc_cpu.r[2] != (u32)skip ||
+            !memory_unchanged()) {
+            fprintf(stderr, "pad %02x/%02x/%04x, budget %d\n", status, id, buttons, initial.budget);
             return false;
         }
     }

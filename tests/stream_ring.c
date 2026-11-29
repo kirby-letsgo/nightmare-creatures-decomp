@@ -7,6 +7,7 @@
 #include "jump_context.h"
 #include "port/disc.h"
 #include "port/exe.h"
+#include "test_clock.h"
 
 #include <stdio.h>
 
@@ -57,16 +58,16 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* the largest budget the routine declines */
 } routines[] = {
-    {"StSetRing", set_ring_w, 2},
-    {"StClearRing", clear_ring_w, 5},
-    {"CdRead2", read2_w, 7},
-    {"StGetBackloc", get_backloc_w, 9},
-    {"StSetStream", set_stream_w, 10},
-    {"StFreeRing", free_ring_w, 2},
-    {"init_ring_status", init_ring_status_w, 1},
-    {"StGetNext", get_next_w, 1},
-    {"StSetMask", set_mask_w, 2},
-    {"StCdInterrupt", cd_interrupt_w, 8},
+    {"StSetRing", set_ring_w, 0},
+    {"StClearRing", clear_ring_w, 0},
+    {"CdRead2", read2_w, 0},
+    {"StGetBackloc", get_backloc_w, 0},
+    {"StSetStream", set_stream_w, 0},
+    {"StFreeRing", free_ring_w, 0},
+    {"init_ring_status", init_ring_status_w, 0},
+    {"StGetNext", get_next_w, 0},
+    {"StSetMask", set_mask_w, 0},
+    {"StCdInterrupt", cd_interrupt_w, 0},
 };
 
 static bool declines(bool (*routine)(CPUState *), int threshold) {
@@ -184,14 +185,6 @@ static u32 entry_of(unsigned routine) {
     return entries[routine];
 }
 
-static bool check(const char *what, unsigned routine, CPUState state) {
-    bool ok =
-        compare(state, entry_of(routine), routines[routine].routine, routines[routine].threshold);
-    if (!ok)
-        fprintf(stderr, "%s: %s differs from the disc\n", routines[routine].name, what);
-    return ok;
-}
-
 enum {
     SET_RING,
     CLEAR_RING,
@@ -204,6 +197,26 @@ enum {
     SET_MASK,
     INTERRUPT
 };
+
+/* Every budget from 1 to past the routine's own instructions, each from the same machine, then
+ * the case's own budget (whose result later checks read). */
+static bool check(const char *what, unsigned routine, CPUState state) {
+    static StateIO base;
+    save_clock(&base);
+    bool ok = true;
+    const int last = routine == INTERRUPT ? 260 : 100;
+    for (int budget = 1; ok && budget <= last; budget++) {
+        CPUState low = state;
+        low.budget = budget;
+        ok = restore_clock(&base) && compare(low, entry_of(routine), routines[routine].routine,
+                                             routines[routine].threshold);
+    }
+    ok = ok && restore_clock(&base) &&
+         compare(state, entry_of(routine), routines[routine].routine, routines[routine].threshold);
+    if (!ok)
+        fprintf(stderr, "%s: %s differs from the disc\n", routines[routine].name, what);
+    return ok;
+}
 
 static bool check_setup_routines(void) {
     const StreamRingLayout *l = layout;

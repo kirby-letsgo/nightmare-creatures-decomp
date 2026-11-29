@@ -23,6 +23,7 @@
 #include "decomp/display_buffers.h"
 #include "decomp/frame_timer.h"
 #include "decomp/gte_patch.h"
+#include "decomp/guest_ops.h"
 #include "decomp/heap.h"
 #include "decomp/interrupt_dispatch.h"
 #include "decomp/interrupt_driver.h"
@@ -52,6 +53,7 @@
 #include "decomp/vsync.h"
 #include "port/recomp.h"
 
+void call__credits_roll__psx2_exe(CPUState *c, u32 target, u32 resume);
 bool upload_clut__credits_sdk__psx2_exe(CPUState *c, u32 width, u32 entry);
 void read_spu_dma_mode__credits_sdk__psx2_exe(CPUState *c);
 bool nc_credits_empty_hook__psx2_exe_8006A914(CPUState *c);

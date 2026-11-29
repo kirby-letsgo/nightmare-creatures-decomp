@@ -74,11 +74,9 @@ static void ring_slot(CPUState *c, unsigned reg, unsigned base_reg, const Stream
 }
 
 bool nc_stream_set_mask(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(1) = guest_hi(l->mask_mode);
-    MEM_W32(l->mask_mode, R(4));
-    c->budget -= 2;
+    store_word_at(c, l->mask_mode, R(4));
     store_word_at(c, l->start_frame, R(5));
     store_word_at(c, l->end_frame, R(6));
     guest_return(c);
@@ -86,10 +84,9 @@ bool nc_stream_set_mask(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_init_ring_status(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 8;
-    c->budget--;
+    set_reg(c, 29, R(29) - 8);
     bool none = R(5) == 0;
     R(6) = 0;
     if (!guest_branch(c, none)) {
@@ -107,11 +104,10 @@ bool nc_stream_init_ring_status(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_set_ring(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 2;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
     store_word_at(c, l->ring_base, R(4));
     store_word_at(c, l->ring_size, R(5));
     guest_call(c, l->clear_ring, l->set_ring + 0x20);
@@ -120,12 +116,10 @@ bool nc_stream_set_ring(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_clear_ring(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    R(5) = guest_hi(l->ring_size);
-    R(5) = MEM_R32(l->ring_size);
-    c->budget -= 5;
+    set_reg(c, 29, R(29) - 0x18);
+    load_word_hi(c, 5, l->ring_size);
     store_word(c, R(29) + 0x10, R(31));
     store_word_at(c, l->read_index, 0);
     store_word_at(c, l->ready_index, 0);
@@ -141,16 +135,15 @@ bool nc_stream_clear_ring(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_read2(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 7)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x20;
-    MEM_W32(R(29) + 0x18, R(16));
-    R(16) = R(4);
-    R(4) = 14; /* CdlSetmode */
-    R(5) = R(29) + 0x10;
-    R(6) = 0;
-    MEM_W32(R(29) + 0x1c, R(31));
-    c->budget -= 7;
+    set_reg(c, 29, R(29) - 0x20);
+    store_word(c, R(29) + 0x18, R(16));
+    set_reg(c, 16, R(4));
+    set_reg(c, 4, 14); /* CdlSetmode */
+    set_reg(c, 5, R(29) + 0x10);
+    set_reg(c, 6, 0);
+    store_word(c, R(29) + 0x1c, R(31));
     MEM_W8(R(29) + 0x10, (u8)R(16));
     guest_call(c, l->control, l->read2 + 0x24);
     set_reg(c, 2, R(16) & 0x100);
@@ -179,17 +172,15 @@ bool nc_stream_read2(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_get_backloc(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    R(2) = guest_hi(l->read2_mode);
-    R(2) = MEM_R32(l->read2_mode);
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
+    load_word_hi(c, 2, l->read2_mode);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(16));
+    set_reg(c, 16, R(4));
     bool busy = R(2) != 0;
     MEM_W32(R(29) + 0x14, R(31));
-    c->budget -= 9;
-    if (!busy) {
+    if (!guest_branch(c, busy)) {
         set_address(c, 4, l->last_pos);
         guest_call(c, l->pos_to_int, l->get_backloc + 0x2c);
         set_reg(c, 4, R(2) + 1);
@@ -205,17 +196,16 @@ bool nc_stream_get_backloc(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_set_stream(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x20;
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(7);
-    MEM_W32(R(29) + 0x18, R(18));
-    R(18) = MEM_R32(R(29) + 0x30);
-    MEM_W32(R(29) + 0x1c, R(31));
-    c->budget -= 10;
+    set_reg(c, 29, R(29) - 0x20);
+    store_word(c, R(29) + 0x10, R(16));
+    set_reg(c, 16, R(4));
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(7));
+    store_word(c, R(29) + 0x18, R(18));
+    load_word(c, 18, R(29) + 0x30);
+    store_word(c, R(29) + 0x1c, R(31));
     R(4) = 1;
     guest_call(c, l->set_mask, l->set_stream + 0x28);
     set_reg(c, 16, R(16) & 1);
@@ -232,11 +222,10 @@ bool nc_stream_set_stream(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_free_ring(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(5) = 0x82080000;
-    R(5) |= 0x2083;
-    c->budget -= 2;
+    set_reg(c, 5, 0x82080000);
+    set_reg(c, 5, R(5) | 0x2083);
     load_word_hi(c, 2, l->ring_size);
     load_word_hi(c, 6, l->ring_base);
     set_reg(c, 2, R(2) << 5);
@@ -288,10 +277,9 @@ bool nc_stream_free_ring(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_get_next(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
-    R(7) = R(4);
-    c->budget--;
+    set_reg(c, 7, R(4));
     load_word_hi(c, 2, l->read_index);
     load_word_hi(c, 3, l->ring_base);
     set_reg(c, 2, R(2) << 5);
@@ -791,16 +779,14 @@ static void receive_sector(CPUState *c, const StreamRingLayout *l) {
 }
 
 bool nc_stream_cd_interrupt(CPUState *c, const StreamRingLayout *l) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x40;
-    R(2) = guest_hi(l->end_flag);
-    R(2) = MEM_R32(l->end_flag);
-    R(4) = 1;
+    set_reg(c, 29, R(29) - 0x40);
+    load_word_hi(c, 2, l->end_flag);
+    set_reg(c, 4, 1);
     bool ended = R(2) == R(4);
     MEM_W32(R(29) + 0x38, R(31));
-    c->budget -= 8;
-    if (!ended) {
+    if (!guest_branch(c, ended)) {
         bool busy = false;
         load_word_hi(c, 2, l->rgb24);
         guest_nop(c);

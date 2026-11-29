@@ -93,10 +93,10 @@ enum {
 
 /* The memory card driver's patch: a jump to the code that follows it. */
 bool nc_psx_card_patch_jump__psx2_exe_800815B0(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(2) = 0x800815c4;
-    c->budget -= 4;
+    set_address(c, 2, 0x800815c4);
+    guest_branch(c, true); /* jr v0 and its delay slot */
     nc_jump(c, R(2));
     return true;
 }
@@ -104,7 +104,7 @@ bool nc_psx_card_patch_jump__psx2_exe_800815B0(CPUState *c) {
 /* With the controller and memory card interrupt enabled (base v1, normally I/O), wait for
  * JOY_STAT bit 7 to clear and continue at the first entry of the driver's table. */
 bool nc_psx_card_wait_ack__psx2_exe_800815C4(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     load_word(c, 2, R(3) + 0x1074);
     guest_nop(c);

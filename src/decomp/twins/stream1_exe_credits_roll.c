@@ -10,6 +10,8 @@
 
 #include "decomp/credits.h"
 
+#include "decomp/guest_ops.h"
+
 #include "decomp/sdk_start.h"
 
 enum {
@@ -36,17 +38,15 @@ bool nc_credits_empty_hook__stream1_exe_80027174(CPUState *c) {
 /* Give both pad ports their receive buffers, start polling, and sample the
  * credits skip buttons once after the first VBlank. */
 bool nc_credits_init_pad__stream1_exe_80018E84(CPUState *c) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(4) = 0x8003ab98;
-    R(5) = 0x22;
-    R(6) = R(4) + 0x22;
-    R(31) = 0x80018ea4;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    set_address(c, 4, 0x8003ab98);
+    set_reg(c, 5, 0x22);
+    set_reg(c, 6, R(4) + 0x22);
     R(7) = 0x22;
-    c->budget -= 8;
-    nc_call(c, 0x8001af8c);                                     /* InitPAD */
+    call__credits_roll__stream1_exe(c, 0x8001af8c, 0x80018ea4); /* InitPAD */
     call__credits_roll__stream1_exe(c, 0x8001aff4, 0x80018eac); /* StartPAD */
     R(4) = 0;
     call__credits_roll__stream1_exe(c, 0x8001af14, 0x80018eb4); /* ChangeClearPad */
@@ -75,25 +75,23 @@ bool nc_credits_load_file__stream1_exe_8001913C(CPUState *c) {
 /* The credits reader sets the CD location, retries a rejected read up to
  * ten times, then polls completion even if all eleven attempts failed. */
 bool nc_credits_read_sectors__stream1_exe_80019080(CPUState *c) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x28;
-    MEM_W32(R(29) + 0x1c, R(19));
-    R(19) = R(5); /* destination */
-    R(4) = 2;     /* CdlSetloc */
-    R(5) = R(29) + 0x30;
-    MEM_W32(R(29) + 0x30, R(6));
-    R(6) = 0;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(7); /* byte length */
-    MEM_W32(R(29) + 0x24, R(31));
-    MEM_W32(R(29) + 0x20, R(20));
-    MEM_W32(R(29) + 0x18, R(18));
-    MEM_W32(R(29) + 0x10, R(16));
-    R(31) = 0x800190bc;
+    set_reg(c, 29, R(29) - 0x28);
+    store_word(c, R(29) + 0x1c, R(19));
+    set_reg(c, 19, R(5)); /* destination */
+    set_reg(c, 4, 2);     /* CdlSetloc */
+    set_reg(c, 5, R(29) + 0x30);
+    store_word(c, R(29) + 0x30, R(6));
+    set_reg(c, 6, 0);
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(7)); /* byte length */
+    store_word(c, R(29) + 0x24, R(31));
+    store_word(c, R(29) + 0x20, R(20));
+    store_word(c, R(29) + 0x18, R(18));
+    store_word(c, R(29) + 0x10, R(16));
     MEM_W32(R(29) + 0x34, R(7));
-    c->budget -= 15;
-    nc_call(c, 0x80023684); /* CdControlB */
+    call__credits_roll__stream1_exe(c, 0x80023684, 0x800190bc); /* CdControlB */
 
     const bool positioned = R(2) != 0;
     R(4) = R(17) + 2047;
@@ -148,13 +146,11 @@ bool nc_credits_read_sectors__stream1_exe_80019080(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_80018ED4(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80018ee4;
-    c->budget -= 4;
-    nc_call(c, 0x8001aef4);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x8001aef4, 0x80018ee4);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -164,13 +160,11 @@ bool nc_credits_stop_pad__stream1_exe_80018ED4(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_800212A0(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800212b0;
-    c->budget -= 4;
-    nc_call(c, 0x80021510);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x80021510, 0x800212b0);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -180,13 +174,11 @@ bool nc_credits_stop_pad__stream1_exe_800212A0(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_80023310(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80023320;
-    c->budget -= 4;
-    nc_call(c, 0x8002493c);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x8002493c, 0x80023320);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -196,13 +188,11 @@ bool nc_credits_stop_pad__stream1_exe_80023310(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_800233B0(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800233c0;
-    c->budget -= 4;
-    nc_call(c, 0x80023f50);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x80023f50, 0x800233c0);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -212,13 +202,11 @@ bool nc_credits_stop_pad__stream1_exe_800233B0(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_800233D0(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800233e0;
-    c->budget -= 4;
-    nc_call(c, 0x800241d0);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x800241d0, 0x800233e0);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -228,13 +216,11 @@ bool nc_credits_stop_pad__stream1_exe_800233D0(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_80023834(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80023844;
-    c->budget -= 4;
-    nc_call(c, 0x80024d4c);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x80024d4c, 0x80023844);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -244,13 +230,11 @@ bool nc_credits_stop_pad__stream1_exe_80023834(CPUState *c) {
 /* Although the signature list calls this GsSetProjection, its only call__credits_roll__stream1_exe
  * is the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__stream1_exe_800261D4(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800261e4;
-    c->budget -= 4;
-    nc_call(c, 0x800265ac);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__stream1_exe(c, 0x800265ac, 0x800261e4);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);

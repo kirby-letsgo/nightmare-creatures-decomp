@@ -10,6 +10,8 @@
 
 #include "decomp/credits.h"
 
+#include "decomp/guest_ops.h"
+
 #include "decomp/sdk_start.h"
 
 enum {
@@ -19,124 +21,118 @@ enum {
     CD_VOLUME = 0x800192e4,
 };
 
-/* Both the display startup and the music player call an empty hook. */
+/* The jal and its delay slot form a single scheduler boundary. Any delay
+ * slot argument is set by the caller immediately beforehand. */
+void call__credits_roll__psx2_exe(CPUState *c, u32 target, u32 resume) {
+    R(31) = resume;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    nc_call(c, target);
+}
+
+/* Both the display startup and the music player call__credits_roll__psx2_exe an empty hook. */
 bool nc_credits_empty_hook__psx2_exe_8006A914(CPUState *c) {
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Both the display startup and the music player call an empty hook. */
+/* Both the display startup and the music player call__credits_roll__psx2_exe an empty hook. */
 bool nc_credits_empty_hook__psx2_exe_80081838(CPUState *c) {
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_80062490(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800624a0;
-    c->budget -= 4;
-    nc_call(c, 0x8006efe4);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8006efe4, 0x800624a0);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_800624B0(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800624c0;
-    c->budget -= 4;
-    nc_call(c, 0x8006f328);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8006f328, 0x800624c0);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_8006BA24(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8006ba34;
-    c->budget -= 4;
-    nc_call(c, 0x8007df14);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8007df14, 0x8006ba34);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_8007E0C8(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8007e0d8;
-    c->budget -= 4;
-    nc_call(c, 0x8007f6f4);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8007f6f4, 0x8007e0d8);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_8007E168(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8007e178;
-    c->budget -= 4;
-    nc_call(c, 0x8007ed08);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8007ed08, 0x8007e178);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_8007E188(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8007e198;
-    c->budget -= 4;
-    nc_call(c, 0x8007ef88);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8007ef88, 0x8007e198);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
     return true;
 }
 
-/* Although the signature list calls this GsSetProjection, its only call is
+/* Although the signature list calls this GsSetProjection, its only call__credits_roll__psx2_exe is
  * the B0 StopPAD stub, immediately before credits callback shutdown. */
 bool nc_credits_stop_pad__psx2_exe_8007E5EC(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8007e5fc;
-    c->budget -= 4;
-    nc_call(c, 0x8007fb04);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    call__credits_roll__psx2_exe(c, 0x8007fb04, 0x8007e5fc);
     load_word(c, 31, R(29) + 0x10);
     set_reg(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);

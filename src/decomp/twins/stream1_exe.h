@@ -19,6 +19,7 @@
 #include "decomp/cd_state.h"
 #include "decomp/cd_volume.h"
 #include "decomp/credits.h"
+#include "decomp/guest_ops.h"
 #include "decomp/heap.h"
 #include "decomp/interrupt_dispatch.h"
 #include "decomp/interrupt_driver.h"
