@@ -29,6 +29,24 @@ static bool compare(CPUState start, u32 entry, bool (*routine)(CPUState *), int 
     cpu_serialize(&guest);
     ok = ok && !initial.error && !guest.error && !native.error && native.len == guest.len &&
          !memcmp(native.buf, guest.buf, guest.len);
+    if (!ok && getenv("NC_TEST_DIFF") && native.len == guest.len) {
+        /* Layout (cpu_serialize): CPUState, RAM, scratchpad, then the clock. */
+        unsigned shown = 0;
+        for (size_t i = 0; i < guest.len && shown < 24; i++) {
+            if (native.buf[i] == guest.buf[i])
+                continue;
+            if (i < sizeof(CPUState))
+                fprintf(stderr, "  differs: CPUState+0x%zX native %02X guest %02X\n", i,
+                        native.buf[i], guest.buf[i]);
+            else if (i < sizeof(CPUState) + RAM_SIZE)
+                fprintf(stderr, "  differs: RAM 0x%08zX native %02X guest %02X\n",
+                        0x80000000u + (i - sizeof(CPUState)), native.buf[i], guest.buf[i]);
+            else
+                fprintf(stderr, "  differs: offset 0x%zX native %02X guest %02X\n", i,
+                        native.buf[i], guest.buf[i]);
+            shown++;
+        }
+    }
     free(initial.buf);
     free(native.buf);
     free(guest.buf);
