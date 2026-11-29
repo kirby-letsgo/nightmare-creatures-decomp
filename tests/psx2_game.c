@@ -614,11 +614,14 @@ static void prepare(u32 entry, CPUState *c) {
         render_buffers();
         break;
     }
-    case 0x80033A6Cu: /* a particle at (-x, z) = (+0x10, +0x14) inside the grid */
+    case 0x80033A6Cu: /* a particle at (-x, z) = (+0x10, +0x14) inside the grid, moving by a
+                       * small step (+0x20, +0x24) so that it stays inside it */
     {
-        const u32 x = coordinate(), y = coordinate();
+        const u32 x = 0x100 + next() % 0x7e00, y = 0x100 + next() % 0x7e00;
         MEM_W16(c->r[4] + 0x10, (u16)-x);
         MEM_W16(c->r[4] + 0x14, (u16)y);
+        MEM_W16(c->r[4] + 0x20, (u16)(next() % 0x80 - 0x40));
+        MEM_W16(c->r[4] + 0x24, (u16)(next() % 0x80 - 0x40));
         level_grid(x, y);
         render_buffers();
         break;
