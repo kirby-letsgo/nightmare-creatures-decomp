@@ -1167,6 +1167,38 @@ static void prepare(u32 entry, CPUState *c) {
     case 0x8007B494u:
         g4_rcpoly(c, true);
         break;
+    /* G5 model tree walks: first child at +0xC, next sibling at +4, with their own stacks. */
+    case 0x800266F4u: /* the tree a0 */
+        c->r[4] = tree();
+        break;
+    case 0x80026828u: /* the tree a1 */
+    case 0x80028004u:
+    case 0x80028A70u:
+        c->r[5] = tree();
+        break;
+    case 0x80026560u: /* the tree at a0+4 */
+    case 0x8002959Cu:
+    case 0x8002A5F4u:
+        c->r[4] = pointer();
+        MEM_W32(c->r[4] + 4, tree());
+        break;
+    case 0x8003433Cu: /* the parent chain from a1 (at +0), kept on a 16-entry stack */
+    {
+        u32 node = pointer();
+        c->r[5] = node;
+        for (unsigned depth = next() % 6; depth > 0; depth--) {
+            const u32 parent = pointer();
+            MEM_W32(node, parent);
+            node = parent;
+        }
+        MEM_W32(node, 0);
+        break;
+    }
+    case 0x80074964u: /* longjmp to a buffer saved by this call's caller: back to the launcher */
+        c->r[4] = pointer();
+        MEM_W32(c->r[4], c->r[31]);
+        MEM_W32(c->r[4] + 4, c->r[29]);
+        break;
     default:
         break;
     }
@@ -1197,7 +1229,11 @@ static bool drives_hardware(u32 entry) {
                 * the CPU-only comparison would start the interpreted run on the hardware state
                 * the native run left behind. */
                entry == 0x8006EBC4u || entry == 0x8006ECF8u || entry == 0x8006E240u ||
-               entry == 0x80071114u || entry == 0x80071808u; /* G1: memory card screens */
+               entry == 0x80071114u || entry == 0x80071808u || /* G1: memory card screens */
+               /* G5: the pad library's B0 stubs (InitPAD, StartPAD, StopPAD, ChangeClearPAD)
+                * change BIOS state outside RAM. */
+               entry == 0x80073F44u || entry == 0x80073F54u || entry == 0x80073D7Cu ||
+               entry == 0x80073E3Cu;
     }
 }
 
