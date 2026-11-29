@@ -124,7 +124,7 @@ bool nc_psx2_spu_set_transfer_mode(CPUState *c) {
 /* SpuSetTransferStartAddr(addr): addresses past the reserved area (0x1010..0x7fff8) return
  * zero; others set the transfer address register and return its value. */
 bool nc_psx2_spu_set_transfer_start(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     set_reg(c, 5, R(4));
@@ -150,7 +150,7 @@ bool nc_psx2_spu_set_transfer_start(CPUState *c) {
 
 /* SpuIsTransferCompleted(flag): with SPU_TRANSFER_WAIT (1) wait for the DMA event. */
 bool nc_psx2_spu_is_transfer_completed(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, 2, TRANSFER_MODE);
     set_reg(c, 29, R(29) - 0x20);
@@ -200,7 +200,7 @@ bool nc_psx2_spu_is_transfer_completed(CPUState *c) {
 
 /* SpuRead(addr, size): size is clamped to 0x7eff0; returns the size. */
 bool nc_psx2_spu_read(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     store_word(c, R(29) + 0x10, R(16));
@@ -279,7 +279,7 @@ static void clear_buffered_key(CPUState *c, u32 address, unsigned bits_reg, bool
 /* SpuSetKey(on, voices): key the 24 voice bits on or off, directly or into the buffers that
  * libsnd flushes once per tick. */
 bool nc_psx2_spu_set_key(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, 0xff0000);
     set_reg(c, 2, 0xffffff);
@@ -369,7 +369,7 @@ bool nc_psx2_spu_set_key(CPUState *c) {
 /* SpuGetKeyStatus(voices): the state of the lowest voice in the mask: 1 keyed on, 3 keyed on
  * and silent, 2 keyed off and sounding, 0 off; -1 for an empty mask. */
 bool nc_psx2_spu_get_key_status(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 5, UINT32_MAX);
     set_reg(c, 3, 0);
@@ -420,7 +420,7 @@ bool nc_psx2_spu_get_key_status(CPUState *c) {
 
 /* _spu_note2pitch(center_note, center_fine, note, fine): the pitch register value. */
 bool nc_psx2_spu_note_to_pitch(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 7, R(7) & 0xffff);
     set_reg(c, 5, R(5) & 0xffff);
@@ -507,7 +507,7 @@ static void checked_divide(CPUState *c, u32 dividend, u32 divisor) {
 /* _spu_pitch2note(center_note, center_fine, pitch): (note << 8 | fine), or -1 when the note
  * falls outside 0..127. */
 bool nc_psx2_spu_pitch_to_note(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 8, R(4));
     set_reg(c, 9, R(5));
@@ -595,7 +595,7 @@ bool nc_psx2_spu_pitch_to_note(CPUState *c) {
 
 /* SpuSetVoiceAttr(attr): _SpuSetVoiceAttr(attr, 0, 23, 0) for every voice. */
 bool nc_psx2_spu_set_voice_attr(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     store_word(c, R(29) + 0x10, R(31));
@@ -611,7 +611,7 @@ bool nc_psx2_spu_set_voice_attr(CPUState *c) {
 
 /* SpuInitMalloc(count, table): an empty table of `count` blocks; returns count, or 0. */
 bool nc_psx2_spu_init_malloc(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, R(4));
     bool positive = (s32)R(2) > 0;
@@ -639,7 +639,7 @@ bool nc_psx2_spu_init_malloc(CPUState *c) {
  * re-terminate the table. Table entries are (address | flags, size); bit 31 marks a free block,
  * bit 30 the terminator, and 0x2fffffff an entry to be discarded. */
 bool nc_psx2_spu_collect_garbage(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, guest_hi(MALLOC_LAST));
     load_word(c, 2, MALLOC_LAST);
@@ -897,7 +897,7 @@ L_CD74:
 
 /* SpuMalloc(size): the sound RAM address of a new block of at least `size` bytes, or -1. */
 bool nc_psx2_spu_malloc(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, guest_hi(MALLOC_RESERVED));
     load_word(c, 2, MALLOC_RESERVED);
@@ -1106,7 +1106,7 @@ L_CB68:
 
 /* SsSetMute(mode): SpuSetMute for 0 and 1; other values do nothing. */
 bool nc_psx2_snd_set_mute(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x18);
     set_reg(c, 4, R(4) & 0xff);

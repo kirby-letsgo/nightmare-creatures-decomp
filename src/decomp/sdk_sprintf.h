@@ -10,7 +10,7 @@ static inline u32 sprintf_hi(u32 address) {
 /* memmove copies forwards when the destination is below the source and
  * backwards otherwise. Only the forward copy advances a0, which is returned. */
 static inline bool sdk_memmove(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     R(2) = R(4) < R(5);
     c->budget--;
@@ -111,7 +111,7 @@ typedef struct {
  * ends the output. */
 static inline bool sdk_sprintf(CPUState *c, const SprintfLayout *layout) {
     const u32 entry = layout->entry;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     MEM_W32(R(29) + 4, R(5));
     c->budget--;

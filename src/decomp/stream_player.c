@@ -242,7 +242,7 @@ bool nc_stream_start(CPUState *c, NcStream s) {
 bool nc_stream_main(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
     const u32 entry = at(l, FMV_MAIN);
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -292,9 +292,9 @@ bool nc_stream_main(CPUState *c, NcStream s) {
 
 /* A nop that runs into the skip-input test. */
 bool nc_stream_skip_input_pad(CPUState *c, NcStream s) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
-    c->budget -= NC_INSN_CYCLES;
+    NC_POLL(c, NC_INSN_CYCLES);
     nc_call(c, at(&layouts[s], FMV_SKIP_INPUT));
     return true;
 }
@@ -302,7 +302,7 @@ bool nc_stream_skip_input_pad(CPUState *c, NcStream s) {
 /* Clear the four 512 x 256 quarters of VRAM to black. */
 bool nc_stream_clear_vram(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x38);
     set_reg(c, A0, R(SP) + 0x10);
@@ -337,7 +337,7 @@ bool nc_stream_clear_vram(CPUState *c, NcStream s) {
 /* Upload the pixels of the TIM at a0. */
 bool nc_stream_upload_tim(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x30);
     store_word(c, R(SP) + 0x28, R(RA));
@@ -357,7 +357,7 @@ bool nc_stream_upload_tim(CPUState *c, NcStream s) {
  * release it. */
 bool nc_stream_show_tim(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x38);
     store_word(c, R(SP) + 0x34, R(RA));
@@ -402,7 +402,7 @@ bool nc_stream_show_tim(CPUState *c, NcStream s) {
 /* Seek to the movie and start streaming, retrying both commands until they are accepted. */
 bool nc_stream_start_reading(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -427,7 +427,7 @@ bool nc_stream_start_reading(CPUState *c, NcStream s) {
 /* open_stream(end, slice_done, stream_end): reset the MDEC, set up the ring and start reading. */
 bool nc_stream_open_stream(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x18, R(S0));
@@ -460,7 +460,7 @@ bool nc_stream_open_stream(CPUState *c, NcStream s) {
  * of 24 bits), the first slice and the buffer flags. */
 bool nc_stream_init_frames(CPUState *c, NcStream s) {
     (void)s;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V1, 0x3c0);
     load_word(c, V0, R(GP) + FRAMES);
@@ -488,7 +488,7 @@ bool nc_stream_init_frames(CPUState *c, NcStream s) {
 /* The ring's end-of-stream callback. */
 bool nc_stream_stream_end(CPUState *c, NcStream s) {
     (void)s;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 1);
     store_word(c, R(GP) + STOP, R(V0));
@@ -501,7 +501,7 @@ bool nc_stream_stream_end(CPUState *c, NcStream s) {
  * area's width leaves a remainder, the slice after the first moves on by only that much. */
 bool nc_stream_slice_done(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, at(l, FMV_SECTOR_PENDING));
     set_reg(c, SP, R(SP) - 0x20);
@@ -633,7 +633,7 @@ bool nc_stream_slice_done(CPUState *c, NcStream s) {
  * and clears the screen when the frame size changes. */
 bool nc_stream_next_frame(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x20, R(S0));
@@ -793,7 +793,7 @@ bool nc_stream_next_frame(CPUState *c, NcStream s) {
  * when no frame arrived. */
 bool nc_stream_decode_frame(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x14, R(S1));
@@ -836,7 +836,7 @@ bool nc_stream_decode_frame(CPUState *c, NcStream s) {
  * switch buffers as the slice callback would have. */
 bool nc_stream_wait_frame(CPUState *c, NcStream s) {
     (void)s;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A0, R(GP) + FRAMES);
     set_reg(c, SP, R(SP) - 8);
@@ -968,7 +968,7 @@ static void show_frame(CPUState *c, const StreamLayout *l) {
 /* play_movie(name, x, y): stream a movie from the disc until it ends, fails or is skipped. */
 bool nc_stream_play_movie(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0xe0);
     store_word(c, R(SP) + 0xc8, R(S0));
@@ -1139,7 +1139,7 @@ bool nc_stream_play_movie(CPUState *c, NcStream s) {
  * other. */
 bool nc_stream_decode_vlc(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -1165,7 +1165,7 @@ bool nc_stream_decode_vlc(CPUState *c, NcStream s) {
  * limit. */
 bool nc_stream_vlc_limit(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V1, at(l, FMV_VLC_LIMIT));
     if (!guest_branch(c, R(A0) == 0)) {
@@ -1185,7 +1185,7 @@ bool nc_stream_vlc_limit(CPUState *c, NcStream s) {
  * the player calls it. */
 bool nc_stream_call_vlc_limit(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -1211,7 +1211,7 @@ bool nc_stream_decode_vlc_v2(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
     const u32 saved = at(l, FMV_VLC_SAVED);
     bool taken;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     if (guest_branch(c, R(A0) != 0))
         goto header;
@@ -1488,7 +1488,7 @@ bool nc_stream_decode_vlc_v3(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
     const u32 bits = at(l, FMV_VLC_BITS), used = at(l, FMV_VLC_COUNT), input = at(l, FMV_VLC_INPUT);
     bool taken;
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -1722,7 +1722,7 @@ leave:
 bool nc_stream_vlc_dc(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
     const u32 bits = at(l, FMV_VLC_BITS), used = at(l, FMV_VLC_COUNT), block = at(l, FMV_VLC_BLOCK);
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, block);
     guest_nop(c);
@@ -1833,7 +1833,7 @@ bool nc_stream_vlc_dc(CPUState *c, NcStream s) {
  * last word and frame number, advance to the next slot and run the user callback. */
 bool nc_stream_ring_callback(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, at(l, FMV_RING_SLOT));
     load_word_hi(c, V1, at(l, FMV_RING_BASE));

@@ -178,7 +178,7 @@ static void wait_cd_command_ack(CPUState *c, const CdWaitLayout *layout) {
 
 /* CD_cw writes a command and its parameters, optionally waiting for acknowledgement. */
 static inline bool write_cd_command(CPUState *c, const CdWaitLayout *layout) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_cd_port(c, 2, layout->callbacks + 12);
     set_reg(c, 29, R(29) - 72);

@@ -265,7 +265,7 @@ static void cd_irq_end_or_error(CPUState *c, const CdWaitLayout *layout, bool er
 
 /* getintr returns the SDK event mask for a pending CD controller interrupt. */
 static inline bool get_cd_interrupt(CPUState *c, const CdWaitLayout *layout) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 48);
     load_cd_port(c, 3, layout->ports);

@@ -500,7 +500,7 @@ static void emit_print_field(CPUState *c, const PrintLayout *layout) {
 /* prnt uses the guest conversion table and calls the SDK character writer.
  * Literal text is emitted without incrementing this SDK's conversion count. */
 static inline bool sdk_format_output(CPUState *c, const PrintLayout *layout) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x88);
     MEM_W32(R(29) + 0x64, R(PRINT_ARGS));

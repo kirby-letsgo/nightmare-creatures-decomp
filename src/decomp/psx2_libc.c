@@ -79,7 +79,7 @@ bool nc_psx2_bios_service(CPUState *c, u32 table, u32 service) {
 /* rand: the ANSI linear congruential generator, seed = seed * 0x41c64e6d + 12345, returning
  * bits 16-30 of the new seed. */
 bool nc_psx2_rand(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 3, 0x41c60000);
     load_word_hi(c, 2, PSX2_RAND_SEED);
@@ -98,7 +98,7 @@ bool nc_psx2_rand(CPUState *c) {
 /* strchr(s, c): the first byte equal to (u8)c, including the terminator when c is zero; a
  * null string or a miss returns zero. */
 bool nc_psx2_strchr(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, R(4));
     bool found = false;

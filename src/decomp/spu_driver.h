@@ -317,7 +317,7 @@ static void write_spu_fifo_chunk(CPUState *c, const SpuDriverLayout *layout) {
 }
 
 static inline bool spu_write_by_io(CPUState *c, const SpuDriverLayout *layout) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 2, spu_hi(layout->registers));
     load_word(c, 2, layout->registers);
