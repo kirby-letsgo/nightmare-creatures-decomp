@@ -1188,6 +1188,10 @@ static bool drives_hardware(u32 entry) {
                (entry >= 0x80070BECu && entry < 0x80071114u) ||
                (entry >= 0x800724F0u && entry < 0x80072818u + 4) ||
                entry == 0x80062874u || /* G2: display and VRAM init */
+               /* G2: the hit reaction plays sounds (0x8006C2E4) directly and through its
+                * callees, so hardware state outside RAM would carry from the native run into
+                * the interpreted one under the CPU-only comparison. */
+               entry == 0x8004DA54u ||
                /* G4: leaving pause waits on DrawSync and VSync; the music fade calls CdPlay and
                 * the SPU volume; the level restart turns the display on and resets the sound:
                 * the CPU-only comparison would start the interpreted run on the hardware state
