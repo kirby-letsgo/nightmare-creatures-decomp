@@ -15,6 +15,9 @@
 #include "port/settings.h"
 #include "port/shadow.h"
 #include "port/ui/menu.h"
+#ifdef NC_NATIVE_RESUME
+#include "decomp/resume.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -539,6 +542,9 @@ int main(int argc, char **argv) {
             }
             return 1;
         }
+#ifdef NC_NATIVE_RESUME
+        exe_set_native_resume(nc_native_resume);
+#endif
         exe_resume(&nc_cpu, pc, &stack);
     } else {
         /* Boot like the BIOS does: load the executable named in SYSTEM.CNF and run it with

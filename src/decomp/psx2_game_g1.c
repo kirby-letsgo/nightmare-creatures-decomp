@@ -49,6 +49,9 @@ static inline u32 lo(u32 address) {
     return (u32)(s32)(s16)address;
 }
 
+/* Continue (src/port/exe.c) resumes these loops at a save point: the address to start from. */
+static u32 resume_8006E38C, resume_8001A304;
+
 /* A branch whose delay slot is a load: the pair retires with the load's cost. */
 static inline bool branch_load(CPUState *c, bool taken) {
     NC_POLL(c, NC_INSN_CYCLES + NC_LOAD_CYCLES);
@@ -58,6 +61,10 @@ static inline bool branch_load(CPUState *c, bool taken) {
 bool nc_psx2_8001A304(CPUState *c) {
     if (c->budget <= 0)
         return false;
+    if (resume_8001A304) {
+        resume_8001A304 = 0;
+        goto L_8001A530;
+    }
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x1c, R(RA));
     MEM_W32(R(SP) + 0x18, R(S0));
@@ -196,6 +203,7 @@ L_8001A4FC:;
     set_reg(c, V0, R(V0) << 2);
     store_word_at(c, 0x8008f0e0, R(V0));
     guest_call(c, 0x8006e38c, 0x8001a530);
+L_8001A530:;
     store_half(c, R(GP) + 0x394, R(V0));
 L_8001A534:;
     guest_call(c, 0x8006a914, 0x8001a53c);
@@ -49334,10 +49342,32 @@ L_80068FE4:;
 void nc_hook_savestate_paused_point(CPUState *c);
 void nc_hook_savestate_point(CPUState *c);
 
+bool nc_psx2_resume_8006E38C(CPUState *c, u32 pc) {
+    if (pc != 0x8006E50Cu && pc != 0x8006E7ECu)
+        return false;
+    resume_8006E38C = pc;
+    return nc_psx2_8006E38C(c);
+}
+
+bool nc_psx2_resume_8001A304(CPUState *c, u32 pc) {
+    if (pc != 0x8001A530u)
+        return false;
+    resume_8001A304 = pc;
+    return nc_psx2_8001A304(c);
+}
+
 /* The level's main loop. */
 bool nc_psx2_8006E38C(CPUState *c) {
     if (c->budget <= 0)
         return false;
+    {
+        const u32 from = resume_8006E38C;
+        resume_8006E38C = 0;
+        if (from == 0x8006E50Cu)
+            goto L_8006E50C;
+        if (from == 0x8006E7ECu)
+            goto L_8006E7EC;
+    }
     set_reg(c, SP, R(SP) - 0x28);
     set_reg(c, A0, 0x1f800000);
     set_reg(c, A0, R(A0) | 0x3fc);
@@ -49616,6 +49646,7 @@ L_8006E7AC:;
     guest_call(c, 0x8004680c, 0x8006e7e4);
     R(A0) = R(S0);
     guest_call(c, 0x80046b1c, 0x8006e7ec);
+L_8006E7EC:;
     NC_SHADOW_HOST_EFFECT("hook");
     nc_hook_savestate_point(c); /* may load a save state: reread everything */
     guest_call(c, 0x8006ccdc, 0x8006e7f4);

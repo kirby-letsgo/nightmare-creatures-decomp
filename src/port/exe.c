@@ -106,6 +106,23 @@ static void return_to_caller(CPUState *c) {
     caller = caller->outer;
 }
 
+static bool (*native_resume)(CPUState *c, u32 pc);
+
+void exe_set_native_resume(bool (*resume)(CPUState *c, u32 pc)) {
+    native_resume = resume;
+}
+
+/* Follow the executable from `pc` until it returns to Exec (address 0): native code for each
+ * frame that has a resume point, the interpreter from the first one that does not. */
+static void resume_exe(CPUState *c, u32 pc) {
+    while (pc != 0 && native_resume != NULL && native_resume(c, pc)) {
+        pc = c->r[31];
+    }
+    if (pc != 0) {
+        interp_resume_exe(c, pc);
+    }
+}
+
 void exe_resume(CPUState *c, u32 pc, const ExecStack *stack) {
     ExecCaller frames[sizeof stack->callers / sizeof stack->callers[0]];
     for (u32 i = stack->count; i-- > 0;) {
@@ -114,7 +131,7 @@ void exe_resume(CPUState *c, u32 pc, const ExecStack *stack) {
         caller = &frames[i];
     }
     while (caller) {
-        interp_resume_exe(c, pc);
+        resume_exe(c, pc);
         return_to_caller(c);
         c->r[2] = 1; /* BIOS Exec succeeded */
         pc = c->r[31];

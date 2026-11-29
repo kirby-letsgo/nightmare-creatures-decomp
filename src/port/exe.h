@@ -23,6 +23,9 @@ typedef struct ExecStack {
 
 bool exe_capture_stack(ExecStack *stack);
 void exe_resume(CPUState *c, u32 pc, const ExecStack *stack);
+/* Native code that continues a saved session at `pc` (src/decomp/resume.c); without it, or
+ * where it has no resume point, the interpreter continues instead. */
+void exe_set_native_resume(bool (*resume)(CPUState *c, u32 pc));
 
 /* Loads an executable from the disc into RAM and makes its overlay active. */
 bool exe_load(const char *path, ExecInfo *info);

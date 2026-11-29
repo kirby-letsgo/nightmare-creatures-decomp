@@ -181,6 +181,7 @@ if(NC_GEN_SOURCES AND NOT NC_INTERPRETER_ONLY)
         target_compile_options(nc_gen PRIVATE -w -O2 -fno-strict-aliasing)
     endif()
     target_link_libraries(nightmare PRIVATE nc_gen)
+    target_compile_definitions(nightmare PRIVATE NC_NATIVE_RESUME) # src/decomp/resume.c
 elseif(NC_NATIVE_DECOMP)
     # Without recompiled code, handwritten routines replace the original ones they cover
     # (the `entry` rows in config/splices) and everything else is interpreted.
@@ -192,6 +193,7 @@ elseif(NC_NATIVE_DECOMP)
         COMMENT "Generating native function tables from config/splices")
     target_sources(nightmare PRIVATE ${NC_REGISTRY})
     target_link_libraries(nightmare PRIVATE nc_decomp)
+    target_compile_definitions(nightmare PRIVATE NC_NATIVE_RESUME) # src/decomp/resume.c
     message(STATUS "Building without recompiled code: handwritten routines, the rest interpreted")
 else()
     target_sources(nightmare PRIVATE src/port/no_gen.c)
