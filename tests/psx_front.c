@@ -517,7 +517,7 @@ static bool heap_paths(void) {
     for (unsigned w = 0; w < 4; w++) {
         warning_case = (NcHeapWarning)w;
         args(0, 0, 0, 0);
-        if (!check("heap warning", entries[w], heap_warning, 6))
+        if (!check("heap warning", entries[w], heap_warning, 0))
             return false;
     }
     return true;
@@ -691,7 +691,7 @@ static bool front_end_paths(void) {
     stub_const(0x80025cd8, 0);
     stub_const(0x8001952c, 0);
     fresh_cpu();
-    if (!check("main", 0x800196cc, nc_psx_main, 4))
+    if (!check("main", 0x800196cc, nc_psx_main, 0))
         return false;
 
     /* The warning screen: a missing file, no frames, a full countdown, a skip. */
@@ -732,12 +732,12 @@ static bool front_end_paths(void) {
         {"restart display",
          0x80019d9c,
          nc_psx_restart_display,
-         4,
+         0,
          {0x8001bc00, 0x8001d398, 0x800219b0, 0x800199a8, 0x80021b08, 0x8001bc90}},
         {"shutdown display",
          0x80019dec,
          nc_psx_shutdown_display,
-         4,
+         0,
          {0x80019c4c, 0x8001bc90, 0x8002287c, 0x800199f8, 0x8001d398, 0x8001bc00, 0x8001bcf4}},
     };
     for (unsigned i = 0; i < sizeof simple / sizeof simple[0]; i++) {
