@@ -996,6 +996,7 @@ static void prepare(u32 entry, CPUState *c) {
         MEM_W32(record + 0x70, pointer());
         break;
     }
+    case 0x80062874u: /* display and VRAM init: DrawSync needs libgpu reset first */
     case 0x80072448u: /* MoveImage on a reset GPU */
         g4_loaded_globals();
         g4_run(c, 0x800759b0u, 0, 0); /* ResetGraph(0) */
