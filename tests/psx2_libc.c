@@ -115,15 +115,13 @@ static bool check_case(void) {
 /* rand from several seeds, including the sign boundaries of the multiply. */
 static bool check_rand(void) {
     const u32 seeds[] = {0, 1, 0x7fffffff, 0x80000000, UINT32_MAX, 0x12345678};
-    const int budgets[] = {2, 5, 9, 15, 4096};
-    for (unsigned i = 0; i < sizeof seeds / sizeof seeds[0]; i++)
-        for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
-            MEM_W32(SEED, seeds[i]);
-            if (!compare(arguments(1, 2, 3, budgets[b]), RAND, nc_psx2_rand, 0)) {
-                fprintf(stderr, "rand seed %08x budget %d\n", seeds[i], budgets[b]);
-                return false;
-            }
+    for (unsigned i = 0; i < sizeof seeds / sizeof seeds[0]; i++) {
+        MEM_W32(SEED, seeds[i]);
+        if (!compare_every_budget(arguments(1, 2, 3, 4096), RAND, nc_psx2_rand)) {
+            fprintf(stderr, "rand seed %08x budget %d\n", seeds[i], compare_failed_budget);
+            return false;
         }
+    }
     return true;
 }
 
@@ -131,16 +129,15 @@ static bool check_strchr(void) {
     const u32 base = 0x80060010;
     const u32 strings[] = {0, base, SCRATCH_BASE + 8};
     const u32 bytes[] = {'c', 'a', 'z', 0, 0x163, 0xffffff00};
+    memcpy(nc_fast_ptr(base), "abcdef", 7);
+    memcpy(nc_fast_ptr(SCRATCH_BASE + 8), "", 1);
     for (unsigned s = 0; s < sizeof strings / sizeof strings[0]; s++)
         for (unsigned i = 0; i < sizeof bytes / sizeof bytes[0]; i++)
-            for (int budget = 2; budget <= 60; budget += 3) {
-                memcpy(nc_fast_ptr(base), "abcdef", 7);
-                memcpy(nc_fast_ptr(SCRATCH_BASE + 8), "", 1);
-                if (!compare(arguments(strings[s], bytes[i], 0, budget), STRCHR, nc_psx2_strchr,
-                             1)) {
-                    fprintf(stderr, "strchr string %u byte %u budget %d\n", s, i, budget);
-                    return false;
-                }
+            if (!compare_every_budget(arguments(strings[s], bytes[i], 0, 4096), STRCHR,
+                                      nc_psx2_strchr)) {
+                fprintf(stderr, "strchr string %u byte %u budget %d\n", s, i,
+                        compare_failed_budget);
+                return false;
             }
     return true;
 }
@@ -250,17 +247,15 @@ static bool check_sprintf(void) {
     strcpy((char *)nc_fast_ptr(STRINGS), "abcdef");
     memcpy(nc_fast_ptr(STRINGS + 16), "\x04wxyz\0", 6);
     memcpy(nc_fast_ptr(STRINGS + 32), "\x09lo\0", 4);
-    const int budgets[] = {16384, 2, 5, 31, 113};
-    for (unsigned i = 0; i < sizeof sprintf_cases / sizeof sprintf_cases[0]; i++)
-        for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
-            memset(nc_fast_ptr(COUNTS), 0xff, 16);
-            CPUState state = sprintf_state(&sprintf_cases[i], budgets[b]);
-            if (!compare(state, SPRINTF, nc_psx2_sprintf, 0)) {
-                fprintf(stderr, "sprintf case %u (%s) budget %d\n", i, sprintf_cases[i].format,
-                        budgets[b]);
-                return false;
-            }
+    for (unsigned i = 0; i < sizeof sprintf_cases / sizeof sprintf_cases[0]; i++) {
+        memset(nc_fast_ptr(COUNTS), 0xff, 16);
+        CPUState state = sprintf_state(&sprintf_cases[i], 16384);
+        if (!compare_every_budget(state, SPRINTF, nc_psx2_sprintf)) {
+            fprintf(stderr, "sprintf case %u (%s) budget %d\n", i, sprintf_cases[i].format,
+                    compare_failed_budget);
+            return false;
         }
+    }
     return true;
 }
 
@@ -421,7 +416,7 @@ static bool rules_case(void) {
 
 static bool rules_stub(void) {
     stub_service = 0x41;
-    nc_cpu = arguments(1, 2, 3, 3);
+    nc_cpu = arguments(1, 2, 3, 0);
     return !stub(&nc_cpu) && nc_cpu.r[9] == 0x468b7u * 9;
 }
 

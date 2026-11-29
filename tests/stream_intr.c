@@ -97,7 +97,7 @@ static const struct {
     int threshold; /* the largest budget the routine declines */
 } routines[] = {
     {run_start_interrupts, 0},   {run_set_interrupt_handler, 0}, {run_stop_interrupts, 0},
-    {run_restart_interrupts, 0}, {run_get_cd_interrupt, 1},
+    {run_restart_interrupts, 0}, {run_get_cd_interrupt, 0},
 };
 
 /* A declined call leaves the CPU, RAM and the cycle budget untouched. */

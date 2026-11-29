@@ -93,33 +93,28 @@ static bool snd_on(CPUState *c) {
     return nc_psx2_snd_mute_wrapper(c, SND_MUTE_ON, 1);
 }
 
-/* Each case at a tight budget, a mid budget and a large one; routines that run at any budget
- * (threshold 0) at every budget from 1 to 24 as well. */
-static bool compare3(CPUState state, u32 entry, bool (*routine)(CPUState *), int threshold) {
-    const int budgets[] = {threshold + 1, threshold + 9, 1 << 16};
-    const unsigned count = threshold ? 3 : 27;
-    for (unsigned b = 0; b < count; b++) {
-        state.budget = b < 3 ? budgets[b] : (int)b - 1;
-        if (!compare(state, entry, routine, threshold))
-            return false;
-    }
-    return true;
+/* Each case at every budget from 1 to one past its cost (at most 4000 when it waits), then at a
+ * large one. */
+static bool compare_all(CPUState state, u32 entry, bool (*routine)(CPUState *)) {
+    state.budget = 1 << 16;
+    return compare_budgets_upto(state, entry, routine, 4000);
 }
 
 static bool check_transfer_settings(void) {
     const u32 modes[] = {0, 1, 2, UINT32_MAX};
     for (unsigned i = 0; i < 4; i++)
-        if (!compare3(arguments(modes[i], 0, 0, 0), SET_TRANSFER_MODE,
-                      nc_psx2_spu_set_transfer_mode, 0))
+        if (!compare_all(arguments(modes[i], 0, 0, 0), SET_TRANSFER_MODE,
+                         nc_psx2_spu_set_transfer_mode))
             return false;
     ram_registers();
     const u32 addresses[] = {0, 0xfff, 0x1010, 0x1018, 0x12345, 0x7fff8, 0x7fff9, 0x80000};
     for (unsigned i = 0; i < sizeof addresses / sizeof addresses[0]; i++)
         for (u32 shift = 3; shift <= 4; shift++) {
             MEM_W32(ADDRESS_SHIFT, shift);
-            if (!compare3(arguments(addresses[i], 0, 0, 0), SET_TRANSFER_START,
-                          nc_psx2_spu_set_transfer_start, 1)) {
-                fprintf(stderr, "SpuSetTransferStartAddr %x\n", addresses[i]);
+            if (!compare_all(arguments(addresses[i], 0, 0, 0), SET_TRANSFER_START,
+                             nc_psx2_spu_set_transfer_start)) {
+                fprintf(stderr, "SpuSetTransferStartAddr %x budget %d\n", addresses[i],
+                        compare_failed_budget);
                 return false;
             }
         }
@@ -135,9 +130,10 @@ static bool check_transfer_completed(void) {
                 MEM_W32(TRANSFER_MODE, mode);
                 MEM_W32(TRANSFER_DONE, done);
                 MEM_W32(TRANSFER_EVENT, 0xf1000000 + flag);
-                if (!compare3(arguments(flag, 0, 0, 0), IS_TRANSFER_COMPLETED,
-                              nc_psx2_spu_is_transfer_completed, 1)) {
-                    fprintf(stderr, "SpuIsTransferCompleted %u %u %u\n", mode, done, flag);
+                if (!compare_all(arguments(flag, 0, 0, 0), IS_TRANSFER_COMPLETED,
+                                 nc_psx2_spu_is_transfer_completed)) {
+                    fprintf(stderr, "SpuIsTransferCompleted %u %u %u budget %d\n", mode, done, flag,
+                            compare_failed_budget);
                     return false;
                 }
             }
@@ -158,8 +154,9 @@ static bool check_read(void) {
                 MEM_W16(0x8008e338, 0x1234);
                 MEM_W32(ADDRESS_SHIFT, 3);
                 MEM_W16(SPU + 0x1ae, 0);
-                if (!compare3(arguments(0x80061000, sizes[i], 0, 0), READ, nc_psx2_spu_read, 1)) {
-                    fprintf(stderr, "SpuRead io %u callback %u size %x\n", io, callback, sizes[i]);
+                if (!compare_all(arguments(0x80061000, sizes[i], 0, 0), READ, nc_psx2_spu_read)) {
+                    fprintf(stderr, "SpuRead io %u callback %u size %x budget %d\n", io, callback,
+                            sizes[i], compare_failed_budget);
                     return false;
                 }
             }
@@ -170,12 +167,12 @@ static bool check_mute(void) {
     ram_registers();
     const u32 modes[] = {0, 1, 2, 0x101};
     for (unsigned i = 0; i < 4; i++) {
-        if (!compare3(arguments(modes[i], 0, 0, 0), SET_MUTE, nc_psx2_spu_set_mute, 0) ||
-            !compare3(arguments(modes[i], 0, 0, 0), SND_SET_MUTE, nc_psx2_snd_set_mute, 1))
+        if (!compare_all(arguments(modes[i], 0, 0, 0), SET_MUTE, nc_psx2_spu_set_mute) ||
+            !compare_all(arguments(modes[i], 0, 0, 0), SND_SET_MUTE, nc_psx2_snd_set_mute))
             return false;
     }
-    return compare3(arguments(5, 0, 0, 0), SND_MUTE_OFF, snd_off, 0) &&
-           compare3(arguments(5, 0, 0, 0), SND_MUTE_ON, snd_on, 0);
+    return compare_all(arguments(5, 0, 0, 0), SND_MUTE_OFF, snd_off) &&
+           compare_all(arguments(5, 0, 0, 0), SND_MUTE_ON, snd_on);
 }
 
 static bool check_keys(void) {
@@ -190,8 +187,9 @@ static bool check_keys(void) {
                     MEM_W16(KEY_BUFFERS + 2 * k, (u16)(0x5a5a ^ (k * 0x1111)));
                 MEM_W32(0x8008dee0, 0x00aa00aa);
                 MEM_W32(0x8008dee4, 0x10);
-                if (!compare3(arguments(on, masks[i], 0, 0), SET_KEY, nc_psx2_spu_set_key, 1)) {
-                    fprintf(stderr, "SpuSetKey %u %u %x\n", buffered, on, masks[i]);
+                if (!compare_all(arguments(on, masks[i], 0, 0), SET_KEY, nc_psx2_spu_set_key)) {
+                    fprintf(stderr, "SpuSetKey %u %u %x budget %d\n", buffered, on, masks[i],
+                            compare_failed_budget);
                     return false;
                 }
             }
@@ -201,8 +199,8 @@ static bool check_keys(void) {
                 MEM_W32(KEY_STATE, state ? 0xffffff : 0);
                 for (unsigned v = 0; v < 24; v++)
                     MEM_W16(SPU + 16 * v + 0xc, envelope ? (u16)(v + 1) : 0);
-                if (!compare3(arguments(masks[i], 0, 0, 0), GET_KEY_STATUS,
-                              nc_psx2_spu_get_key_status, 1))
+                if (!compare_all(arguments(masks[i], 0, 0, 0), GET_KEY_STATUS,
+                                 nc_psx2_spu_get_key_status))
                     return false;
             }
     return true;
@@ -217,8 +215,8 @@ static bool check_pitch(void) {
     for (unsigned i = 0; i < sizeof notes / sizeof notes[0]; i++) {
         CPUState state = arguments(notes[i][0], notes[i][1], notes[i][2], 0);
         state.r[7] = notes[i][3];
-        if (!compare3(state, NOTE2PITCH, nc_psx2_spu_note_to_pitch, 1)) {
-            fprintf(stderr, "_spu_note2pitch case %u\n", i);
+        if (!compare_all(state, NOTE2PITCH, nc_psx2_spu_note_to_pitch)) {
+            fprintf(stderr, "_spu_note2pitch case %u budget %d\n", i, compare_failed_budget);
             return false;
         }
     }
@@ -227,9 +225,10 @@ static bool check_pitch(void) {
     for (unsigned center = 0; center < 3; center++)
         for (unsigned i = 0; i < sizeof pitches / sizeof pitches[0]; i++) {
             const u32 centers[][2] = {{60, 0}, {0, 0}, {120, 127}};
-            if (!compare3(arguments(centers[center][0], centers[center][1], pitches[i], 0),
-                          PITCH2NOTE, nc_psx2_spu_pitch_to_note, 1)) {
-                fprintf(stderr, "_spu_pitch2note %u %x\n", center, pitches[i]);
+            if (!compare_all(arguments(centers[center][0], centers[center][1], pitches[i], 0),
+                             PITCH2NOTE, nc_psx2_spu_pitch_to_note)) {
+                fprintf(stderr, "_spu_pitch2note %u %x budget %d\n", center, pitches[i],
+                        compare_failed_budget);
                 return false;
             }
         }
@@ -247,7 +246,7 @@ static bool check_voice_attr(void) {
                 MEM_W16(ATTR + k, (u16)(0x111 * k + 3));
             MEM_W32(ATTR, voices[i]);
             MEM_W32(ATTR + 4, masks[m]);
-            if (!compare3(arguments(ATTR, 9, 9, 0), SET_VOICE_ATTR, nc_psx2_spu_set_voice_attr, 1))
+            if (!compare_all(arguments(ATTR, 9, 9, 0), SET_VOICE_ATTR, nc_psx2_spu_set_voice_attr))
                 return false;
         }
     return true;
@@ -265,7 +264,7 @@ static bool check_allocator(void) {
     for (unsigned i = 0; i < 5; i++) {
         MEM_W32(ADDRESS_SHIFT, 3 + (i & 1));
         memset(nc_fast_ptr(TABLE), 0xcc, 0x80);
-        if (!compare3(arguments(counts[i], TABLE, 0, 0), INIT_MALLOC, nc_psx2_spu_init_malloc, 1))
+        if (!compare_all(arguments(counts[i], TABLE, 0, 0), INIT_MALLOC, nc_psx2_spu_init_malloc))
             return false;
     }
     const u32 sizes[] = {0, 1, 0x100, 0x1000, 0x7c000, 0x7f000, 0x80000};
@@ -284,9 +283,10 @@ static bool check_allocator(void) {
                 if (step >= 2)
                     MEM_W32(TABLE + 8, MEM_R32(TABLE + 8) | 0x80000000u);
                 for (unsigned s = 0; s < sizeof sizes / sizeof sizes[0]; s++)
-                    if (!compare3(arguments(sizes[s], 0, 0, 0), MALLOC, nc_psx2_spu_malloc, 1)) {
-                        fprintf(stderr, "SpuMalloc reserved %u count %u step %u size %x\n",
-                                reserved, count, step, sizes[s]);
+                    if (!compare_all(arguments(sizes[s], 0, 0, 0), MALLOC, nc_psx2_spu_malloc)) {
+                        fprintf(stderr,
+                                "SpuMalloc reserved %u count %u step %u size %x budget %d\n",
+                                reserved, count, step, sizes[s], compare_failed_budget);
                         return false;
                     }
             }
@@ -305,14 +305,14 @@ static bool check_allocator(void) {
             MEM_W32(TABLE + 4 * k, tables[t][k]);
         MEM_W32(0x8008e384, TABLE);
         MEM_W32(MALLOC_LAST, lasts[t]);
-        if (!compare3(arguments(0, 0, 0, 0), GC, nc_psx2_spu_collect_garbage, 1) ||
-            !compare3(arguments(0x100, 0, 0, 0), MALLOC, nc_psx2_spu_malloc, 1)) {
-            fprintf(stderr, "_spu_gcSPU table %u\n", t);
+        if (!compare_all(arguments(0, 0, 0, 0), GC, nc_psx2_spu_collect_garbage) ||
+            !compare_all(arguments(0x100, 0, 0, 0), MALLOC, nc_psx2_spu_malloc)) {
+            fprintf(stderr, "_spu_gcSPU table %u budget %d\n", t, compare_failed_budget);
             return false;
         }
     }
     MEM_W32(MALLOC_LAST, UINT32_MAX);
-    return compare3(arguments(0, 0, 0, 0), GC, nc_psx2_spu_collect_garbage, 1);
+    return compare_all(arguments(0, 0, 0, 0), GC, nc_psx2_spu_collect_garbage);
 }
 
 /* --- rules (no disc) ------------------------------------------------------------------- */

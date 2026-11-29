@@ -37,7 +37,7 @@ static const struct {
 } routines[] = {
     {START, nc_psx2_start_interrupts, 0},   {SET_HANDLER, nc_psx2_set_interrupt_handler, 0},
     {STOP, nc_psx2_stop_interrupts, 0},     {RESTART, nc_psx2_restart_interrupts, 0},
-    {GETINTR, nc_psx2_get_cd_interrupt, 1},
+    {GETINTR, nc_psx2_get_cd_interrupt, 0},
 };
 
 /* A declined call leaves the CPU, RAM and the cycle budget untouched. */

@@ -13,7 +13,7 @@ static inline bool sdk_memmove(CPUState *c) {
     if (c->budget <= 0)
         return false;
     R(2) = R(4) < R(5);
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     bool forward = R(2) != 0;
     R(2) = R(6);
     NC_POLL(c, 2);
@@ -113,8 +113,7 @@ static inline bool sdk_sprintf(CPUState *c, const SprintfLayout *layout) {
     const u32 entry = layout->entry;
     if (c->budget <= 0)
         return false;
-    MEM_W32(R(29) + 4, R(5));
-    c->budget--;
+    SPF_OP(MEM_W32(R(29) + 4, R(5)));
     SPF_OP(MEM_W32(SPF_SP(8), R(6)));
     SPF_OP(MEM_W32(SPF_SP(0xc), R(7)));
     SPF_OP(R(29) -= 0x248);
@@ -580,15 +579,15 @@ string:
 string_length:
     SPF_BR(R(2) != 0, R(4) = R(17), string_bounded);
     R(31) = entry + 0x6fc;
-    SPF_OP(R(4) = R(17));
-    NC_POLL(c, NC_INSN_CYCLES);
+    R(4) = R(17); /* jal strlen with its delay slot */
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, layout->string_length);
     SPF_J(R(16) = R(2), emit);
 string_bounded:
     SPF_LD(R(6) = MEM_R32(SPF_SP(0x218)));
     R(31) = entry + 0x710;
-    SPF_OP(R(5) = 0);
-    NC_POLL(c, NC_INSN_CYCLES);
+    R(5) = 0; /* jal memchr with its delay slot */
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, layout->find_byte);
     SPF_BR(R(2) != 0, R(16) = R(2) - R(17), emit);
     SPF_LD(R(16) = MEM_R32(SPF_SP(0x218)));
@@ -638,8 +637,8 @@ copy_source:
     SPF_OP(R(5) = R(17));
 copy:
     R(31) = entry + 0x7d0;
-    SPF_OP(R(6) = R(16));
-    NC_POLL(c, NC_INSN_CYCLES);
+    R(6) = R(16); /* jal memmove with its delay slot */
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, layout->move_bytes);
     SPF_LD(R(2) = MEM_R32(SPF_SP(0x214)));
     SPF_NOP();
@@ -669,7 +668,7 @@ finish:
     for (int reg = 22; reg >= 16; reg--)
         SPF_LD(R(reg) = MEM_R32(SPF_SP(0x228 + 4 * (reg - 16))));
     SPF_OP(R(29) += 0x248);
-    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    NC_POLL(c, 2 * NC_INSN_CYCLES); /* jr ra and its nop */
     return true;
 }
 

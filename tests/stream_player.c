@@ -173,7 +173,7 @@ static bool check_budgets(u32 entry, bool (*native)(CPUState *), int low, const 
     StateIO base = {0};
     serialize_machine(&base);
     bool ok = !base.error;
-    if (ok && low > 0) {
+    if (ok && low >= 0) {
         StateIO before = {0}, after = {0};
         restore_machine(&base);
         nc_cpu.budget = low;
@@ -204,36 +204,45 @@ static bool check_budgets(u32 entry, bool (*native)(CPUState *), int low, const 
     return ok;
 }
 
-/* Budgets that move the next event through the routine, plus some far away. */
-static const int sweep[] = {1,  2,  3,  4,  5,   6,   7,   8,    9,    10,    11, 12,
-                            13, 14, 15, 16, 17,  18,  19,  20,   23,   29,    31, 37,
-                            41, 53, 67, 97, 131, 257, 400, 1000, 4096, 100000};
-#define SWEEP_COUNT (sizeof sweep / sizeof sweep[0])
-
-/* Compare at every sweep budget above `low`, the highest budget at which the routine declines. */
+/* Compare at every budget from low + 1 to one past the routine's cost (measured natively at a
+ * large budget; at most 2000 when it waits for an event), then at two far away. `low` is the
+ * highest budget at which the routine declines. */
 static bool check_low(const char *name, u32 stream1_entry, bool (*native)(CPUState *), int low) {
+    enum { LARGE = 1 << 22, LIMIT = 2000 };
     current = name;
     if (getenv("NC_TEST_VERBOSE"))
         fprintf(stderr, "STREAM%d check %s\n", mod + 1, name);
-    int budgets[SWEEP_COUNT];
+    StateIO base = {0};
+    serialize_machine(&base);
+    nc_cpu.budget = LARGE;
+    const u64 clock = nc_cycles;
+    bool ok = !base.error && native(&nc_cpu);
+    int cost = nc_cycles == clock ? LARGE - nc_cpu.budget : LIMIT;
+    cost = cost < LIMIT ? cost : LIMIT;
+    restore_machine(&base);
+    free(base.buf);
+    if (!ok)
+        return failed("declined");
+    static int budgets[LIMIT + 3];
     unsigned count = 0;
-    for (unsigned i = 0; i < SWEEP_COUNT; i++)
-        if (sweep[i] > low)
-            budgets[count++] = sweep[i];
+    for (int budget = low + 1; budget <= cost + 1; budget++)
+        budgets[count++] = budget;
+    budgets[count++] = 4096;
+    budgets[count++] = 100000;
     return check_budgets(A(stream1_entry), native, low, budgets, count);
 }
 
 static bool check(const char *name, u32 stream1_entry, bool (*native)(CPUState *)) {
-    return check_low(name, stream1_entry, native, 1);
+    return check_low(name, stream1_entry, native, 0);
 }
 
 /* Fewer budgets, for long runs. */
 static bool check_long(const char *name, u32 stream1_entry, bool (*native)(CPUState *)) {
-    static const int budgets[] = {2, 7, 64, 1000, 100000, 1 << 24};
+    static const int budgets[] = {1, 2, 7, 64, 1000, 100000, 1 << 24};
     current = name;
     if (getenv("NC_TEST_VERBOSE"))
         fprintf(stderr, "STREAM%d check %s\n", mod + 1, name);
-    return check_budgets(A(stream1_entry), native, 1, budgets, sizeof budgets / sizeof budgets[0]);
+    return check_budgets(A(stream1_entry), native, 0, budgets, sizeof budgets / sizeof budgets[0]);
 }
 
 /* --- guest code for callees ---------------------------------------------------------------- */
@@ -884,39 +893,17 @@ static bool rules(void) {
     blank_module();
     current = "rules";
     static bool (*const natives[])(CPUState *) = {
-        w_main,
-        w_skip_input_pad,
-        w_clear_vram,
-        w_upload_tim,
-        w_show_tim,
-        w_play_movie,
-        w_start_reading,
-        w_open_stream,
-        w_init_frames,
-        w_stream_end,
-        w_slice_done,
-        w_next_frame,
-        w_decode_frame,
-        w_wait_frame,
-        w_ring_callback,
-        w_decode_vlc,
-        w_vlc_limit,
-        w_decode_vlc_v2,
-        w_decode_vlc_v3,
-        w_vlc_dc,
-        /* These run at any positive budget and decline only at zero. */
-        w_start,
-        w_count_vblank,
-        w_frame_timer,
-        w_init_shared_record,
-        w_init_heap,
+        w_main,       w_skip_input_pad, w_clear_vram,    w_upload_tim,         w_show_tim,
+        w_play_movie, w_start_reading,  w_open_stream,   w_init_frames,        w_stream_end,
+        w_slice_done, w_next_frame,     w_decode_frame,  w_wait_frame,         w_ring_callback,
+        w_decode_vlc, w_vlc_limit,      w_decode_vlc_v2, w_decode_vlc_v3,      w_vlc_dc,
+        w_start,      w_count_vblank,   w_frame_timer,   w_init_shared_record, w_init_heap,
     };
-    const unsigned exact_from = sizeof natives / sizeof natives[0] - 5;
     for (unsigned s = 0; s < 3; s++) {
         mod = (NcStream)s;
         for (unsigned i = 0; i < sizeof natives / sizeof natives[0]; i++) {
             fresh_cpu();
-            nc_cpu.budget = i >= exact_from ? 0 : 1;
+            nc_cpu.budget = 0; /* every routine runs at any positive budget */
             CPUState before = nc_cpu;
             static u8 ram[RAM_SIZE];
             memcpy(ram, nc_ram, RAM_SIZE);

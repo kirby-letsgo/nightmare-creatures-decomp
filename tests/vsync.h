@@ -45,10 +45,11 @@ static bool compare_vsync(u32 entry, bool (*routine)(CPUState *), u32 slots, u32
         MEM_W32(trace + 8, cases[i].before_field);
         MEM_W32(trace + 20, cases[i].after_field);
         nc_frame_hook = cases[i].advance_on_vblank ? advance_vsync_field : NULL;
-        CPUState state = arguments((u32)cases[i].mode, 0, 0, i & 1 ? 2 : 4096);
+        CPUState state = arguments((u32)cases[i].mode, 0, 0, 4096);
         state.r[8] = trace;
         state.r[9] = status;
-        ok = compare(state, entry, routine, 1) &&
+        /* Every budget through the routine, or through its first 400 cycles when it waits. */
+        ok = compare_budgets_upto(state, entry, routine, 400) &&
              nc_cpu.r[2] == (cases[i].mode < 0 ? 9 : 5) &&
              MEM_R32(slots + 12) == (waits ? 9 : 7) &&
              MEM_R32(slots + 8) == (waits ? 3 : 0xfffe) &&
@@ -58,6 +59,8 @@ static bool compare_vsync(u32 entry, bool (*routine)(CPUState *), u32 slots, u32
             ok = ok && MEM_R32(trace) == 7 + skip && MEM_R32(trace + 4) == skip &&
                  MEM_R32(trace + 12) == 10 && MEM_R32(trace + 16) == 1;
         }
+        if (!ok)
+            fprintf(stderr, "VSync case %u budget %d failed\n", i, compare_failed_budget);
     }
     nc_frame_hook = saved_hook;
     saved.loading = true;

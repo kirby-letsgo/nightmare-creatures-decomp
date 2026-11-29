@@ -53,4 +53,52 @@ static bool compare(CPUState start, u32 entry, bool (*routine)(CPUState *), int 
     return ok;
 }
 
+/* The budget compare_every_budget() last failed at, for the caller's message. */
+static int compare_failed_budget;
+
+static inline void reload_state(StateIO *io) {
+    io->loading = true;
+    io->pos = 0;
+    cpu_serialize(io);
+    io->loading = false;
+}
+
+/* compare() (declining at 0) at every budget from 1 to one past the routine's cost, measured
+ * natively at a large budget, but at most `last`, and then at start.budget. Every run starts
+ * from the same machine state; the start.budget run's interpreted result is left in place. */
+static inline bool compare_budgets_upto(CPUState start, u32 entry, bool (*routine)(CPUState *),
+                                        int last) {
+    enum { LARGE = 1 << 22 };
+    StateIO saved = {0};
+    nc_cpu = start;
+    cpu_serialize(&saved);
+    nc_cpu.budget = LARGE;
+    const u64 clock = nc_cycles;
+    bool ok = !saved.error && routine(&nc_cpu);
+    /* A routine that waits for a VBlank polls, so its cost is not known. */
+    int cost = nc_cycles == clock ? LARGE - nc_cpu.budget : last;
+    if (cost >= last)
+        cost = last - 1;
+    compare_failed_budget = LARGE;
+    for (int budget = 1; ok && budget <= cost + 1; budget++) {
+        reload_state(&saved);
+        CPUState state = start;
+        state.budget = budget;
+        ok = compare(state, entry, routine, 0);
+        compare_failed_budget = budget;
+    }
+    if (ok) {
+        reload_state(&saved);
+        ok = compare(start, entry, routine, 0);
+        compare_failed_budget = start.budget;
+    }
+    free(saved.buf);
+    return ok;
+}
+
+/* compare_budgets_upto() with no limit. */
+static inline bool compare_every_budget(CPUState start, u32 entry, bool (*routine)(CPUState *)) {
+    return compare_budgets_upto(start, entry, routine, 1 << 20);
+}
+
 #endif

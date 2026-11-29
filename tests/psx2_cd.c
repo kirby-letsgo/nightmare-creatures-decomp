@@ -61,7 +61,7 @@ static const struct {
 } routines[] = {
     {"CD_sync", nc_psx2_cd_sync, 0},
     {"CD_ready", nc_psx2_cd_ready, 0},
-    {"CD_cw", nc_psx2_cd_write_command, 1},
+    {"CD_cw", nc_psx2_cd_write_command, 0},
     {"CD_datasync", nc_psx2_cd_data_sync, 0},
     {"cb_read", nc_psx2_cd_read_callback, 0},
     {"cd_read_retry", nc_psx2_cd_read_retry, 0},

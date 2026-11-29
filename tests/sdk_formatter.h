@@ -46,17 +46,17 @@ static bool check_format_output(u32 entry, u32 put_char, bool (*routine)(CPUStat
             MEM_W32(args + 4 * j, cases[i].args[j]);
         memset(nc_fast_ptr(output), 0, 128);
         memset(nc_fast_ptr(count), 0xff, 8);
-        CPUState state = arguments(1, cases[i].format ? fmt : 0, args, i & 1 ? 2 : 8192);
+        CPUState state = arguments(1, cases[i].format ? fmt : 0, args, 8192);
         state.r[24] = output;
-        ok = compare(state, entry, routine, 1) &&
+        ok = compare_every_budget(state, entry, routine) &&
              nc_cpu.r[2] == cases[i].result &&
              nc_cpu.r[24] == output + strlen(cases[i].text) &&
              !memcmp(nc_fast_ptr(output), cases[i].text, strlen(cases[i].text) + 1);
         if (cases[i].args[1] == count)
             ok = ok && MEM_R32(count) == 1 && MEM_R32(count + 4) == 0xffff0001;
         if (!ok)
-            fprintf(stderr, "prnt case %u returned %u and emitted [%s]\n",
-                    i, nc_cpu.r[2], (char *)nc_fast_ptr(output));
+            fprintf(stderr, "prnt case %u budget %d returned %u and emitted [%s]\n", i,
+                    compare_failed_budget, nc_cpu.r[2], (char *)nc_fast_ptr(output));
     }
     saved.loading = true;
     cpu_serialize(&saved);

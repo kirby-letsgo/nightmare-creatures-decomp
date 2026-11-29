@@ -232,7 +232,7 @@ static bool check_write_cd_command(const CdEventFixture *f, bool (*routine)(CPUS
         memset(nc_fast_ptr(dest), 0xcc, 12);
         memset(nc_fast_ptr(trace), 0, 48);
         CPUState state = arguments(cases[i].command, cases[i].params ? params : 0,
-                                   cases[i].copy ? dest : 0, i & 1 ? 2 : 8192);
+                                   cases[i].copy ? dest : 0, 8192);
         state.r[7] = path == ASYNC;
         state.r[8] = script;
         state.r[9] = f->deadline + 4;
@@ -243,7 +243,8 @@ static bool check_write_cd_command(const CdEventFixture *f, bool (*routine)(CPUS
         state.r[24] = trace;
         state.r[25] = events;
         u32 expected = invalid ? (u32)-2 : timeout || path == DISK_ERROR ? UINT32_MAX : 0;
-        ok = compare(state, f->writer, routine, 1) && nc_cpu.r[2] == expected &&
+        /* Every budget through the command, or through its first 400 cycles when it waits. */
+        ok = compare_budgets_upto(state, f->writer, routine, 400) && nc_cpu.r[2] == expected &&
              nc_cpu.r[15] == (u32)!invalid && MEM_R8(port + 1) == (invalid ? 0xee : cmd) &&
              MEM_R8(f->callbacks + 33) == (invalid ? 0xee : cmd) &&
              MEM_R32(f->callbacks + 28) == (cmd == 2 && !invalid ? 0x78563412u : UINT32_MAX) &&
@@ -261,7 +262,7 @@ static bool check_write_cd_command(const CdEventFixture *f, bool (*routine)(CPUS
                  MEM_R32(trace + 4) == f->results + 8 && MEM_R32(trace + 8) == 3 &&
                  MEM_R32(trace + 12) == f->results;
         if (!ok)
-            fprintf(stderr, "CD_cw case %u failed\n", i);
+            fprintf(stderr, "CD_cw case %u budget %d failed\n", i, compare_failed_budget);
     }
     saved.loading = true;
     cpu_serialize(&saved);

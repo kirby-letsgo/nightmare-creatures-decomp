@@ -45,11 +45,12 @@ static bool check_get_cd_interrupt(const CdEventFixture *f, bool (*routine)(CPUS
         MEM_W32(f->callbacks + 12, cases[i].verbose);
         MEM_W32(status, 0xcccccccc);
         memset(nc_fast_ptr(replies), 0xcc, 24);
-        CPUState state = arguments(0, 0, 0, i & 1 ? 2 : 4096);
-        ok = compare(state, f->getintr, routine, 1) &&
+        CPUState state = arguments(0, 0, 0, 4096);
+        ok = compare_every_budget(state, f->getintr, routine) &&
              nc_cpu.r[2] == cases[i].mask;
         if (!ok)
-            fprintf(stderr, "getintr case %u failed (mask %u)\n", i, nc_cpu.r[2]);
+            fprintf(stderr, "getintr case %u budget %d failed (mask %u)\n", i,
+                    compare_failed_budget, nc_cpu.r[2]);
     }
     saved.loading = true;
     cpu_serialize(&saved);

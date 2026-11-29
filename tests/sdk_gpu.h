@@ -24,7 +24,7 @@ static bool check_draw_mode_words(void) {
                 MEM_W8(GA(0x80024558), types[g]);
                 CPUState state = arguments(display, dither, pages[p], 20);
                 if (GPU_LEAF(draw_mode_word) &&
-                    !compare(state, GA(0x8001d470), GPU_LEAF(draw_mode_word), 19))
+                    !compare_every_budget(state, GA(0x8001d470), GPU_LEAF(draw_mode_word)))
                     return false;
                 for (unsigned j = 0; j < sizeof packets / sizeof packets[0]; j++) {
                     memset(nc_fast_ptr(packets[j]), 0xab, 8);
@@ -627,7 +627,8 @@ static bool check_draw_offset(void) {
             u32 x = coords[i], y = coords[(i + 3) % 7];
             MEM_W8(GA(0x80024558), types[g]);
             if (GPU_LEAF(draw_offset_word) &&
-                !compare(arguments(x, y, 0, 19), GA(0x8001d664), GPU_LEAF(draw_offset_word), 18))
+                !compare_every_budget(arguments(x, y, 0, 19), GA(0x8001d664),
+                                      GPU_LEAF(draw_offset_word)))
                 return false;
             for (unsigned j = 0; j < sizeof points / sizeof points[0]; j++) {
                 memset(nc_fast_ptr(packet), 0xa5, 16);

@@ -108,20 +108,17 @@ static bool check_memmove(void) {
         {BUFFER, BUFFER + 9, (u32)-3},      {BUFFER + 9, BUFFER, (u32)-3},
         {SCRATCH_BASE + 2, BUFFER + 1, 17}, {BUFFER + 20, SCRATCH_BASE + 2, 17},
     };
-    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++)
-        for (unsigned tight = 0; tight < 3; tight++) {
-            for (unsigned byte = 0; byte < 64; byte++) {
-                MEM_W8(BUFFER + byte, (u8)(7 * byte + 1));
-                MEM_W8(SCRATCH_BASE + byte, (u8)(5 * byte + 2));
-            }
-            const int budgets[] = {4096, 2, 9};
-            CPUState state =
-                arguments(cases[i].destination, cases[i].source, cases[i].count, budgets[tight]);
-            if (!compare(state, MEMMOVE, nc_psx_move_bytes, 0)) {
-                fprintf(stderr, "memmove case %u budget %d\n", i, budgets[tight]);
-                return false;
-            }
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        for (unsigned byte = 0; byte < 64; byte++) {
+            MEM_W8(BUFFER + byte, (u8)(7 * byte + 1));
+            MEM_W8(SCRATCH_BASE + byte, (u8)(5 * byte + 2));
         }
+        CPUState state = arguments(cases[i].destination, cases[i].source, cases[i].count, 4096);
+        if (!compare_every_budget(state, MEMMOVE, nc_psx_move_bytes)) {
+            fprintf(stderr, "memmove case %u budget %d\n", i, compare_failed_budget);
+            return false;
+        }
+    }
     return true;
 }
 
@@ -182,18 +179,16 @@ static const SprintfCase sprintf_cases[] = {
 
 static bool check_sprintf(void) {
     sprintf_strings();
-    const int budgets[] = {16384, 2, 5, 31, 113};
-    for (unsigned i = 0; i < sizeof sprintf_cases / sizeof sprintf_cases[0]; i++)
-        for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
-            memset(nc_fast_ptr(COUNTS), 0xff, 16);
-            CPUState state = sprintf_state(&sprintf_cases[i], budgets[b]);
-            if (!compare(state, SPRINTF, nc_psx_sprintf, 0)) {
-                fprintf(stderr, "sprintf case %u (%s) budget %d returned %u: [%s]\n", i,
-                        sprintf_cases[i].format, budgets[b], nc_cpu.r[2],
-                        (char *)nc_fast_ptr(BUFFER));
-                return false;
-            }
+    for (unsigned i = 0; i < sizeof sprintf_cases / sizeof sprintf_cases[0]; i++) {
+        memset(nc_fast_ptr(COUNTS), 0xff, 16);
+        CPUState state = sprintf_state(&sprintf_cases[i], 16384);
+        if (!compare_every_budget(state, SPRINTF, nc_psx_sprintf)) {
+            fprintf(stderr, "sprintf case %u (%s) budget %d returned %u: [%s]\n", i,
+                    sprintf_cases[i].format, compare_failed_budget, nc_cpu.r[2],
+                    (char *)nc_fast_ptr(BUFFER));
+            return false;
         }
+    }
     return true;
 }
 
@@ -464,7 +459,7 @@ static bool rules_stub(void) {
     const Stub *stubs[] = {&bu_init, &open_event, &card_info, &stop_card};
     for (unsigned i = 0; i < sizeof stubs / sizeof stubs[0]; i++) {
         current_stub = stubs[i];
-        nc_cpu = arguments(1, 2, 3, 3);
+        nc_cpu = arguments(1, 2, 3, 0);
         if (stub(&nc_cpu) || nc_cpu.r[9] != 0x468b7u * 9)
             return false;
     }

@@ -110,7 +110,7 @@ static const struct {
 } routines[] = {
     {"CD_sync", run_cd_sync, 0},
     {"CD_ready", run_cd_ready, 0},
-    {"CD_cw", run_cd_write_command, 1},
+    {"CD_cw", run_cd_write_command, 0},
     {"CD_datasync", run_cd_data_sync, 0},
     {"CdSearchFile", run_cd_search_file, 0},
     {"CD_newmedia", run_cd_load_paths, 0},

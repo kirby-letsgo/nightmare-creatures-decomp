@@ -77,52 +77,63 @@ static bool check_spu_fifo_write(const SpuDriverFixture *f) {
     NcModule module = nc_active_module();
     nc_set_module(NC_MOD_NONE);
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof sizes / sizeof sizes[0]; i++) {
-        StateIO native = {0}, guest = {0};
-        bool timeout = i >= 6;
-        for (unsigned run = 0; ok && run < 2; run++) {
-            MEM_W32(d->registers, timeout ? ports : 0x1f801c00);
-            MEM_W16(d->transfer_address, 0xffff); /* a long transfer wraps sound RAM */
-            for (unsigned j = 0; j < 132; j++)
-                MEM_W8(buffer + j, (u8)(j + 1));
-            spu_write(0x1aa, 0);
-            if (timeout) {
-                MEM_W16(ports + 0x1ae, i == 6 ? 0x400 : 0);
-                MEM_W32(d->wait, 0x03e00008);     /* set status in wait delay slot */
-                MEM_W32(d->wait + 4, 0xa5090000); /* sh t1,0(t0) */
-                MEM_W32(d->print, 0x03e00008);
-                MEM_W32(d->print + 4, 0xad450000); /* sw a1,0(t2): timeout label */
+    /* Each size first at a large budget, which measures its cost, then at every budget from 1
+     * to one past it (at most 3000 when it waits) and at 4096. */
+    for (unsigned i = 0; ok && i < sizeof sizes / sizeof sizes[0]; i++)
+        for (int step = 0, cost = 0; ok && step <= cost + 2; step++) {
+            const int budget = step == 0 ? 1 << 22 : step <= cost + 1 ? step : 4096;
+            const u64 clock = nc_cycles;
+            StateIO native = {0}, guest = {0};
+            bool timeout = i >= 6;
+            for (unsigned run = 0; ok && run < 2; run++) {
+                MEM_W32(d->registers, timeout ? ports : 0x1f801c00);
+                MEM_W16(d->transfer_address, 0xffff); /* a long transfer wraps sound RAM */
+                for (unsigned j = 0; j < 132; j++)
+                    MEM_W8(buffer + j, (u8)(j + 1));
+                spu_write(0x1aa, 0);
+                if (timeout) {
+                    MEM_W16(ports + 0x1ae, i == 6 ? 0x400 : 0);
+                    MEM_W32(d->wait, 0x03e00008);     /* set status in wait delay slot */
+                    MEM_W32(d->wait + 4, 0xa5090000); /* sh t1,0(t0) */
+                    MEM_W32(d->print, 0x03e00008);
+                    MEM_W32(d->print + 4, 0xad450000); /* sw a1,0(t2): timeout label */
+                }
+                nc_cpu = arguments(buffer, sizes[i], 3, budget);
+                nc_cpu.r[8] = ports + 0x1ae;
+                nc_cpu.r[9] = i == 6 ? 0x400 : 1;
+                nc_cpu.r[10] = trace;
+                if (run)
+                    interp_call(&nc_cpu, d->write_by_io);
+                else
+                    ok = f->write_by_io(&nc_cpu);
+                if (step == 0 && run == 0) {
+                    cost = nc_cycles == clock ? (1 << 22) - nc_cpu.budget : 3000;
+                    cost = cost < 3000 ? cost : 3000;
+                }
+                StateIO *result = run ? &guest : &native;
+                cpu_serialize(result);
+                spu_serialize(result);
+                if (timeout) {
+                    ok = ok && MEM_R32(trace) == (i == 6 ? d->write_label : d->restore_label);
+                } else {
+                    u8 data[132];
+                    spu_write(0x1a6, 0xffff);
+                    spu_dma_read(data, sizeof data);
+                    unsigned bytes = (sizes[i] + 1) & ~1u;
+                    ok = ok && !memcmp(data, nc_fast_ptr(buffer), bytes);
+                }
+                saved.loading = true;
+                saved.pos = 0;
+                cpu_serialize(&saved);
+                spu_serialize(&saved);
             }
-            nc_cpu = arguments(buffer, sizes[i], 3, i & 1 ? 2 : 4096);
-            nc_cpu.r[8] = ports + 0x1ae;
-            nc_cpu.r[9] = i == 6 ? 0x400 : 1;
-            nc_cpu.r[10] = trace;
-            if (run)
-                interp_call(&nc_cpu, d->write_by_io);
-            else
-                ok = f->write_by_io(&nc_cpu);
-            StateIO *result = run ? &guest : &native;
-            cpu_serialize(result);
-            spu_serialize(result);
-            if (timeout) {
-                ok = ok && MEM_R32(trace) == (i == 6 ? d->write_label : d->restore_label);
-            } else {
-                u8 data[132];
-                spu_write(0x1a6, 0xffff);
-                spu_dma_read(data, sizeof data);
-                unsigned bytes = (sizes[i] + 1) & ~1u;
-                ok = ok && !memcmp(data, nc_fast_ptr(buffer), bytes);
-            }
-            saved.loading = true;
-            saved.pos = 0;
-            cpu_serialize(&saved);
-            spu_serialize(&saved);
+            ok = ok && !native.error && !guest.error && native.len == guest.len &&
+                 !memcmp(native.buf, guest.buf, guest.len);
+            if (!ok)
+                fprintf(stderr, "SPU FIFO write size %u budget %d failed\n", sizes[i], budget);
+            free(native.buf);
+            free(guest.buf);
         }
-        ok = ok && !native.error && !guest.error && native.len == guest.len &&
-             !memcmp(native.buf, guest.buf, guest.len);
-        free(native.buf);
-        free(guest.buf);
-    }
     free(saved.buf);
     nc_set_module(module);
     return ok && !saved.error;
