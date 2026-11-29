@@ -1229,7 +1229,7 @@ static bool compare_machine(CPUState start, u32 entry, bool (*routine)(CPUState 
     nc_cpu = start;
     serialize_machine(&base);
     restore_machine(&base);
-    nc_cpu.budget = 1;
+    nc_cpu.budget = 0;
     serialize_machine(&before);
     bool ok = !routine(&nc_cpu);
     serialize_machine(&after);
@@ -1302,11 +1302,11 @@ static int check(const Routine *r) {
         printf("psx2_exe %08X: skipped (%s)\n", r->entry, why);
         return CHECK_PASSED;
     }
-    static const int budgets[] = {2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
-    static const int machine_budgets[] = {2, 5, 19, 1000, 1 << 20};
+    static const int budgets[] = {1, 2, 3, 4, 5, 7, 11, 19, 64, 1000, 1 << 20};
+    static const int machine_budgets[] = {1, 2, 5, 19, 1000, 1 << 20};
     const bool machine = drives_hardware(r->entry);
     const int *list = machine ? machine_budgets : budgets;
-    const unsigned count = machine ? 5 : sizeof budgets / sizeof budgets[0];
+    const unsigned count = machine ? 6 : sizeof budgets / sizeof budgets[0];
     if (getenv("NC_TEST_VERBOSE")) {
         printf("checking psx2_exe %08X\n", r->entry);
         fflush(stdout);
@@ -1330,7 +1330,7 @@ static int check(const Routine *r) {
                 fflush(stdout);
             }
             const bool ok = machine ? compare_machine(start, r->entry, r->routine)
-                                    : compare(start, r->entry, r->routine, 1);
+                                    : compare(start, r->entry, r->routine, 0);
             if (!ok) {
                 printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s, list[b]);
                 return CHECK_MISMATCH;
@@ -1374,10 +1374,11 @@ static bool isolated_check(const Routine *r) {
 #endif
 }
 
-/* Without the disc, each routine must still decline on budgets that cannot run it. */
+/* Without the disc: routines run at any budget >= 1 (release builds have no interpreter to
+ * fall back on), so they may only decline when no budget is left at all. */
 static bool declines(void) {
     for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++)
-        for (int budget = -1; budget <= 1; budget++) {
+        for (int budget = -1; budget <= 0; budget++) {
             CPUState before = state(budget), after = before;
             if (routines[i].routine(&after) || memcmp(&before, &after, sizeof before)) {
                 printf("psx2_exe %08X ran with budget %d\n", routines[i].entry, budget);

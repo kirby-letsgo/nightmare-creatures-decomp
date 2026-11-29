@@ -350,7 +350,10 @@ including the cycle budget. Readable names come later.
 1. Pick work from `tools/work_queue.py` (uncovered functions, leaf-first, with Psy-Q names and
    duplicate twins in other executables). Prefer whole routines over fragments.
 2. Write `bool nc_<name>(CPUState *c)` in `src/decomp/<file>.c` and declare it in the header.
-   Return false without side effects when `c->budget` is too small, as the existing routines do.
+   It must run at any budget of 1 or more, charging cycles and polling (`NC_POLL`) after each
+   instruction exactly as the interpreter does (`src/decomp/guest_ops.h`), because release builds
+   have no interpreter to fall back on. It may only return false (without side effects) when
+   `c->budget <= 0`.
 3. Add a row to `config/splices/<file>.txt`:
    - `<module> <addr> entry nc_<name>(c)` replaces the whole routine at `addr`. Release builds
      call it through the dispatcher (`tools/gen_registry.py`) and the recompiler emits

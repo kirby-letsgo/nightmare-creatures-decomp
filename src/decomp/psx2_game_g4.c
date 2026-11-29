@@ -51,7 +51,7 @@ static u32 sra(u32 value, unsigned shift) {
  * sit at fixed offsets (0x10b70, 0x13f70, 0x14040, 0x14088 and on); 80063B70 calls it for
  * input bit 2. */
 bool nc_psx2_80064F28(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x100);
     set_reg(c, V0, 0x10000);
@@ -1261,7 +1261,7 @@ L_80065E78:
  * ends; only then does it return (the generic test skips it as never_returns; shadow mode
  * checks it). */
 bool nc_psx2_8006D2CC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x48);
     store_word(c, R(SP) + 0x34, R(S5));

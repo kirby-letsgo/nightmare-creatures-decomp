@@ -89,7 +89,7 @@ static void store_right(CPUState *c, u32 address, u32 value) {
 
 /* format(sprintf("bu%02x:", a0)) */
 bool nc_psx2_80070BEC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x20, R(RA));
@@ -108,7 +108,7 @@ bool nc_psx2_80070BEC(CPUState *c) {
 
 /* erase(sprintf("bu%02x:%s", a0, a1)) */
 bool nc_psx2_80070C78(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x98);
     store_word(c, R(SP) + 0x90, R(RA));
@@ -128,7 +128,7 @@ bool nc_psx2_80070C78(CPUState *c) {
 
 /* Create the file a1 on port a0 with enough 8 KB blocks for a2 bytes, unless it exists. */
 bool nc_psx2_80070D7C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0xa8);
     store_word(c, R(SP) + 0x98, R(S2));
@@ -181,7 +181,7 @@ bool nc_psx2_80070D7C(CPUState *c) {
 /* --- sound -------------------------------------------------------------------------------- */
 
 bool nc_psx2_8006BFE8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x14, R(S1));
@@ -200,7 +200,7 @@ bool nc_psx2_8006BFE8(CPUState *c) {
 
 /* The master volume: a0 and a1 scaled by 128, minus one. */
 bool nc_psx2_8006A89C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x40);
     set_reg(c, V0, 0x2c0);
@@ -221,7 +221,7 @@ bool nc_psx2_8006A89C(CPUState *c) {
 }
 
 bool nc_psx2_8006BDFC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_address(c, A1, 0x800d7cf0);
@@ -243,7 +243,7 @@ bool nc_psx2_8006BDFC(CPUState *c) {
 
 /* Allocate sound RAM for the bank at a0 and upload it; 1 on success. */
 bool nc_psx2_8006BEF8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x58);
     store_word(c, R(SP) + 0x50, R(S0));
@@ -280,7 +280,7 @@ bool nc_psx2_8006BEF8(CPUState *c) {
 
 /* Set the voice a1 to the sample of the bank entry at a0. */
 bool nc_psx2_8006BF70(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x58);
     set_reg(c, V0, 0xff90);
@@ -315,7 +315,7 @@ bool nc_psx2_8006BF70(CPUState *c) {
 /* Insert the packet a0 at the end of the chain that starts at ordering-table slot a1 (of the
  * table at gp+0x36c) and link the new end to it. */
 bool nc_psx2_8006E988(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V1, 0x00ff0000);
     set_reg(c, V1, 0x00ffffff);
@@ -365,7 +365,7 @@ bool nc_psx2_8006E988(CPUState *c) {
 /* Copy four vertices' screen positions, colors and texture words into a gouraud-textured
  * quad at a0, link it into the ordering table at 0x14(a1) and advance a0. */
 bool nc_psx2_8007B890(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_half(c, T4, R(A1) + 0xc);
     load_half(c, T5, R(T0) + 8);
@@ -416,7 +416,7 @@ bool nc_psx2_8007B890(CPUState *c) {
 
 /* Through a jump table on a0 (0-7): store 0x7b + a0 at a1[(u8)a2]. */
 bool nc_psx2_80063388(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, R(A0) & 0xff);
     set_reg(c, V0, R(A0) < 8);
@@ -446,7 +446,7 @@ bool nc_psx2_80063388(CPUState *c) {
 /* Queue the event (a0, a1, a2, a3) stamped with the frame counter in the first free of five
  * 20-byte slots at 0x800ca7e4, or overwrite the first slot when all are taken. */
 bool nc_psx2_80069018(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     if (!guest_branch(c, R(A0) == 0)) {
         set_reg(c, T1, 0);
@@ -492,7 +492,7 @@ bool nc_psx2_80069018(CPUState *c) {
 /* Copy a 21-byte key from 0x8001928c and XOR every byte of the string at 0x8008821c with 1,
  * for as long as the key is. */
 bool nc_psx2_80069878(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x30);
     store_word(c, R(SP) + 0x2c, R(RA));
@@ -546,7 +546,7 @@ bool nc_psx2_80069878(CPUState *c) {
 /* Run 0x8006a96c on the record at *a0 and, the first time (flag 0x100000 clear), on its four
  * fixed handles and its 0x9(record) extra ones. */
 bool nc_psx2_8006A990(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x18, R(S0));
@@ -596,7 +596,7 @@ bool nc_psx2_8006A990(CPUState *c) {
 /* Refresh the 41 records at 0x800ceaa0, then pass the frame counter to each of the 320
  * actors at 0x800cf184 with flag 0x40 whose type has a handler at +0x14. */
 bool nc_psx2_8006EA1C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x14, R(S1));
@@ -649,7 +649,7 @@ bool nc_psx2_8006EA1C(CPUState *c) {
 /* Open the card file sprintf("bu%02x:%s", a0, a1) with `mode` and move a3 bytes between it and
  * a2 in 128-byte sectors through `io`; 1 when every sector moved. */
 static bool card_file_transfer(CPUState *c, u32 entry, u32 mode, u32 io) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0xa8);
     set_reg(c, V0, R(A0));
@@ -720,7 +720,7 @@ bool nc_psx2_80070E40(CPUState *c) {
 
 /* Like 8006A990 for the other record layout: flag 0x10 at +5, handles at +0x8..+0x20. */
 bool nc_psx2_8006AA3C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -760,7 +760,7 @@ bool nc_psx2_8006AA3C(CPUState *c) {
 /* The free blocks of the card on port a0: 15 less the block count byte of every file. Any
  * file that cannot be opened or read returns 0. */
 bool nc_psx2_80070F0C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x2d0);
     store_word(c, R(SP) + 0x2c4, R(S3));
@@ -832,7 +832,7 @@ bool nc_psx2_80070F0C(CPUState *c) {
  * flags, store the mode's two bytes at 0x800d7c20/22 and return its index; otherwise reset the
  * flags and clear 0x800d7c22. */
 bool nc_psx2_8006D1C8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A3, 0);
     load_word(c, A1, R(GP) + 0x244);
@@ -905,7 +905,7 @@ bool nc_psx2_8006D1C8(CPUState *c) {
 
 /* Build the full-screen textured sprite at a0 (a2 wide, page a1) and link it with 0x800752e0. */
 bool nc_psx2_8006DCEC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     set_reg(c, A3, R(A0));
@@ -979,7 +979,7 @@ bool nc_psx2_8006DCEC(CPUState *c) {
 /* Lay out the text record at a0: optionally format its string, measure it with the glyph
  * widths at 0x80086700 (doubled on a 640-wide screen) and center it. */
 bool nc_psx2_80063438(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x14, R(S1));
@@ -1076,7 +1076,7 @@ static void round_for_shift(CPUState *c, unsigned reg, bool negative) {
 /* Set the volume of the voices in mask 1 << a0 to (a1, a2) scaled by the settings' volume,
  * and by the sound effects level when the speaker mode needs it. */
 bool nc_psx2_8006C524(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A3, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x58);
@@ -1155,7 +1155,7 @@ bool nc_psx2_8006C524(CPUState *c) {
 /* The glyph of character a0: punctuation and symbols through the table at 0x800889c8, digits
  * and letters through the per-class bases at 0x800889bc; 0 for anything else. */
 bool nc_psx2_80070FFC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     /* The classes in test order: their size, the first character of the next class (computed
      * in this test's delay slot), and the class register and value set on a match. */
@@ -1231,7 +1231,7 @@ bool nc_psx2_80070FFC(CPUState *c) {
 
 /* Set the settings' mode word (+0x24) to 1, 3 or 4 when a0 names one of the three options. */
 bool nc_psx2_8006EE70(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     static const u32 options[3] = {0x80019388, 0x80019398, 0x800193a8};
     static const u32 modes[3] = {1, 3, 4};
@@ -1260,7 +1260,7 @@ bool nc_psx2_8006EE70(CPUState *c) {
 
 /* printf of one message in a frame of its own. */
 static bool print_message(CPUState *c, u32 entry, u32 message) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -1292,7 +1292,7 @@ bool nc_psx2_8006EF74(CPUState *c) {
  * from an enabled item to the nearest selectable one before it (a1 & 4) or after it (a1 & 8).
  * Returns 1 when the selection moved. */
 bool nc_psx2_80064DE8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 8);
     load_signed_half(c, T3, R(A0) + 4);
@@ -1409,7 +1409,7 @@ bool nc_psx2_80064DE8(CPUState *c) {
  * near enough to the listener, and not already playing on one of the 24 voices at
  * 0x800d81e0 for the same actor. a1 selects the actor's position fields. */
 bool nc_psx2_8006C158(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     set_reg(c, A0, R(A0) - 1);
@@ -1540,7 +1540,7 @@ out:
  * 192-entry edge list at *0x8008f0fc: an edge sharing an endpoint absorbs it (recursively),
  * otherwise, when a1 is nonzero, the edge takes the first free entry. */
 bool nc_psx2_80069990(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     set_reg(c, T3, R(A0));
@@ -1665,7 +1665,7 @@ out:
  * height (sp+0x24) from (sp+0x18, sp+0x1c), with the palette and page halfwords a2/a3, and
  * link each into the ordering table a1. */
 bool nc_psx2_8006CF68(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x88);
     load_word(c, V0, R(SP) + 0xa0);
@@ -1787,7 +1787,7 @@ bool nc_psx2_8006CF68(CPUState *c) {
 
 /* 8006C524(voice a1, volume, volume) with the bank entry's volume at +8. */
 bool nc_psx2_8006CA84(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, V0, R(A1) << 16);
@@ -1801,7 +1801,7 @@ bool nc_psx2_8006CA84(CPUState *c) {
 }
 
 bool nc_psx2_80065EAC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -1815,7 +1815,7 @@ bool nc_psx2_80065EAC(CPUState *c) {
 
 /* Silence the CD audio and forget the current track. */
 bool nc_psx2_8006A8E4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, A0, 0);
@@ -1830,7 +1830,7 @@ bool nc_psx2_8006A8E4(CPUState *c) {
 
 /* Start move a1 on the actor a0 unless it is already its current move (+0x398). */
 bool nc_psx2_8006D190(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     const bool none = R(A0) == 0;
@@ -1853,7 +1853,7 @@ bool nc_psx2_8006D190(CPUState *c) {
 /* The first idle voice of 24 (0x8006bd70 returns 0); with none idle, stop voice 23 and use
  * it. */
 bool nc_psx2_8006BD98(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -1888,7 +1888,7 @@ bool nc_psx2_8006BD98(CPUState *c) {
 /* Format message a0 (12-byte table at 0x800818e8) into the buffer at *0x800883a4 and lay out
  * the text record selected by gp+0x190. */
 bool nc_psx2_80063C54(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, V1, R(A0));
@@ -1918,7 +1918,7 @@ bool nc_psx2_80063C54(CPUState *c) {
 /* Apply the settings' music volume (scaled by the master level, and by the sound effects
  * level in the speaker modes that need it) through 8006A89C. */
 bool nc_psx2_8006DB88(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A0, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x18);
@@ -1963,7 +1963,7 @@ bool nc_psx2_8006DB88(CPUState *c) {
 
 /* Draw the fade sprite of buffer a0 when a speaker mode needs it. */
 bool nc_psx2_8006DDF0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, V1, 0x00010000);
@@ -1986,7 +1986,7 @@ bool nc_psx2_8006DDF0(CPUState *c) {
 
 /* Clear the 320 x 512 frame buffer area to the color (a0, a1, a2) and wait for it. */
 bool nc_psx2_8006DE44(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     set_reg(c, V1, R(A0) & 0xff);
@@ -2012,7 +2012,7 @@ bool nc_psx2_8006DE44(CPUState *c) {
 /* Step the fade counter at 0x800d7c30: fading in (flag 0x1000000) up to 30, fading out
  * (0x2000000) down to 0, applying the volume each step; returns 1 when a fade-out ends. */
 bool nc_psx2_8006DC1C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x18);
@@ -2081,7 +2081,7 @@ bool nc_psx2_8006DC1C(CPUState *c) {
  * time at +0x10): start a pending one, retire a finished one, and stop a looping sound after
  * 10000 frames. 1 while the voice stays busy. */
 bool nc_psx2_8006CAB0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     set_reg(c, A0, R(A0) << 16);
@@ -2173,7 +2173,7 @@ out:
 /* Stop the voices playing sound a1 (for the actor a0, or any actor when a0 is 0), when the
  * sound loops (flags 1 and 2 in its 12-byte entry at 0x80091940). */
 bool nc_psx2_8006C02C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x1c, R(S3));
@@ -2269,7 +2269,7 @@ out:
 /* Leave pause (flag 0x40): wait for drawing and two VBlanks, clear the flag in both settings
  * words, shift the eight timers at 0x800cc030.. by the time spent paused and resume. */
 bool nc_psx2_8006EBC4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x20);
@@ -2332,7 +2332,7 @@ bool nc_psx2_8006EBC4(CPUState *c) {
 /* Knock the actor a0 down unless it already is (flag 0x1000000 at +0x2cc): clear its flag
  * 0x80000, start move 5 when it is not airborne, and play its fall sound. */
 bool nc_psx2_8006F548(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x18, R(S0));
@@ -2384,7 +2384,7 @@ bool nc_psx2_8006F548(CPUState *c) {
  * default volume, unless 8006C158 refuses it. Its twin 8006C39C takes the volume from a1 and
  * the actor from the stack. */
 static bool play_sound(CPUState *c, bool given_volume) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     const u32 entry = given_volume ? 0x8006c39c : 0x8006c2e4;
     const unsigned actor = given_volume ? S3 : S2;
@@ -2464,7 +2464,7 @@ bool nc_psx2_8006C39C(CPUState *c) {
 /* Start the sound entry a0 on a free voice with volume a1 (0x2e7 for entries flagged 0x10),
  * pitch a2 and pan a3 for the actor on the stack, stamping it with the frame counter. */
 bool nc_psx2_8006C460(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x30);
     store_word(c, R(SP) + 0x24, R(S5));
@@ -2511,7 +2511,7 @@ bool nc_psx2_8006C460(CPUState *c) {
 /* Run the menu a1 for the input bits a2: show it (1), draw it (2), move the selection up (4)
  * or down (8) with a click sound, and pass the other bits to 80063CCC. */
 bool nc_psx2_80063B70(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x18, R(S2));
@@ -2581,7 +2581,7 @@ bool nc_psx2_80063B70(CPUState *c) {
 /* Update the 24 voices; the first looping one still busy is stopped and the scan ends.
  * Otherwise clear the settings' flag 0x100. */
 bool nc_psx2_8006CC08(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x14, R(S1));
@@ -2645,7 +2645,7 @@ bool nc_psx2_8006CC08(CPUState *c) {
 /* Enter pause when nothing forbids it: switch to the pause ordering table at gp+0x2d0, show
  * the pause text and flag the settings, then freeze the actors and stamp the time. */
 bool nc_psx2_8006EAE8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     load_word(c, A0, R(GP) + 0x2d0);
@@ -2703,7 +2703,7 @@ bool nc_psx2_8006EAE8(CPUState *c) {
 /* Update the 24 voices, stopping looping ones first when flag 0x100 asks, and move each busy
  * voice through its effect (0: 8006C6F0, 1: 8006C8E4, 2: 8006CA84). */
 bool nc_psx2_8006CCDC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x20);
@@ -2780,7 +2780,7 @@ bool nc_psx2_8006CCDC(CPUState *c) {
 /* Make the actor a0 fire at the player from its first idle weapon slot (4 or 5): aim at the
  * player, spawn the projectile and flash it. The projectile, or 0. */
 bool nc_psx2_8006F5F8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x38);
     store_word(c, R(SP) + 0x24, R(S1));
@@ -2880,7 +2880,7 @@ bool nc_psx2_8006F5F8(CPUState *c) {
  * unless paused or otherwise busy: copy its two strings into the text records at
  * 0x80088334 and sound the chime. */
 bool nc_psx2_800694CC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     set_address(c, A1, 0x80088870);
@@ -2978,7 +2978,7 @@ out:
 /* Pan and attenuate the positional voice a0 (index a1) from its actor's position relative to
  * the listener; looping sounds out of range (2400) are stopped. */
 bool nc_psx2_8006C8E4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x1c, R(S3));
@@ -3120,7 +3120,7 @@ out:
  * 0x2000000 in their 28-byte records at 0x80088178, counter cleared), and clear the pause,
  * options and cheat bits of the settings. */
 bool nc_psx2_80066978(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A1, 0);
     set_reg(c, A2, 0x02000000);
@@ -3218,7 +3218,7 @@ bool nc_psx2_80066978(CPUState *c) {
 
 /* Re-enable the menu item a0[1] (counter at +0xc of its 28-byte record set to 1). */
 bool nc_psx2_80066B3C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_byte(c, V0, R(A0) + 1);
     guest_nop(c);
@@ -3289,7 +3289,7 @@ static void voice_bearing(CPUState *c, u32 entry, unsigned dx) {
 /* Like 8006C8E4 for a voice following an actor (*a0[1]): stop it when the actor is out of
  * range or no longer in the states that keep the sound going. */
 bool nc_psx2_8006C6F0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x30);
     store_word(c, R(SP) + 0x18, R(S2));
@@ -3427,7 +3427,7 @@ static void set_option_bit(CPUState *c, u32 bit) {
 /* Activate the menu item a0 (its id at +1): unlock its option or cheat, optionally click
  * (a1), and return to the menu at 0x80088588. */
 bool nc_psx2_80066ED0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A2, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x20);
@@ -3590,7 +3590,7 @@ static void hit_on_side_stack(CPUState *c, u32 resume) {
  * that the trap a0 hits: in range of a type-3 trap, or within 128 units of a type-7 one when
  * the settings allow it. Counts the hit and disarms the trap when the settings say so. */
 bool nc_psx2_8006FC38(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x40);
     store_word(c, R(SP) + 0x2c, R(S5));
@@ -3761,7 +3761,7 @@ out:
  * neighbours), then slide each 4-pixel column of the frame down as gouraud quads until every
  * column has passed 256 lines. */
 bool nc_psx2_800724F0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x168);
     store_word(c, R(SP) + 0x140, R(S0));
@@ -3987,7 +3987,7 @@ static void unlock_item(CPUState *c, u32 bit, u32 flags, u32 counter, u32 word, 
  * where the previous option's code falls through; a skipped option branches past it, its
  * delay slot loading the next id instead. */
 bool nc_psx2_80066B68(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     static const struct {
         u32 bit, flags, counter, word, mask, next;
@@ -4164,7 +4164,7 @@ static void trap_effect(CPUState *c, u32 which, u32 resume) {
  * them: a trap within +-5 cells of the actor's cell and close enough hurts, stuns or knocks it
  * down by type. Returns 1 when a trap fired. */
 bool nc_psx2_8006F750(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x78);
     store_word(c, R(SP) + 0x54, R(S1));
@@ -4580,7 +4580,7 @@ static void guest_mult_regs(CPUState *c, unsigned a, unsigned b) {
  * and centered on (160, 120), then added to the edge list with tag sp+0x14 counting up.
  * Returns the next tag. */
 bool nc_psx2_80069B3C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0xa0);
     store_word(c, R(SP) + 0x8c, R(S5));
@@ -4827,7 +4827,7 @@ bool nc_psx2_80069B3C(CPUState *c) {
 }
 /* Play CD track a0, repeating unless it is one of tracks 11-25. */
 bool nc_psx2_8006A91C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -4851,7 +4851,7 @@ bool nc_psx2_8006A91C(CPUState *c) {
 /* Load the CD file a0 (CdlFILE kept at sp+0x30, a2/a3 seeded there) into a1 with up to ten
  * read attempts; its size, or 0 when the file is missing or cannot be seeked. */
 bool nc_psx2_8006BA44(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     set_reg(c, V0, R(A0));
@@ -4922,7 +4922,7 @@ bool nc_psx2_8006BA44(CPUState *c) {
 
 /* The CdReadCallback of 8006BB28: flag the read done. */
 bool nc_psx2_8006BB18(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 1);
     store_word(c, R(GP) + 0x214, R(V0));
@@ -4934,7 +4934,7 @@ bool nc_psx2_8006BB18(CPUState *c) {
  * 0x8008efbc) that holds byte a2 into a1 - (a2 - start), storing its sector in *a3; the
  * destination on success, else 0. */
 bool nc_psx2_8006BB28(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x68);
     set_reg(c, V1, R(A0));
@@ -4998,7 +4998,7 @@ bool nc_psx2_8006BB28(CPUState *c) {
 /* Unless the settings disable it (0x40000000), install the VSync callback 0x800615b0, put the
  * draw environment at 0x800b5134 and run 800724F0. */
 bool nc_psx2_800727C0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x18);
@@ -5019,7 +5019,7 @@ bool nc_psx2_800727C0(CPUState *c) {
 
 /* The default settings record at gp+0x244. */
 bool nc_psx2_80072818(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     guest_nop(c);
@@ -5070,7 +5070,7 @@ bool nc_psx2_80072818(CPUState *c) {
 }
 /* Show text record a0 (of the table at 0x800d4d10) unless it is already showing. */
 bool nc_psx2_8006965C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     load_word(c, V0, R(GP) + 0x190);
@@ -5115,7 +5115,7 @@ bool nc_psx2_8006965C(CPUState *c) {
 /* Enter level a0: reset the mode words and load it, falling back to 8006E1F8; then start it
  * with 8006DAF4. Whether a level is running. */
 bool nc_psx2_8006D11C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x40);
     store_word(c, R(SP) + 0x38, R(S0));
@@ -5147,7 +5147,7 @@ bool nc_psx2_8006D11C(CPUState *c) {
 /* Start level a0 in mode a1 from the front end: reset the display settings and buffers, then
  * load and start it like 8006D11C. */
 bool nc_psx2_8006E088(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -5202,7 +5202,7 @@ bool nc_psx2_8006E088(CPUState *c) {
 
 /* Set level a0 and prepare both display buffers for it; whether loading failed. */
 bool nc_psx2_8006E164(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0xa0);
     store_word(c, R(SP) + 0x98, R(S2));
@@ -5240,7 +5240,7 @@ bool nc_psx2_8006E164(CPUState *c) {
 
 /* Release both display buffers' resources and run 8006DE98; whether it succeeded. */
 bool nc_psx2_8006E1F8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_address(c, A0, 0x800a1004);
@@ -5260,7 +5260,7 @@ bool nc_psx2_8006E1F8(CPUState *c) {
 /* Start the loaded level: free the pending allocation at gp+0x228 and reset the game
  * systems. */
 bool nc_psx2_8006DAF4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A0, R(GP) + 0x228);
     set_reg(c, SP, R(SP) - 0x18);
@@ -5290,7 +5290,7 @@ bool nc_psx2_8006DAF4(CPUState *c) {
 /* Reset the level state: clear the 0x63cc bytes at 0x800ce9c4 around the game systems'
  * resets. */
 bool nc_psx2_8006DA40(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -5324,7 +5324,7 @@ bool nc_psx2_8006DA40(CPUState *c) {
 /* Build the level once both buffers are loaded: models, camera, lights and fog, the player's
  * start position and pose, then the camera target. */
 bool nc_psx2_8006DE98(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x38);
     store_word(c, R(SP) + 0x2c, R(S1));
@@ -5440,7 +5440,7 @@ bool nc_psx2_8006DE98(CPUState *c) {
 /* Load the whole CD file named by the prefix at gp+0x218, a0 and the suffix at 0x8008efbc
  * into a new allocation rounded to sectors; the allocation, or 0. */
 bool nc_psx2_8006BC18(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x70);
     set_reg(c, A1, R(A0));
@@ -5499,7 +5499,7 @@ bool nc_psx2_8006BC18(CPUState *c) {
  * copy), reset the SPU, upload each of its *a0 samples (12-byte entries at 0x80091944) and
  * free the bank. */
 bool nc_psx2_8006CDE4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x38);
     store_word(c, R(SP) + 0x30, R(S6));
@@ -5593,7 +5593,7 @@ bool nc_psx2_8006CDE4(CPUState *c) {
 /* Stun the actor a0 (unless it is one of types 0x10 and 0x16, or already stunned): stop it,
  * push it back, and play its stun sound. */
 bool nc_psx2_8006F470(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x18, R(S0));
@@ -5652,7 +5652,7 @@ bool nc_psx2_8006F470(CPUState *c) {
 /* Name the save file on port 0 after the card's state: the new-save name when 80070A3C reports
  * an unformatted card (0x10) that formats, the plain name otherwise. */
 bool nc_psx2_80072314(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -5716,7 +5716,7 @@ bool nc_psx2_80072314(CPUState *c) {
 /* Copy one 40x40 tile of the loading animation per even frame (counter at gp+0x2c0, 96 steps)
  * from the frame buffer at (260, 180). */
 bool nc_psx2_80072448(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_byte(c, V1, R(GP) + 0x2c0);
     set_reg(c, SP, R(SP) - 0x20);
@@ -5765,7 +5765,7 @@ bool nc_psx2_80072448(CPUState *c) {
  * map cell and one line per event (who, by whom) into the text records at 0x800887bc,
  * dropping events older than 6000 frames, and show the list when nothing hides it. */
 bool nc_psx2_800690F4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x80);
     store_word(c, R(SP) + 0x78, R(FP));
@@ -6042,7 +6042,7 @@ static void date_digit(CPUState *c, u32 which, u32 resume) {
  * vertically, fill in each item's value from the settings or the game state, format the
  * dynamic texts, measure every line with the glyph widths and center it. */
 bool nc_psx2_80063548(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x58);
     store_word(c, R(SP) + 0x44, R(S5));
@@ -6441,7 +6441,7 @@ static void relocate_field(CPUState *c, unsigned base, u32 offset, u32 target, u
 /* Relocate the node tree at *a0: each node's links (+0, +4 next, +0xc child, +8), its record
  * (+0x38, 8006AA3C) and +0x3c, marking it done (flag 2 at +0x4d); children wait on a stack. */
 bool nc_psx2_8006AB28(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x128);
     store_word(c, R(SP) + 0x118, R(S0));
@@ -6501,7 +6501,7 @@ bool nc_psx2_8006AB28(CPUState *c) {
 /* Relocate the scene graph at *a0 once (bit 31 of +0x2c marks it): its node tree (+4), +8,
  * and through +0 its 48-entry table (+0x10), record (+0x14), both subgraphs and trees. */
 bool nc_psx2_8006AC58(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x18, R(S0));
@@ -6592,7 +6592,7 @@ static void report_fields(CPUState *c, const u32 *offsets, unsigned count, u32 m
 /* Relocate the actor model at *a0 once (flag 0x40000 at +0x2c8): note leftover links, then
  * its records, node trees and scene graphs. */
 bool nc_psx2_8006ADCC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x10, R(S0));
@@ -6671,7 +6671,7 @@ out:
 /* On level 0x14, show the hint text of each of the 25 areas (halfwords copied from
  * 0x80019258) the player stands in, and flag 0x800d4c98 for the areas with a map. */
 bool nc_psx2_800696FC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x58);
     set_reg(c, A3, R(SP) + 0x10);
@@ -6767,7 +6767,7 @@ bool nc_psx2_800696FC(CPUState *c) {
 /* Fade the music between tracks: once the volume at settings+0x10 has dropped, start the
  * pending track (+0x12 vs the wanted +0xe, or 9 / +0x14 while paused) and raise it again. */
 bool nc_psx2_8006ECF8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A2, R(GP) + 0x244);
     set_reg(c, SP, R(SP) - 0x48);
@@ -6906,7 +6906,7 @@ out:
 /* Restart the level after a load: display on, clear the timers, reapply the speaker mode,
  * reset the game systems and put the player back at its start pose. */
 bool nc_psx2_8006E240(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x18, R(RA));
@@ -6994,7 +6994,7 @@ static void password_mod7(CPUState *c) {
  * ten frames): append a symbol (up to seven), delete one, or check the eight-symbol code and
  * apply it (level, difficulty, options), else back out. */
 bool nc_psx2_80065F60(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     static const struct {
         u32 bit, symbol, resume;

@@ -32,7 +32,7 @@ static void clear_table(CPUState *c, u32 table, u32 last, u32 step) {
 
 /* memset(table, 0, size) in a frame that saves only ra; `resume` follows the jal. */
 static bool clear_with_memset(CPUState *c, u32 table, u32 size, u32 resume) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -50,7 +50,7 @@ static bool clear_with_memset(CPUState *c, u32 table, u32 size, u32 resume) {
  *   loop: v1 = *a1; if (v1 && (v0 = *(u16 *)(v1 + field), v0 == a0)) return v1;
  *         a2++; a1 += 4; while (a2 < count); return 0 */
 static bool find_record(CPUState *c, u32 table, u32 count, u32 field) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A2, 0);
     set_reg(c, A0, R(A0) << 16);
@@ -81,7 +81,7 @@ static bool find_record(CPUState *c, u32 table, u32 count, u32 field) {
 }
 
 bool nc_psx2_8001D040(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 1);
     store_word_at(c, 0x800d4c58, R(V0));
@@ -90,7 +90,7 @@ bool nc_psx2_8001D040(CPUState *c) {
 }
 
 bool nc_psx2_8001F5B8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 1);
     store_half_at(c, 0x800d7c28, R(V0));
@@ -103,7 +103,7 @@ bool nc_psx2_8001F5B8(CPUState *c) {
 }
 
 bool nc_psx2_800270F8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     store_word(c, R(GP) + 0x2d4, 0);
     guest_return(c);
@@ -111,7 +111,7 @@ bool nc_psx2_800270F8(CPUState *c) {
 }
 
 bool nc_psx2_8003A3E0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 0x352);
     store_half_at(c, 0x800d7c2a, R(V0));
@@ -123,7 +123,7 @@ bool nc_psx2_8003A3E0(CPUState *c) {
 
 /* Decay the word at 0x328: x -= x / 32, rounding toward zero. */
 bool nc_psx2_80043808(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V1, R(A0) + 0x328);
     guest_nop(c);
@@ -139,7 +139,7 @@ bool nc_psx2_80043808(CPUState *c) {
 }
 
 bool nc_psx2_80045208(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     store_word(c, R(GP) + 0x150, 0);
     store_word(c, R(GP) + 0x154, 0);
@@ -150,7 +150,7 @@ bool nc_psx2_80045208(CPUState *c) {
 
 /* Returns the word at 8, or the word at 0 when that is zero. */
 bool nc_psx2_80051A58(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 8);
     guest_nop(c);
@@ -161,7 +161,7 @@ bool nc_psx2_80051A58(CPUState *c) {
 }
 
 bool nc_psx2_80051FA0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A1, 0x40000);
     load_word(c, V0, R(A0) + 0x2cc);
@@ -175,7 +175,7 @@ bool nc_psx2_80051FA0(CPUState *c) {
 }
 
 bool nc_psx2_80054344(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 0xd);
     store_half_at(c, 0x800cbff4, R(V0));
@@ -184,7 +184,7 @@ bool nc_psx2_80054344(CPUState *c) {
 }
 
 bool nc_psx2_800573B0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     store_word_at(c, 0x8008ef14, 0);
     guest_return(c);
@@ -192,7 +192,7 @@ bool nc_psx2_800573B0(CPUState *c) {
 }
 
 bool nc_psx2_8005EC5C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     clear_table(c, 0x800cacc8, 0x428, 0x38);
     guest_return(c);
@@ -200,7 +200,7 @@ bool nc_psx2_8005EC5C(CPUState *c) {
 }
 
 bool nc_psx2_8006070C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     clear_table(c, 0x8009b49c, 0x2aa8, 0x68);
     guest_return(c);
@@ -209,7 +209,7 @@ bool nc_psx2_8006070C(CPUState *c) {
 
 /* An empty routine that allocates and frees a stack frame. */
 bool nc_psx2_80061C0C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, SP, R(SP) + 0x18);
@@ -218,7 +218,7 @@ bool nc_psx2_80061C0C(CPUState *c) {
 }
 
 bool nc_psx2_80063C3C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, guest_hi(0x800883b4));
     load_half(c, V0, 0x800883b4);
@@ -228,7 +228,7 @@ bool nc_psx2_80063C3C(CPUState *c) {
 }
 
 bool nc_psx2_80067338(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     guest_nop(c);
@@ -240,7 +240,7 @@ bool nc_psx2_80067338(CPUState *c) {
 }
 
 bool nc_psx2_800690D0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     clear_table(c, 0x800ca7e8, 0x50, 0x14);
     guest_return(c);
@@ -249,7 +249,7 @@ bool nc_psx2_800690D0(CPUState *c) {
 
 /* Adds the word at gp+0x330, less one, to the word a0 points at. */
 bool nc_psx2_8006A96C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0));
     load_word(c, V1, R(GP) + 0x330);
@@ -262,7 +262,7 @@ bool nc_psx2_8006A96C(CPUState *c) {
 
 /* Returns bit 0 of the word a0 points at. */
 bool nc_psx2_8006A984(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0));
     R(V0) &= 1;
@@ -272,7 +272,7 @@ bool nc_psx2_8006A984(CPUState *c) {
 
 /* Prints a fixed diagnostic message. */
 bool nc_psx2_8006B9FC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -285,7 +285,7 @@ bool nc_psx2_8006B9FC(CPUState *c) {
 /* Whether entry a0 (a signed halfword index) of the 20-byte table at 0x800D81EC has a
  * nonzero first halfword. */
 bool nc_psx2_8006BD70(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, R(A0) << 16);
     set_reg(c, A0, (u32)((s32)R(A0) >> 16));
@@ -302,7 +302,7 @@ bool nc_psx2_8006BD70(CPUState *c) {
 
 /* The byte table at 0x8009E0D8: entry i = 3 * (i / 3) for i < 128. */
 bool nc_psx2_8001D8CC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, 0);
     set_reg(c, A1, 0x55550000);
@@ -328,7 +328,7 @@ bool nc_psx2_8001D8CC(CPUState *c) {
 }
 
 bool nc_psx2_8001F4AC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 1);
     store_half_at(c, 0x800d7c28, R(V0));
@@ -349,7 +349,7 @@ bool nc_psx2_8001F4AC(CPUState *c) {
 /* Advance the 6-bit index at gp+0x134 and return the byte it selects, doubled into both
  * bytes of a halfword. */
 bool nc_psx2_8002B5FC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_byte(c, V0, R(GP) + 0x134);
     guest_nop(c);
@@ -376,7 +376,7 @@ bool nc_psx2_8002D554(CPUState *c) {
 
 /* Clear the first halfword of each of the 64 68-byte records at 0x800C9264. */
 bool nc_psx2_80032864(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, 0);
     set_reg(c, V1, 0);
@@ -395,7 +395,7 @@ bool nc_psx2_80032864(CPUState *c) {
 }
 
 bool nc_psx2_80039994(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2c8);
     guest_nop(c);
@@ -413,7 +413,7 @@ bool nc_psx2_80039994(CPUState *c) {
 }
 
 bool nc_psx2_80039AB0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 8);
     load_word(c, V0, R(A0) + 0x30);
@@ -436,7 +436,7 @@ bool nc_psx2_80039AB0(CPUState *c) {
 }
 
 bool nc_psx2_80053894(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2c8);
     set_reg(c, V1, 0x2000000);
@@ -464,7 +464,7 @@ bool nc_psx2_80053894(CPUState *c) {
 }
 
 bool nc_psx2_800571B4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A1, 0xbfff0000);
     set_reg(c, A1, R(A1) | 0xffff);
@@ -482,7 +482,7 @@ bool nc_psx2_800571B4(CPUState *c) {
 }
 
 bool nc_psx2_8005828C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, guest_hi(0x800cf6c0));
     load_word(c, V0, 0x800cf6c0);
@@ -511,7 +511,7 @@ bool nc_psx2_80062730(CPUState *c) {
 
 /* Initialize the allocator: align the arena at a0 and record it and its size a1. */
 bool nc_psx2_8006EF9C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, R(A0) + 3);
     set_reg(c, V0, (u32)-4);
@@ -535,7 +535,7 @@ bool nc_psx2_8006EF9C(CPUState *c) {
 
 /* Classify the actor's state flags: 0, or 1-3 from the 0x2000000 and 0x4000000 bits. */
 bool nc_psx2_8001A7B8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2c8);
     guest_nop(c);
@@ -569,7 +569,7 @@ bool nc_psx2_8001A7B8(CPUState *c) {
 
 /* Whether every one of the five actor slots at 0x800D4CAC is in use and has flag 4 clear. */
 bool nc_psx2_8001BBD8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, 0);
     set_address(c, V1, 0x800d4cac);
@@ -605,7 +605,7 @@ bool nc_psx2_8002E4E4(CPUState *c) {
 }
 
 bool nc_psx2_800353B0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x28);
     store_word(c, R(SP) + 0x20, R(S0));
@@ -627,7 +627,7 @@ bool nc_psx2_800353B0(CPUState *c) {
 }
 
 bool nc_psx2_80039910(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 0x400);
     store_half(c, R(A0) + 0x36e, R(V0));
@@ -652,7 +652,7 @@ bool nc_psx2_800453F0(CPUState *c) {
 }
 
 bool nc_psx2_8004BE3C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x50);
     guest_nop(c);
@@ -676,7 +676,7 @@ bool nc_psx2_8004BE3C(CPUState *c) {
 }
 
 bool nc_psx2_8004BE90(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_address(c, A2, 0x800d779c);
     load_half(c, A1, R(A2));
@@ -706,7 +706,7 @@ bool nc_psx2_8004BE90(CPUState *c) {
 }
 
 bool nc_psx2_8004D224(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, T0, 0xfdff0000);
     set_reg(c, T0, R(T0) | 0xffe7);
@@ -734,7 +734,7 @@ bool nc_psx2_8004D224(CPUState *c) {
 }
 
 bool nc_psx2_8004F978(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x330);
     guest_nop(c);
@@ -760,7 +760,7 @@ bool nc_psx2_8004F978(CPUState *c) {
 }
 
 bool nc_psx2_80058348(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, guest_hi(0x800cf6ec));
     load_word(c, V0, 0x800cf6ec);
@@ -787,7 +787,7 @@ bool nc_psx2_80058348(CPUState *c) {
 }
 
 bool nc_psx2_80069944(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A0, R(GP) + 0x244);
     guest_nop(c);
@@ -813,7 +813,7 @@ bool nc_psx2_80069944(CPUState *c) {
 /* Fades the counter at 0x800D4C58 and eases 0x800D7C08 toward 240 (or 0 when it runs out):
  * it jumps up at once and closes a quarter of the gap downward. */
 bool nc_psx2_8001CFE0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_address(c, V1, 0x800d4c58);
     load_word(c, V0, R(V1));
@@ -847,7 +847,7 @@ bool nc_psx2_8001CFE0(CPUState *c) {
 
 /* The pointer in the 192-entry table at 0x800CF870 whose first two words match a0's. */
 bool nc_psx2_80043DD0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_address(c, A3, 0x800cf870);
     set_reg(c, A2, 0);
@@ -884,7 +884,7 @@ bool nc_psx2_80043DD0(CPUState *c) {
 /* Classify the actor's move (byte 0x39B) by its state bit 0: 1 or 2 for the matching
  * moves, 0 otherwise. */
 bool nc_psx2_8004D27C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2c8);
     guest_nop(c);
@@ -924,7 +924,7 @@ one:
 
 /* Ease the halfword at 0x344 by (a1 - word 0x324) * 16 / 3, while it or 0x350 is nonzero. */
 bool nc_psx2_80035354(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_signed_half(c, V0, R(A0) + 0x344);
     set_reg(c, SP, R(SP) - 8);
@@ -956,7 +956,7 @@ out:
 }
 
 bool nc_psx2_80039D68(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A2, R(A0));
     load_word(c, V0, R(A2) + 0x40);
@@ -988,7 +988,7 @@ bool nc_psx2_80039D68(CPUState *c) {
 
 /* Map the actor's move (byte 0x388 of a1) 0x1E-0x23 to a category 1-3, 0 otherwise. */
 bool nc_psx2_8003CF68(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_byte(c, V1, R(A1) + 0x388);
     set_reg(c, V0, 0x1e);
@@ -1033,7 +1033,7 @@ out:
 
 /* Fill a primitive from its argument record (requires flag 0x800CF6CC). */
 bool nc_psx2_800579DC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, guest_hi(0x800cf6cc));
     load_word(c, V0, 0x800cf6cc);
@@ -1060,7 +1060,7 @@ bool nc_psx2_800579DC(CPUState *c) {
 }
 
 bool nc_psx2_800581D0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, (u32)((s32)R(A3) >> 16));
     set_reg(c, T1, R(A3) & 0xff);
@@ -1091,7 +1091,7 @@ bool nc_psx2_800581D0(CPUState *c) {
 /* Whether the actor can be targeted: not flagged 0x4000, both links set, and both
  * halfwords 0x128 and 0x12A carry bits in 0x1F00. */
 bool nc_psx2_80051A74(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2c8);
     guest_nop(c);
@@ -1128,7 +1128,7 @@ out:
 }
 
 bool nc_psx2_8005AAA4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_half(c, T0, R(SP) + 0x10);
     load_signed_half(c, V0, R(SP) + 0x14);
@@ -1163,7 +1163,7 @@ bool nc_psx2_8005AAA4(CPUState *c) {
  * compiler's divide traps cannot fire: the divisor is nonzero and the dividend is at most
  * 100 * 32768 in magnitude. */
 bool nc_psx2_80052BD8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A0, guest_hi(0x800d4c22));
     load_signed_half(c, A0, 0x800d4c22);
@@ -1194,7 +1194,7 @@ bool nc_psx2_80052BD8(CPUState *c) {
 }
 
 bool nc_psx2_80066910(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A2, 0x7fff0000);
     set_reg(c, A2, R(A2) | 0xffff);
@@ -1226,7 +1226,7 @@ bool nc_psx2_80066910(CPUState *c) {
 }
 
 bool nc_psx2_80057B1C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, 0x800cf694);
     guest_nop(c);
@@ -1259,7 +1259,7 @@ bool nc_psx2_80057B1C(CPUState *c) {
 }
 
 bool nc_psx2_8005866C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, 0x800cf6ac);
     guest_nop(c);
@@ -1292,7 +1292,7 @@ bool nc_psx2_8005866C(CPUState *c) {
 }
 
 bool nc_psx2_8001CF6C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V1, 0xf83b0000);
     load_word(c, A0, R(GP) + 0x244);
@@ -1325,7 +1325,7 @@ bool nc_psx2_8001CF6C(CPUState *c) {
 /* Queue (a0, a1, a3, a2 * 16) in the 16-entry table at 0x800CC368 unless the actor is
  * flagged 0x21000000. */
 bool nc_psx2_8005F2BC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 0x2cc);
     set_reg(c, V1, 0x21000000);
@@ -1363,7 +1363,7 @@ bool nc_psx2_8005F2BC(CPUState *c) {
 /* Frame timing: with a0, measure the interval since the last mark; otherwise step the mark
  * by that interval (a1) or snap it to now. Unless a2, also derive the 20x value. */
 bool nc_psx2_800615D0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     if (!guest_branch(c, R(A0) == 0)) {
         load_word(c, V1, R(GP) + 0x17c);
@@ -1398,7 +1398,7 @@ bool nc_psx2_800615D0(CPUState *c) {
 }
 
 bool nc_psx2_80049120(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x10);
     load_word_hi(c, V0, 0x800cb180);
@@ -1433,7 +1433,7 @@ bool nc_psx2_80049120(CPUState *c) {
 /* Whether halfword a1 appears in entry a2 of the actor's list at word 0x2B8. The list is
  * a sequence of entries, each a count followed by that many halfwords. */
 bool nc_psx2_80053964(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, A0, R(A0) + 0x2b8);
     guest_nop(c);
@@ -1489,7 +1489,7 @@ out:
 /* Start move `move` unless the actor is busy or already performing it under flag 0x8000;
  * returns 1 when it starts. */
 static bool start_move(CPUState *c, u32 move) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A1, R(A0));
     load_byte(c, V0, R(A1) + 0x38a);
@@ -1550,7 +1550,7 @@ bool nc_psx2_800540F4(CPUState *c) {
 /* Set the corners of each of the a0's byte-3 quads, 28 bytes apart, from x a1, y a2,
  * width a3 and height (fifth argument). */
 bool nc_psx2_80056F14(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { T2 = 10, T3 = 11 };
     set_reg(c, SP, R(SP) - 8);
@@ -1597,7 +1597,7 @@ out:
 
 /* The count of active 68-byte records at 0x800D4C84 whose halfword 2 is a0 and word 8 a1. */
 bool nc_psx2_8005E214(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { T1 = 9 };
     set_reg(c, SP, R(SP) - 8);
@@ -1640,7 +1640,7 @@ bool nc_psx2_8005E214(CPUState *c) {
 /* The category of byte a1 of a0: 0-7 for 0x7B-0x82 (through the jump table at
  * 0x800192C8), 8 otherwise. */
 bool nc_psx2_80065EDC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { TABLE = 0x800192c8, FIRST_CASE = 0x80065f14 };
     set_reg(c, A1, R(A1) & 0xff);
@@ -1669,7 +1669,7 @@ bool nc_psx2_80065EDC(CPUState *c) {
 
 /* Mark cell a0 of the map at 0x800D7AE4 as 0x400100. */
 bool nc_psx2_8006275C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, V0, 0x400000);
     set_reg(c, V0, R(V0) | 0x100);
@@ -1684,7 +1684,7 @@ bool nc_psx2_8006275C(CPUState *c) {
 /* The routine after it: step the map cell under world position (a0, a1): add 0x2FFFFF when
  * its 0x7F0000 bits are clear, otherwise subtract 0x100000. */
 bool nc_psx2_8006277C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     bool positive = (s32)R(A0) >= 0;
     R(V1) = R(A0);
@@ -1718,7 +1718,7 @@ bool nc_psx2_8006277C(CPUState *c) {
 }
 
 bool nc_psx2_8006BCF0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -1759,7 +1759,7 @@ bool nc_psx2_8006BCF0(CPUState *c) {
 /* Start action a1 (byte 0x38A) unless the actor is busy: returns 1 when it starts. Moves
  * 5-8 and action 0xD under flag 0x8000 keep it busy. */
 bool nc_psx2_80053F38(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A2, R(A0));
     load_byte(c, V1, R(A2) + 0x38a);
@@ -1818,7 +1818,7 @@ out:
 /* Add the actor to the 10-entry list at 0x800D4BB0 (once, flag 0x20) unless it is excluded
  * by the global flag 0x800000 and its own bit 0. */
 bool nc_psx2_8003C6EC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(GP) + 0x244);
     guest_nop(c);
@@ -1865,7 +1865,7 @@ out:
  * (word 0x2B8: a count and that many halfwords) as 0xC00. The original keeps the inner
  * index as the outer counter. */
 bool nc_psx2_800538D8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { T2 = 10 };
     load_word(c, A0, R(A0) + 0x2b8);
@@ -1922,7 +1922,7 @@ out:
 /* Flag the actor (0x8000000 in word 0x30) when the model a1 (flag 0x40000) has a 0x46
  * entry whose argument is a2. */
 bool nc_psx2_800384D0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A1) + 0x10);
     set_reg(c, V1, 0x40000);
@@ -1973,7 +1973,7 @@ out:
 
 /* Claim a free slot of the 106 104-byte records at 0x8009B438 for (a0, a1); 1 on success. */
 bool nc_psx2_80060730(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, A2, R(A0));
@@ -2025,7 +2025,7 @@ out:
 /* A libgs-style packet builder: three vertices in t0-t2, the polygon in a1, the packet at
  * a0, linked into the ordering table entry a1+0x14 points at; returns a0 past it. */
 bool nc_psx2_8007B290(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { T2 = 10, T4 = 12, T5, T6, T7, T8 = 24, T9 };
     load_half(c, T4, R(A1) + 0xc);
@@ -2071,7 +2071,7 @@ bool nc_psx2_8007B290(CPUState *c) {
  * 9 bits and whose level (bits 16-22) is at most 0x30, advance it, and return a packed
  * cell descriptor; otherwise nothing. */
 bool nc_psx2_800627DC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { T2 = 10, T3, T4 };
     if (guest_branch(c, R(A0) != 0))
@@ -2124,7 +2124,7 @@ out:
 /* Ease the actor's lean (halfword 0x340) up by 2 to 32 under flag 0x20000, or down by 4 to
  * zero, then write it and the position a1/a2 into the model. */
 bool nc_psx2_8003A824(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, A3, R(A0));
     load_word(c, V1, R(A3) + 0x2c8);
@@ -2179,7 +2179,7 @@ model:
 /* The halfword id of the entry named a1 in the actor's model (word 0x38): first among its
  * 24-byte entries, then its 28-byte ones; 0 when absent. */
 bool nc_psx2_80026FA8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     bool skip = R(A0) == 0;
     R(SP) -= 0x10;
@@ -2243,7 +2243,7 @@ out:
 
 /* Fill the loaded image's flags (halfword 8) from its header bytes and magic words. */
 bool nc_psx2_8006BE58(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, V0, R(A0) + 4);
     set_reg(c, V1, 1);
@@ -2287,7 +2287,7 @@ bool nc_psx2_8006BE58(CPUState *c) {
  * outputs a3 (halfword 2), fifth and sixth argument (halfwords 0 and 4) while its
  * halfword 2 is at most a2; returns 1 and advances *a1 when it does. */
 bool nc_psx2_80035BA8(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word(c, T0, R(SP) + 0x10);
     load_byte(c, V0, R(A0) + 0xa);
@@ -2341,7 +2341,7 @@ out:
 /* Step the halfwords 0x34/0x36 one unit toward (a2, a3), copy them into the four corners of
  * the sprite at a1, and return whether both arrived. */
 bool nc_psx2_80058ED0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_signed_half(c, V0, R(A0) + 0x34);
     set_reg(c, SP, R(SP) - 0x10);
@@ -2426,7 +2426,7 @@ static void model_primitive_tail(CPUState *c, u32 resume) {
 }
 
 bool nc_psx2_80058228(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     if (model_primitive_head(c, 0x800cf6ec, 0xb)) {
         store_word(c, R(S0) + 0x40, R(A2));
@@ -2437,7 +2437,7 @@ bool nc_psx2_80058228(CPUState *c) {
 }
 
 bool nc_psx2_800582D0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, 0x800cf6c0);
     set_reg(c, SP, R(SP) - 0x18);
@@ -2467,7 +2467,7 @@ bool nc_psx2_800582D0(CPUState *c) {
 }
 
 bool nc_psx2_80058398(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     if (model_primitive_head(c, 0x800cf6ec, 0x14))
         model_primitive_tail(c, 0x800583e0);
@@ -2479,7 +2479,7 @@ bool nc_psx2_80058398(CPUState *c) {
  * (first halfword >> 10), then fill 1024 halfwords at 0x800D0176 (16 bytes apart) from the
  * 8002B5FC sequence. */
 bool nc_psx2_8005E600(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     set_reg(c, A1, 0);
@@ -2516,7 +2516,7 @@ bool nc_psx2_8005E600(CPUState *c) {
 /* Advance the sprite's 8-frame counter (byte 0x53) and set the texture corners of its
  * model's quad through 8005AAA4. */
 bool nc_psx2_80056E8C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x18, R(RA));
@@ -2557,7 +2557,7 @@ bool nc_psx2_80056E8C(CPUState *c) {
 
 /* The same with a 12-frame counter, positioning the quads through 80056F14. */
 bool nc_psx2_80056F94(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x18, R(RA));
@@ -2615,7 +2615,7 @@ static void call(CPUState *c, u32 target, u32 resume) {
 /* Clear the 200 48-byte records at 0x800CC468 (first halfword) and reset the tables of
  * 8005EC5C, 8006070C and 8005E600. */
 bool nc_psx2_800573C0(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -2638,7 +2638,7 @@ bool nc_psx2_800573C0(CPUState *c) {
 /* Bring up the graphics side: callbacks, ResetGraph(3), the display and geometry setup, and
  * the frame-timing VSync callback 800615B0. */
 bool nc_psx2_80062374(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -2657,7 +2657,7 @@ bool nc_psx2_80062374(CPUState *c) {
 
 /* ...and take it down again before leaving the game module. */
 bool nc_psx2_800623CC(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x18);
     store_word(c, R(SP) + 0x10, R(RA));
@@ -2678,7 +2678,7 @@ bool nc_psx2_800623CC(CPUState *c) {
 /* Allocate a0 bytes (rounded up to a word) through 8006F1C8 and zero them; 0 when out of
  * memory. */
 bool nc_psx2_80062424(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     enum { S1 = 17 };
     set_reg(c, SP, R(SP) - 0x20);
@@ -2715,7 +2715,7 @@ bool nc_psx2_80062424(CPUState *c) {
  * the first 5 (or 10 under global flag 0x20000000) cells of both map rows at 0x800D7AE4,
  * then clear the cell list (80062730). */
 bool nc_psx2_80062698(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, SP, R(SP) - 0x20);
     store_word(c, R(SP) + 0x18, R(RA));
@@ -2766,7 +2766,7 @@ bool nc_psx2_80062698(CPUState *c) {
 
 /* A textured model primitive (flag 0x800CF6C8) with a random mirror bit from 8002B5FC. */
 bool nc_psx2_8005793C(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_word_hi(c, V0, 0x800cf6c8);
     set_reg(c, SP, R(SP) - 0x18);
