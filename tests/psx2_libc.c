@@ -119,7 +119,7 @@ static bool check_rand(void) {
     for (unsigned i = 0; i < sizeof seeds / sizeof seeds[0]; i++)
         for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
             MEM_W32(SEED, seeds[i]);
-            if (!compare(arguments(1, 2, 3, budgets[b]), RAND, nc_psx2_rand, 1)) {
+            if (!compare(arguments(1, 2, 3, budgets[b]), RAND, nc_psx2_rand, 0)) {
                 fprintf(stderr, "rand seed %08x budget %d\n", seeds[i], budgets[b]);
                 return false;
             }
@@ -255,7 +255,7 @@ static bool check_sprintf(void) {
         for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
             memset(nc_fast_ptr(COUNTS), 0xff, 16);
             CPUState state = sprintf_state(&sprintf_cases[i], budgets[b]);
-            if (!compare(state, SPRINTF, nc_psx2_sprintf, 1)) {
+            if (!compare(state, SPRINTF, nc_psx2_sprintf, 0)) {
                 fprintf(stderr, "sprintf case %u (%s) budget %d\n", i, sprintf_cases[i].format,
                         budgets[b]);
                 return false;
@@ -374,7 +374,7 @@ static bool rules_rand(void) {
     if (!nc_psx2_rand(&nc_cpu) || nc_cpu.r[2] != ((1103515245u + 12345u) >> 16 & 0x7fff) ||
         MEM_R32(SEED) != 1103515245u + 12345u || nc_cpu.budget != 100 - 14)
         return false;
-    nc_cpu = arguments(0, 0, 0, 1);
+    nc_cpu = arguments(0, 0, 0, 0);
     return !nc_psx2_rand(&nc_cpu) && MEM_R32(SEED) == 1103515245u + 12345u;
 }
 
@@ -401,7 +401,7 @@ static bool rules_strings(void) {
     if (!nc_psx2_strncpy(&nc_cpu) || nc_cpu.r[2] != 0)
         return false;
     nc_cpu = arguments(BUFFER, BUFFER, 8, 0);
-    return !nc_psx2_strncpy(&nc_cpu) && !nc_psx2_strchr(&(CPUState){.budget = 1});
+    return !nc_psx2_strncpy(&nc_cpu) && !nc_psx2_strchr(&(CPUState){.budget = 0});
 }
 
 static bool rules_case(void) {

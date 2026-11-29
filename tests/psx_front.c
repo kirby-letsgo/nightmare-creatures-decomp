@@ -858,7 +858,7 @@ static bool rules(void) {
         {nc_psx_card_file_exists, 0},
         {nc_psx_card_free_blocks, 0},
         {nc_psx_front_end, 0},
-        {nc_psx_main, 4},
+        {nc_psx_main, 0},
         {nc_psx_show_tim_screen, 0},
         {nc_psx_load_screen_tim, 0},
         {nc_psx_init_display_buffers, 0},

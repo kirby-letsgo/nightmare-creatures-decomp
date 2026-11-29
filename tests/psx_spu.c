@@ -106,7 +106,7 @@ static bool check_wrappers(bool disc) {
               logged(0) == 1 && nc_cpu.r[2] == 7;
     ok = ok && run(REVERB_OFF, nc_psx_reverb_off, start, 0, disc) && nc_cpu.r[4] == 0 &&
          logged(0) == 0 && nc_cpu.r[2] == 8;
-    ok = ok && run(DATA_CALLBACK, nc_psx_spu_data_callback, start, 5, disc) && nc_cpu.r[4] == 4 &&
+    ok = ok && run(DATA_CALLBACK, nc_psx_spu_data_callback, start, 0, disc) && nc_cpu.r[4] == 4 &&
          nc_cpu.r[5] == 0x8001234 && logged(0) == 4 && nc_cpu.r[2] == 9;
     return ok;
 }

@@ -117,7 +117,7 @@ static bool check_memmove(void) {
             const int budgets[] = {4096, 2, 9};
             CPUState state =
                 arguments(cases[i].destination, cases[i].source, cases[i].count, budgets[tight]);
-            if (!compare(state, MEMMOVE, nc_psx_move_bytes, 1)) {
+            if (!compare(state, MEMMOVE, nc_psx_move_bytes, 0)) {
                 fprintf(stderr, "memmove case %u budget %d\n", i, budgets[tight]);
                 return false;
             }
@@ -187,7 +187,7 @@ static bool check_sprintf(void) {
         for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
             memset(nc_fast_ptr(COUNTS), 0xff, 16);
             CPUState state = sprintf_state(&sprintf_cases[i], budgets[b]);
-            if (!compare(state, SPRINTF, nc_psx_sprintf, 1)) {
+            if (!compare(state, SPRINTF, nc_psx_sprintf, 0)) {
                 fprintf(stderr, "sprintf case %u (%s) budget %d returned %u: [%s]\n", i,
                         sprintf_cases[i].format, budgets[b], nc_cpu.r[2],
                         (char *)nc_fast_ptr(BUFFER));
@@ -367,8 +367,8 @@ static bool rules_memmove(void) {
             nc_cpu.r[2] != (shift ? destination : destination + 20) || nc_cpu.r[6] != (u32)-1)
             return false;
     }
-    nc_cpu = arguments(BUFFER, BUFFER + 1, 5, 1);
-    return !nc_psx_move_bytes(&nc_cpu) && nc_cpu.budget == 1;
+    nc_cpu = arguments(BUFFER, BUFFER + 1, 5, 0);
+    return !nc_psx_move_bytes(&nc_cpu) && nc_cpu.budget == 0;
 }
 
 static bool rules_case(void) {
@@ -456,7 +456,7 @@ static bool rules_sprintf(void) {
             return false;
         }
     }
-    nc_cpu = arguments(BUFFER, FORMAT, 0, 1);
+    nc_cpu = arguments(BUFFER, FORMAT, 0, 0);
     return !nc_psx_sprintf(&nc_cpu);
 }
 
