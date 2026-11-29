@@ -27,11 +27,11 @@ def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False):
         (work / "settings.ini").write_text(
             f"controls=tank\nadrenaline={'on' if adrenaline else 'off'}\nmouse_camera=off\n"
         )
-        # Keep shadow-mode settings (tools/test_shadow.py); drop every other NC_ variable.
+        # Keep shadow-mode and interpreter-count settings; drop every other NC_ variable.
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith("NC_") or k.startswith("NC_SHADOW")
+            if not k.startswith("NC_") or k.startswith(("NC_SHADOW", "NC_LOG_INTERP"))
         }
         env.update(
             NC_HEADLESS="1",

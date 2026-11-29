@@ -15,11 +15,11 @@ def main(binary, disc):
         folder = Path(tmp)
         (folder / "settings.ini").write_text("controls=tank\nadrenaline=on\nmouse_camera=off\n")
         level = folder / "level.input"
-        # Keep shadow-mode settings (tools/test_shadow.py); drop every other NC_ variable.
+        # Keep shadow-mode and interpreter-count settings; drop every other NC_ variable.
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.startswith("NC_") or k.startswith("NC_SHADOW")
+            if not k.startswith("NC_") or k.startswith(("NC_SHADOW", "NC_LOG_INTERP"))
         }
         env.update(
             NC_HEADLESS="1",

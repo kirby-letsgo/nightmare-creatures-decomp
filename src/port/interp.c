@@ -306,7 +306,8 @@ static bool call_native(CPUState *c, u32 target) {
 enum RunMode { RUN_CALL, RUN_CONTINUE_CALL, RUN_RESUME_EXE };
 
 /* NC_LOG_INTERP=1: count where the interpreter is entered (each top-level run), by module and
- * address, and print the counts at exit. Release builds should end up with none. */
+ * address, and print the counts to stderr at exit; any other value is a file to append them to.
+ * Release builds should end up with none. */
 enum { ENTRY_SLOTS = 4096 };
 static struct {
     u32 addr;
@@ -315,16 +316,22 @@ static struct {
 } entries[ENTRY_SLOTS];
 
 static void print_entries(void) {
+    const char *path = getenv("NC_LOG_INTERP");
+    FILE *out = strcmp(path, "1") ? fopen(path, "a") : NULL;
+    if (out == NULL)
+        out = stderr;
     unsigned used = 0, total = 0;
     for (unsigned i = 0; i < ENTRY_SLOTS; i++) {
         if (entries[i].count) {
-            fprintf(stderr, "interpreted: module %d %08X x%u\n", entries[i].module, entries[i].addr,
+            fprintf(out, "interpreted: module %d %08X x%u\n", entries[i].module, entries[i].addr,
                     entries[i].count);
             used++;
             total += entries[i].count;
         }
     }
-    fprintf(stderr, "interpreted: %u addresses, %u entries\n", used, total);
+    fprintf(out, "interpreted: %u addresses, %u entries\n", used, total);
+    if (out != stderr)
+        fclose(out);
 }
 
 static void count_entry(u32 addr) {
