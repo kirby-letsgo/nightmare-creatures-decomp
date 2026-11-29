@@ -508,6 +508,7 @@ static void g4_level(const CPUState *c) {
 static void prepare(u32 entry, CPUState *c) {
     switch (entry) {
     case 0x80039DD0u: /* walks the model tree of the actor's model (+0x20, then +4) */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         if (next() % 4) {
             const u32 model = pointer();
             MEM_W32(c->r[4] + 0x20, model);
@@ -702,20 +703,25 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     case 0x8004D418u: /* map collision at the actor's position */
     case 0x80040BE4u:
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         g2_place(c->r[4]);
         break;
     case 0x8003AC60u: /* a particle's floor lookup at (-x, z) from halfwords 0x18/0x1C */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W16(c->r[4] + 0x18, -g2_coordinate());
         MEM_W16(c->r[4] + 0x1c, g2_coordinate());
         break;
     case 0x8003F55Cu: /* map lookups at the halfword vector a0 points at */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W16(c->r[4], g2_coordinate());
         MEM_W16(c->r[4] + 4, g2_coordinate());
         break;
     case 0x8003F760u: /* ... and at a0 - a1 */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
+        c->r[5] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W16(c->r[4], g2_coordinate());
         MEM_W16(c->r[4] + 4, g2_coordinate());
@@ -734,6 +740,7 @@ static void prepare(u32 entry, CPUState *c) {
             MEM_W16(0x8009191cu + 2 * i, next() % 4);
         break;
     case 0x8003DCB4u: /* draws the actor's model */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         no_model(c->r[4]);
         break;
     case 0x8003DE6Cu: /* draws the actors of the two records at 0x800D4BE0 */
@@ -752,15 +759,18 @@ static void prepare(u32 entry, CPUState *c) {
         MEM_W32(0x800cf184u + 4 * c->r[7], 0);
         break;
     case 0x8003CB18u: /* map line tests from the camera (0x800D7630) to points around the actor */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         g2_place(c->r[4]);
         for (u32 i = 0; i < 3; i++)
             MEM_W16(0x800d7630u + 2 * i, -g2_coordinate());
         break;
     case 0x80045978u: /* poses the actor's model */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         animate(c->r[4]);
         break;
     case 0x80045A8Cu: /* gives the actor a model slot of its type (0x800CEB44), then poses it */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         MEM_W8(c->r[4] + 0x388, next() % 4);
         for (u32 i = 0; i < 4; i++) {
             const u32 model = pointer();
@@ -775,6 +785,7 @@ static void prepare(u32 entry, CPUState *c) {
             MEM_W32(0x800ceaa0u + 4 * i, 0);
         break;
     case 0x80039F00u: /* floor lookup at the actor, model tree, no attached surfaces */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         g2_place(c->r[4]);
         animate(c->r[4]);
@@ -792,6 +803,7 @@ static void prepare(u32 entry, CPUState *c) {
     }
     case 0x8003C0C4u: /* map cell at (-0x2AC, 0x2B0); no polygon flagged 0x10 for the point
                        * tests, whose count comes from 0x80061D68 */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W16(c->r[4] + 0x2ac, -g2_coordinate());
         MEM_W16(c->r[4] + 0x2b0, g2_coordinate());
@@ -799,15 +811,18 @@ static void prepare(u32 entry, CPUState *c) {
             MEM_W32(POLYGONS + 36 * p, MEM_R32(POLYGONS + 36 * p) & ~0x10u);
         break;
     case 0x80043E30u: /* starts animation a1 on the actor */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         quiet_actor(c->r[4]);
         c->r[5] = animation();
         break;
     case 0x80045DE8u: /* resets the actor and runs 0x80043CBC (idle: no move at +0x48) and
                        * 0x80039F00 */
     case 0x8004FCB8u:
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         quiet_actor(c->r[4]);
         break;
     case 0x80051034u: /* a particle at words 0x18/0x1C/0x20 (8 fraction bits) on the map */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W32(c->r[4] + 0x18, g2_coordinate() << 8);
         MEM_W32(c->r[4] + 0x20, g2_coordinate() << 8);
@@ -828,6 +843,7 @@ static void prepare(u32 entry, CPUState *c) {
         MEM_W32(0x800ce9c4u, 0);
         break;
     case 0x8003CD4Cu: /* the actor is not flagged 0x20 */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         MEM_W32(c->r[4] + 0x2c8, MEM_R32(c->r[4] + 0x2c8) & ~0x20u);
         break;
     case 0x80041A50u: /* no target at 0x8008F074 */
@@ -847,6 +863,7 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     }
     case 0x8004DA54u: /* entry a1 of the tables at 0x800D4C70/74/78 is empty */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         quiet_actor(c->r[4]);
         c->r[5] = next() % 4;
         for (u32 t = 0; t < 3; t++) {
@@ -869,6 +886,7 @@ static void prepare(u32 entry, CPUState *c) {
         quiet_actor(pointer());
         break;
     case 0x8004B0ECu: /* the map cells within a2 of the point (-x, z) at words 0 and 8 of a0 */
+        c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         world();
         MEM_W32(c->r[4], -g2_coordinate());
         MEM_W32(c->r[4] + 8, g2_coordinate());
