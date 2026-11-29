@@ -1,8 +1,8 @@
-#include "cd_events.h"
+#include "decomp/psx_cd.h"
 #include "cd_dma_wait.h"
+#include "cd_events.h"
 #include "cd_file.h"
 #include "cd_read.h"
-#include "decomp/psx_cd.h"
 #include "port/bios.h"
 #include "port/disc.h"
 #include "port/exe.h"
@@ -12,19 +12,25 @@
 
 /* PSX.EXE addresses of the same libcd objects CREDITS.EXE links (tests/credits_sdk.c). */
 static const CdEventFixture psx_events = {
-    .vsync = 0x8001b9bc, .check_callback = 0x8001bd54, .getintr = 0x80023174,
-    .puts = 0x8001bba0, .print = 0x8001a640, .flush = 0x800240d8,
-    .ports = 0x80027b30, .callbacks = 0x8002786c, .results = 0x80027e24,
-    .deadline = 0x80027e3c, .status = 0x80027b48, .ready = 0x8002396c,
+    .vsync = 0x8001b9bc,
+    .check_callback = 0x8001bd54,
+    .getintr = 0x80023174,
+    .puts = 0x8001bba0,
+    .print = 0x8001a640,
+    .flush = 0x800240d8,
+    .ports = 0x80027b30,
+    .callbacks = 0x8002786c,
+    .results = 0x80027e24,
+    .deadline = 0x80027e3c,
+    .status = 0x80027b48,
+    .ready = 0x8002396c,
     .sync = 0x800236ec,
     .writer = 0x80023c38,
 };
 
 static const CdRetryFixture psx_retry = {
-    0x80025518, 0x80027b84, 0x800252f4, 0x80022bbc,
-    0x80022cf4, 0x8001bba0, 0x80022aac, 0x80018db8,
-    0x80018dd0, 0x80025d88, 0x80026e5c, 0x8002786c,
-    0x80022f88, 0x80018da0, 0x8001b9bc,
+    0x80025518, 0x80027b84, 0x800252f4, 0x80022bbc, 0x80022cf4, 0x8001bba0, 0x80022aac, 0x80018db8,
+    0x80018dd0, 0x80025d88, 0x80026e5c, 0x8002786c, 0x80022f88, 0x80018da0, 0x8001b9bc,
 };
 
 static const CdDmaWaitFixture psx_dma_wait = {
@@ -33,10 +39,18 @@ static const CdDmaWaitFixture psx_dma_wait = {
 };
 
 static const CdFileFixture psx_file = {
-    .search_file = 0x80024844, .load_paths = 0x80024b48, .search_directory = 0x80024e24,
-    .cache_directory = 0x80024ecc, .printf = 0x8001a640, .read_sectors = 0x80025170,
-    .debug = 0x80027878, .media_count = 0x80027884, .loaded_media = 0x80027b7c,
-    .cached_directory = 0x80027b78, .files = 0x80027e48, .paths = 0x80028448,
+    .search_file = 0x80024844,
+    .load_paths = 0x80024b48,
+    .search_directory = 0x80024e24,
+    .cache_directory = 0x80024ecc,
+    .printf = 0x8001a640,
+    .read_sectors = 0x80025170,
+    .debug = 0x80027878,
+    .media_count = 0x80027884,
+    .loaded_media = 0x80027b7c,
+    .cached_directory = 0x80027b78,
+    .files = 0x80027e48,
+    .paths = 0x80028448,
     .sector = 0x80029a48,
 };
 
@@ -45,16 +59,16 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* largest budget the routine declines */
 } routines[] = {
-    {"CD_sync", nc_psx_cd_sync, 11},
-    {"CD_ready", nc_psx_cd_ready, 12},
+    {"CD_sync", nc_psx_cd_sync, 0},
+    {"CD_ready", nc_psx_cd_ready, 0},
     {"CD_cw", nc_psx_cd_write_command, 1},
-    {"CD_datasync", nc_psx_cd_data_sync, 9},
-    {"cb_read", nc_psx_cd_read_callback, 8},
-    {"cd_read_retry", nc_psx_cd_read_retry, 7},
-    {"CdSearchFile", nc_psx_cd_search_file, 1},
-    {"CD_newmedia", nc_psx_cd_load_paths, 12},
-    {"CD_searchdir", nc_psx_cd_search_directory, 13},
-    {"CD_cachefile", nc_psx_cd_cache_directory, 12 + NC_LOAD_CYCLES},
+    {"CD_datasync", nc_psx_cd_data_sync, 0},
+    {"cb_read", nc_psx_cd_read_callback, 0},
+    {"cd_read_retry", nc_psx_cd_read_retry, 0},
+    {"CdSearchFile", nc_psx_cd_search_file, 0},
+    {"CD_newmedia", nc_psx_cd_load_paths, 0},
+    {"CD_searchdir", nc_psx_cd_search_directory, 0},
+    {"CD_cachefile", nc_psx_cd_cache_directory, 0},
 };
 
 /* Without the disc: a budget too small for the first block leaves the machine

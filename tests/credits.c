@@ -54,28 +54,15 @@ static bool check_defaults(u32 record, u32 pointer_slot) {
         start.r[i] = i * 0x13579u;
     start.r[28] = pointer_slot - 8;
     start.r[31] = 0x80010000;
-    start.budget = 75;
-    memset(nc_fast_ptr(record), 0xa5, 0x30);
-    MEM_W32(pointer_slot, record);
-    memcpy(original_ram, nc_ram, sizeof original_ram);
-    memcpy(original_scratch, nc_scratch, sizeof original_scratch);
-    CPUState native = start;
-    if (nc_credits_init_shared_record(&native) || memcmp(&native, &start, sizeof start) ||
-        !memory_unchanged())
-        return false;
-    native.budget = ++start.budget;
-    if (!nc_credits_init_shared_record(&native))
-        return false;
-    static u8 after_ram[RAM_SIZE], after_scratch[SCRATCH_SIZE];
-    memcpy(after_ram, nc_ram, sizeof after_ram);
-    memcpy(after_scratch, nc_scratch, sizeof after_scratch);
-    memcpy(nc_ram, original_ram, sizeof original_ram);
-    memcpy(nc_scratch, original_scratch, sizeof original_scratch);
-    CPUState guest = start;
-    interp_call(&guest, 0x80019220);
-    return !memcmp(&guest, &native, sizeof native) &&
-           !memcmp(nc_ram, after_ram, sizeof after_ram) &&
-           !memcmp(nc_scratch, after_scratch, sizeof after_scratch);
+    /* Every budget through the 75-cycle routine, so an event lands on each instruction. */
+    for (int budget = 1; budget <= 80; budget = budget < 77 ? budget + 1 : 4096) {
+        memset(nc_fast_ptr(record), 0xa5, 0x30);
+        MEM_W32(pointer_slot, record);
+        start.budget = budget;
+        if (!compare(start, 0x80019220, nc_credits_init_shared_record, 0))
+            return false;
+    }
+    return true;
 }
 
 int main(int argc, char **argv) {

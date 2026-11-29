@@ -96,11 +96,8 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* the largest budget the routine declines */
 } routines[] = {
-    {run_start_interrupts, 8 * NC_INSN_CYCLES + NC_LOAD_CYCLES},
-    {run_set_interrupt_handler, 16 * NC_INSN_CYCLES + NC_LOAD_CYCLES},
-    {run_stop_interrupts, 11},
-    {run_restart_interrupts, 11},
-    {run_get_cd_interrupt, 1},
+    {run_start_interrupts, 0},   {run_set_interrupt_handler, 0}, {run_stop_interrupts, 0},
+    {run_restart_interrupts, 0}, {run_get_cd_interrupt, 1},
 };
 
 /* A declined call leaves the CPU, RAM and the cycle budget untouched. */

@@ -30,7 +30,8 @@ static bool check_draw_mode_words(void) {
                     memset(nc_fast_ptr(packets[j]), 0xab, 8);
                     state = arguments(packets[j], display, dither, 61);
                     state.r[7] = pages[p];
-                    if (!compare(state, GA(0x8001ba5c), GPU_NATIVE(draw_tpage), 60))
+                    if (!compare_from(state, GA(0x8001ba5c), GPU_NATIVE(draw_tpage),
+                                      j == 0 && p < 2 ? 48 : 0))
                         return false;
                 }
             }
@@ -51,7 +52,8 @@ static bool check_draw_area(void) {
                 MEM_W8(GA(0x80024558), graph);
                 MEM_W32(GA(0x8002455c), 0x02000400);
                 CPUState state = arguments(packet, rects[i], 0xabcdef12, 162);
-                if (!compare(state, GA(0x8001d084), GPU_NATIVE(draw_area_packet), 161))
+                if (!compare_from(state, GA(0x8001d084), GPU_NATIVE(draw_area_packet),
+                                  j == 0 ? 64 : 0))
                     return false;
             }
     return true;
@@ -70,7 +72,8 @@ static bool check_dump_texture_page(void) {
                     MEM_W8(GA(0x80024558), types[g]);
                     MEM_W32(GA(0x80024554), callbacks[cb]);
                     CPUState state = arguments(pages[p], 0x1234, 0x5678, budgets[b]);
-                    if (!compare(state, GA(0x8001b628), GPU_NATIVE(dump_texture_page), 44))
+                    if (!compare_from(state, GA(0x8001b628), GPU_NATIVE(dump_texture_page),
+                                      b == 0 && cb == 0 ? 48 : 0))
                         return false;
                 }
     MEM_W32(GA(0x80024554), previous);
@@ -98,8 +101,9 @@ static bool check_dump_environment(bool draw, u8 graph) {
                 memset(nc_fast_ptr(trace), 0xcc, 120);
                 CPUState state = arguments(envs[e], 0x1234, 0x5678, budgets[b]);
                 state.r[9] = trace;
-                if (!compare(state, draw ? GA(0x8001bc14) : GA(0x8001bd94),
-                             draw ? GPU_NATIVE(dump_draw) : GPU_NATIVE(dump_display), 4))
+                if (!compare_from(state, draw ? GA(0x8001bc14) : GA(0x8001bd94),
+                                  draw ? GPU_NATIVE(dump_draw) : GPU_NATIVE(dump_display),
+                                  b == 0 ? 40 : 0))
                     return false;
             }
     MEM_W32(GA(0x80024554), previous);
@@ -108,7 +112,7 @@ static bool check_dump_environment(bool draw, u8 graph) {
 
 static bool check_image_queue(u32 entry, bool (*routine)(CPUState *), u32 method_offset) {
     const bool clear = method_offset == 0x0c;
-    const int threshold = clear ? 14 : 10;
+    const int low = clear ? 15 : 11;
     const u32 scratch = 0x80060c00, rect = scratch + 32, pixels = 0x80062000;
     const u32 record = GA(0x80027488), driver = MEM_R32(GA(0x80024550));
     StateIO saved = {0};
@@ -123,7 +127,7 @@ static bool check_image_queue(u32 entry, bool (*routine)(CPUState *), u32 method
         MEM_W32(GA(0x8002465c), 0);
         MEM_W32(GA(0x80024660), 0);
         memset(nc_fast_ptr(record), 0xcc, 96);
-        CPUState state = arguments(rect, pixels, 3, verbose ? threshold + 1 : 4096);
+        CPUState state = arguments(rect, pixels, 3, verbose ? low : 4096);
         u32 queued_argument = pixels;
         if (clear) {
             state.r[5] = 0xff001234;
@@ -131,7 +135,7 @@ static bool check_image_queue(u32 entry, bool (*routine)(CPUState *), u32 method
             state.r[7] = 0x11009abc;
             queued_argument = routine == GPU_NATIVE(clear_image2) ? 0x80bc7834u : 0xbc7834u;
         }
-        ok = compare(state, entry, routine, threshold) &&
+        ok = compare_from(state, entry, routine, verbose ? 48 : 0) &&
              MEM_R32(record) == MEM_R32(driver + method_offset) &&
              MEM_R32(record + 4) == record + 12 && MEM_R32(record + 8) == queued_argument &&
              !memcmp(nc_fast_ptr(record + 12), nc_fast_ptr(rect), 8) && MEM_R8(record + 20) == 0xcc;
@@ -197,9 +201,9 @@ static bool check_put_display_env(void) {
         state.r[24] = trace;
         state.r[25] = 0;
         unsigned words = 1;
-        ok = compare(state, GA(0x8001cb2c), GPU_NATIVE(put_display_env), 9) && nc_cpu.r[2] == env &&
-             !memcmp(nc_fast_ptr(env), nc_fast_ptr(cache), 20) && (MEM_R32(trace) >> 24) == 5 &&
-             nc_cpu.r[25] == ((i & 3) >= 2);
+        ok = compare_from(state, GA(0x8001cb2c), GPU_NATIVE(put_display_env), i & 1 ? 40 : 0) &&
+             nc_cpu.r[2] == env && !memcmp(nc_fast_ptr(env), nc_fast_ptr(cache), 20) &&
+             (MEM_R32(trace) >> 24) == 5 && nc_cpu.r[25] == ((i & 3) >= 2);
         if (cases[i].screen_diff >= 0) {
             int left = 608 + 10 * cases[i].x;
             int right = left + (cases[i].w ? 10 * cases[i].w : 2560);
@@ -261,8 +265,9 @@ static bool check_draw_env_submission(bool linked) {
         MEM_W8(GA(0x8002455a), background ? 2 : 0);
         CPUState state =
             arguments(linked ? ot : env, linked ? env : 2, 3, background ? threshold + 1 : 4096);
-        ok = compare(state, linked ? GA(0x8001ca18) : GA(0x8001c954),
-                     linked ? GPU_NATIVE(draw_otag_env) : GPU_NATIVE(put_draw_env), threshold) &&
+        ok = compare_from(state, linked ? GA(0x8001ca18) : GA(0x8001c954),
+                          linked ? GPU_NATIVE(draw_otag_env) : GPU_NATIVE(put_draw_env),
+                          background ? 48 : 0) &&
              nc_cpu.r[2] == (linked ? cached : env) &&
              (MEM_R32(env + 28) & 0xffffff) == (linked ? ot & 0xffffff : 0xffffff) &&
              MEM_R32(record) == MEM_R32(MEM_R32(GA(0x80024550)) + 0x18) &&
@@ -302,7 +307,7 @@ static bool check_draw_otag(void) {
             state.r[8] = slot;
             state.r[9] = alternate;
             state.r[10] = scratch + 28;
-            ok = compare(state, GA(0x8001c8e0), GPU_NATIVE(draw_otag), 10) &&
+            ok = compare_from(state, GA(0x8001c8e0), GPU_NATIVE(draw_otag), tight ? 40 : 0) &&
                  MEM_R32(record) == (verbose ? noop : MEM_R32(driver + 0x18)) &&
                  MEM_R32(record + 4) == ot && MEM_R32(record + 8) == 0 &&
                  MEM_R32(scratch + 28) == (verbose ? GA(0x80018600u) : 0);
@@ -318,7 +323,7 @@ static bool check_draw_sync(void) {
     const u32 driver = MEM_R32(slot), printer = MEM_R32(GA(0x80024554));
     const u8 debug = MEM_R8(GA(0x8002455a));
     MEM_W8(GA(0x8002455a), 0);
-    bool ok = compare(arguments(1, 2, 3, 4096), GA(0x8001c2e0), GPU_NATIVE(draw_sync), 10);
+    bool ok = compare(arguments(1, 2, 3, 4096), GA(0x8001c2e0), GPU_NATIVE(draw_sync), 0);
     /* The diagnostic replaces the driver. Its two sync methods return mode and mode + 1. */
     MEM_W32(GA(0x80024554), diagnostic);
     MEM_W32(diagnostic, 0x03e00008);     /* jr ra */
@@ -337,7 +342,7 @@ static bool check_draw_sync(void) {
             CPUState state = arguments(modes[i], 2, 3, i ? 11 : 4096);
             state.r[8] = slot;
             state.r[9] = table + 0x80;
-            ok = compare(state, GA(0x8001c2e0), GPU_NATIVE(draw_sync), 10) &&
+            ok = compare_from(state, GA(0x8001c2e0), GPU_NATIVE(draw_sync), i ? 40 : 0) &&
                  nc_cpu.r[2] == modes[i] + verbose;
         }
     MEM_W32(slot, driver);
@@ -364,7 +369,8 @@ static bool check_draw_sync_callback(void) {
                 CPUState state = arguments(handlers[j], 0x1234, 0x5678, budgets[k]);
                 state.r[8] = slot;
                 state.r[9] = GA(0x80019364);
-                if (!compare(state, GA(0x8001c1e8), GPU_NATIVE(draw_sync_callback), 10))
+                if (!compare_from(state, GA(0x8001c1e8), GPU_NATIVE(draw_sync_callback),
+                                  j == 0 && k == 0 ? 32 : 0))
                     return false;
             }
     MEM_W32(GA(0x80024554), previous_diagnostic);
@@ -396,7 +402,8 @@ static bool check_rectangle_diagnostics(void) {
             CPUState state = arguments(GA(0x800185a8), rect, 0x5678, i & 1 ? 12 : 4096);
             state.r[9] = output;
             bool report = level == 2 || (level == 1 && i != 0);
-            ok = compare(state, GA(0x8001c34c), GPU_NATIVE(check_rect), 11) &&
+            ok = compare_from(state, GA(0x8001c34c), GPU_NATIVE(check_rect),
+                              i & 1 && level < 2 ? 40 : 0) &&
                  MEM_R32(output) == (report ? (level == 1 ? GA(0x8001857c) : GA(0x8001859c)) : 0) &&
                  MEM_R32(output + 4) == (report ? GA(0x80018588) : 0);
         }
@@ -410,7 +417,6 @@ static bool check_rectangle_diagnostics(void) {
 static bool check_set_graph_reverse(void) {
     const u32 query = 0x80060c00, control = query + 16, output = control + 32;
     const u32 driver = MEM_R32(GA(0x80024550));
-    const int threshold = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
     StateIO saved = {0};
     cpu_serialize(&saved);
     MEM_W32(GA(0x80024554), GA(0x8001935c));
@@ -428,9 +434,9 @@ static bool check_set_graph_reverse(void) {
         MEM_W8(GA(0x80024558), extra ? 2 : 1);
         MEM_W8(GA(0x8002455a), i & 4 ? 2 : 1);
         MEM_W32(output + 4, 0);
-        CPUState state = arguments(reverse ? 0x180 : 0x100, 0, 0, i & 4 ? threshold + 1 : 4096);
+        CPUState state = arguments(reverse ? 0x180 : 0x100, 0, 0, i & 4 ? 18 : 4096);
         state.r[8] = output;
-        ok = compare(state, GA(0x8001bf9c), GPU_NATIVE(set_graph_reverse), threshold) &&
+        ok = compare_from(state, GA(0x8001bf9c), GPU_NATIVE(set_graph_reverse), i & 4 ? 48 : 0) &&
              nc_cpu.r[2] == 0x7f && MEM_R8(GA(0x8002455b)) == (u8)state.r[4] &&
              MEM_R32(output) == (reverse ? 0x0800008b : 0x0800000b) &&
              MEM_R32(output + 4) == (extra ? (reverse ? 0x20000501 : 0x20000504) : 0);
@@ -473,7 +479,7 @@ static bool check_reset_graph(void) {
         CPUState state = arguments(modes[i], 2, 3, i & 1 ? 8 : 4096);
         state.r[8] = trace;
         state.r[11] = 0x100 + type;
-        ok = compare(state, GA(0x8001be40), GPU_NATIVE(reset_graph), 7);
+        ok = compare_from(state, GA(0x8001be40), GPU_NATIVE(reset_graph), i & 1 ? 40 : 0);
         if ((modes[i] & 7) == 0 || (modes[i] & 7) == 3) {
             ok = ok && nc_cpu.r[2] == type && nc_cpu.r[8] == trace + 32 &&
                  MEM_R32(trace) == GA(0x8001be88) && MEM_R32(trace + 8) == GA(0x8001bea0) &&
@@ -525,7 +531,7 @@ static bool check_gpu_driver_reset(void) {
         CPUState state = arguments(modes[i], 2, 3, i & 1 ? 7 : 4096);
         u32 mode = modes[i] & 7;
         bool full = mode == 0, reset = full || mode == 1 || mode == 3;
-        ok = compare(state, GA(0x8001e758), GPU_NATIVE(reset_gpu_driver), 6) &&
+        ok = compare_from(state, GA(0x8001e758), GPU_NATIVE(reset_gpu_driver), i & 1 ? 40 : 0) &&
              nc_cpu.r[2] == (full ? modes[i] + 7 : 0) && MEM_R32(GA(0x8002465c)) == 0 &&
              MEM_R32(GA(0x80024660)) == 0 && MEM_R32(GA(0x8002466c)) == 0x145 &&
              MEM_R16(ports + 12) == 0x145 &&
@@ -592,7 +598,7 @@ static bool check_queue_alarm_expiry(void) {
         MEM_W16(ports + 16, 0x145);
         CPUState state = arguments(1, 2, 3, i & 1 ? 5 : 4096);
         state.r[9] = trace;
-        ok = compare(state, GA(0x8001ea30), GPU_NATIVE(check_queue_alarm), 4) &&
+        ok = compare_from(state, GA(0x8001ea30), GPU_NATIVE(check_queue_alarm), i & 1 ? 40 : 0) &&
              nc_cpu.r[2] == (cases[i].expired ? UINT32_MAX : 0) &&
              MEM_R32(GA(0x80024674)) == cases[i].count + cases[i].count_advanced &&
              nc_cpu.r[9] == trace + (cases[i].expired ? 32 : 0) && MEM_R16(ports + 16) == 0x145;
@@ -627,8 +633,8 @@ static bool check_draw_offset(void) {
                 memset(nc_fast_ptr(packet), 0xa5, 16);
                 MEM_W16(points[j], (u16)x);
                 MEM_W16(points[j] + 2, (u16)y);
-                if (!compare(arguments(packet, points[j], 0, 44), GA(0x8001d108),
-                             GPU_NATIVE(draw_offset_packet), 43))
+                if (!compare_from(arguments(packet, points[j], 0, 44), GA(0x8001d108),
+                                  GPU_NATIVE(draw_offset_packet), g == 0 && j == 0 ? 40 : 0))
                     return false;
             }
         }
@@ -672,8 +678,9 @@ static bool check_set_draw_env(void) {
         /* Overlap lets the E6 command overwrite isbg before the branch. */
         bool clear = cases[i].clear && !cases[i].alias;
         u32 length = clear ? 9 : 6;
-        ok = compare(state, GA(0x8001d1cc), GPU_NATIVE(set_draw_env), 6) && nc_cpu.r[2] == length &&
-             MEM_R32(packet) == ((length << 24) | link) && MEM_R32(packet + 24) == 0xe6000000;
+        ok = compare_from(state, GA(0x8001d1cc), GPU_NATIVE(set_draw_env), i & 1 ? 48 : 0) &&
+             nc_cpu.r[2] == length && MEM_R32(packet) == ((length << 24) | link) &&
+             MEM_R32(packet + 24) == 0xe6000000;
         if (clear) {
             u32 w = cases[i].w < 0 ? 0 : cases[i].w > 1023 ? 1023 : cases[i].w;
             u32 h = cases[i].h < 0 ? 0 : cases[i].h > 511 ? 511 : cases[i].h;
@@ -708,7 +715,8 @@ static bool check_draw_mode_packet(void) {
                 }
                 MEM_W8(GA(0x80024558), types[i]);
                 MEM_W32(state.r[29] + 16, rects[j]);
-                if (!compare(state, GA(0x8001d174), GPU_NATIVE(draw_mode_packet), 88))
+                if (!compare_from(state, GA(0x8001d174), GPU_NATIVE(draw_mode_packet),
+                                  flags == 0 && j < 2 ? 56 : 0))
                     return false;
             }
     return true;
@@ -730,70 +738,71 @@ static bool check_gpu_clear_rectangle(void) {
     NcModule module = nc_active_module();
     nc_set_module(NC_MOD_NONE);
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
-        StateIO native = {0}, guest = {0};
-        for (unsigned run = 0; ok && run < 2; run++) {
-            MEM_W32(0x1f801814, 0);
-            MEM_W32(GA(0x80024628), gp0);
-            MEM_W32(GA(0x8002462c), 0x1f801814);
-            MEM_W32(GA(0x80024630), 0x1f8010a0);
-            MEM_W32(GA(0x80024634), 0x1f8010a4);
-            MEM_W32(GA(0x80024638), 0x1f8010a8);
-            MEM_W32(GA(0x8002455c), 9u << 16 | 129);
-            /* Script the GPU info queries. The port currently implements
-             * GP0 reads for pixel transfers only. The DMA list runs normally. */
-            MEM_W32(GA(0x8001e124), 0x00041080); /* sll v0,a0,2 */
-            MEM_W32(GA(0x8001e128), 0x004a1021); /* addu v0,v0,t2 */
-            MEM_W32(GA(0x8001e12c), 0x8c420000); /* lw v0,0(v0) */
-            MEM_W32(GA(0x8001e130), 0x03e00008);
-            MEM_W32(GA(0x8001e134), 0);
-            MEM_W32(rect + 32 + 12, 0x402);
-            MEM_W32(rect + 32 + 16, 0x32180);
-            MEM_W32(rect + 32 + 20, 0x801);
-            /* Distinct draw area and offset must survive a rectangle clear. */
-            MEM_W32(gp0, 0xe3000402);
-            MEM_W32(gp0, 0xe4032180);
-            MEM_W32(gp0, 0xe5000801);
-            memset(nc_fast_ptr(packet), 0x55, 52);
-            MEM_W16(rect, (u16)cases[i].x);
-            MEM_W16(rect + 2, 12);
-            MEM_W16(rect + 4, (u16)cases[i].width);
-            MEM_W16(rect + 6, (u16)cases[i].height);
-            u32 color = i & 1 ? 0x800000ff : 0xff;
-            nc_cpu = arguments(rect, color, 3, i & 1 ? 6 : 4096);
-            nc_cpu.r[10] = rect + 32;
-            if (run)
-                interp_call(&nc_cpu, GA(0x8001d8ec));
-            else
-                ok = GPU_NATIVE(clear_gpu_rectangle)(&nc_cpu);
-            StateIO *result = run ? &guest : &native;
-            interrupt_start_state(result);
-            gpu_serialize(result);
-            ok = ok && nc_cpu.r[2] == 0 && MEM_R16(rect + 4) == cases[i].expected_width &&
-                 MEM_R16(rect + 6) == cases[i].expected_height;
-            if (cases[i].aligned)
-                ok = ok && MEM_R32(packet) == 0x05ffffff && MEM_R32(packet + 12) == 0x020000ff;
-            else
-                ok = ok && MEM_R32(packet) == (0x08000000u | (GA(0x80024d10) & 0xffffff)) &&
-                     MEM_R32(packet + 24) == 0x600000ff && MEM_R32(packet + 36) == 0x03ffffff &&
-                     MEM_R32(packet + 40) == 0xe3000402 && MEM_R32(packet + 44) == 0xe4032180 &&
-                     MEM_R32(packet + 48) == 0xe5000801;
-            if (ok && cases[i].expected_width && cases[i].expected_height) {
-                MEM_W32(gp0, 0xc0000000); /* first cleared pixel */
-                MEM_W32(gp0, MEM_R32(rect));
-                MEM_W32(gp0, 0x00010001);
-                ok = (MEM_R32(gp0) & 0xffff) == 31;
+    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++)
+        for (int budget = 1; ok && budget <= (i & 1 ? 32 : 1); budget++) {
+            StateIO native = {0}, guest = {0};
+            for (unsigned run = 0; ok && run < 2; run++) {
+                MEM_W32(0x1f801814, 0);
+                MEM_W32(GA(0x80024628), gp0);
+                MEM_W32(GA(0x8002462c), 0x1f801814);
+                MEM_W32(GA(0x80024630), 0x1f8010a0);
+                MEM_W32(GA(0x80024634), 0x1f8010a4);
+                MEM_W32(GA(0x80024638), 0x1f8010a8);
+                MEM_W32(GA(0x8002455c), 9u << 16 | 129);
+                /* Script the GPU info queries. The port currently implements
+                 * GP0 reads for pixel transfers only. The DMA list runs normally. */
+                MEM_W32(GA(0x8001e124), 0x00041080); /* sll v0,a0,2 */
+                MEM_W32(GA(0x8001e128), 0x004a1021); /* addu v0,v0,t2 */
+                MEM_W32(GA(0x8001e12c), 0x8c420000); /* lw v0,0(v0) */
+                MEM_W32(GA(0x8001e130), 0x03e00008);
+                MEM_W32(GA(0x8001e134), 0);
+                MEM_W32(rect + 32 + 12, 0x402);
+                MEM_W32(rect + 32 + 16, 0x32180);
+                MEM_W32(rect + 32 + 20, 0x801);
+                /* Distinct draw area and offset must survive a rectangle clear. */
+                MEM_W32(gp0, 0xe3000402);
+                MEM_W32(gp0, 0xe4032180);
+                MEM_W32(gp0, 0xe5000801);
+                memset(nc_fast_ptr(packet), 0x55, 52);
+                MEM_W16(rect, (u16)cases[i].x);
+                MEM_W16(rect + 2, 12);
+                MEM_W16(rect + 4, (u16)cases[i].width);
+                MEM_W16(rect + 6, (u16)cases[i].height);
+                u32 color = i & 1 ? 0x800000ff : 0xff;
+                nc_cpu = arguments(rect, color, 3, i & 1 ? budget : 4096);
+                nc_cpu.r[10] = rect + 32;
+                if (run)
+                    interp_call(&nc_cpu, GA(0x8001d8ec));
+                else
+                    ok = GPU_NATIVE(clear_gpu_rectangle)(&nc_cpu);
+                StateIO *result = run ? &guest : &native;
+                interrupt_start_state(result);
+                gpu_serialize(result);
+                ok = ok && nc_cpu.r[2] == 0 && MEM_R16(rect + 4) == cases[i].expected_width &&
+                     MEM_R16(rect + 6) == cases[i].expected_height;
+                if (cases[i].aligned)
+                    ok = ok && MEM_R32(packet) == 0x05ffffff && MEM_R32(packet + 12) == 0x020000ff;
+                else
+                    ok = ok && MEM_R32(packet) == (0x08000000u | (GA(0x80024d10) & 0xffffff)) &&
+                         MEM_R32(packet + 24) == 0x600000ff && MEM_R32(packet + 36) == 0x03ffffff &&
+                         MEM_R32(packet + 40) == 0xe3000402 && MEM_R32(packet + 44) == 0xe4032180 &&
+                         MEM_R32(packet + 48) == 0xe5000801;
+                if (ok && cases[i].expected_width && cases[i].expected_height) {
+                    MEM_W32(gp0, 0xc0000000); /* first cleared pixel */
+                    MEM_W32(gp0, MEM_R32(rect));
+                    MEM_W32(gp0, 0x00010001);
+                    ok = (MEM_R32(gp0) & 0xffff) == 31;
+                }
+                saved.loading = true;
+                saved.pos = 0;
+                interrupt_start_state(&saved);
+                gpu_serialize(&saved);
             }
-            saved.loading = true;
-            saved.pos = 0;
-            interrupt_start_state(&saved);
-            gpu_serialize(&saved);
+            ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
+                 !memcmp(native.buf, guest.buf, guest.len);
+            free(native.buf);
+            free(guest.buf);
         }
-        ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
-             !memcmp(native.buf, guest.buf, guest.len);
-        free(native.buf);
-        free(guest.buf);
-    }
     nc_set_module(module);
     free(saved.buf);
     return ok;
@@ -820,78 +829,80 @@ static bool check_gpu_image_transfer(bool readback) {
     NcModule module = nc_active_module();
     nc_set_module(NC_MOD_NONE);
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
-        if (cases[i].wait_for_data && !readback)
-            continue;
-        StateIO native = {0}, guest = {0};
-        for (unsigned run = 0; ok && run < 2; run++) {
-            MEM_W32(GA(0x8001e9fc), 0x03e00008); /* set_alarm */
-            MEM_W32(GA(0x8001ea00), 0);
-            MEM_W32(GA(0x8001ea30), 0xad090000); /* get_alarm makes the GPU ready */
-            MEM_W32(GA(0x8001ea34), 0x03e00008);
-            MEM_W32(GA(0x8001ea38), 0x01401021); /* return t2 */
-            MEM_W32(gp1, 0);                     /* reset command FIFO */
-            MEM_W32(GA(0x80024628), gp0);
-            MEM_W32(GA(0x8002462c), cases[i].wait ? status : gp1);
-            MEM_W32(status, cases[i].wait_for_data ? 1u << 26 : 0);
-            MEM_W32(GA(0x80024630), 0x1f8010a0);
-            MEM_W32(GA(0x80024634), 0x1f8010a4);
-            MEM_W32(GA(0x80024638), 0x1f8010a8);
-            MEM_W32(GA(0x8002455c), 2u << 16 | 37);
-            if (i < 3)
-                MEM_W16(GA(0x8002455e), 8);
-            MEM_W32(rect, 10u << 16 | 20);
-            MEM_W16(rect + 4, (u16)cases[i].width);
-            MEM_W16(rect + 6, (u16)cases[i].height);
-            for (unsigned j = 0; j < 80; j++)
-                MEM_W16(pixels + j * 2, (u16)(0x1240 + j));
-            unsigned count = cases[i].clipped_width * cases[i].clipped_height;
-            if (readback && count) {
-                MEM_W32(gp0, 0xa0000000); /* seed VRAM with a known rectangle */
-                MEM_W32(gp0, MEM_R32(rect));
-                MEM_W32(gp0, (u32)cases[i].clipped_height << 16 | (u32)cases[i].clipped_width);
-                for (unsigned j = 0; j < count; j += 2)
-                    MEM_W32(gp0, MEM_R32(pixels + j * 2));
-                memset(nc_fast_ptr(pixels), 0xdd, 160);
-            }
-            nc_cpu = arguments(rect, pixels, 0, i & 1 ? (readback ? 9 : 10) : 4096);
-            nc_cpu.r[8] = status;
-            nc_cpu.r[9] = 3u << 26;
-            nc_cpu.r[10] = cases[i].timeout;
-            if (run)
-                interp_call(&nc_cpu, readback ? GA(0x8001ddb0) : GA(0x8001db5c));
-            else
-                ok = readback ? GPU_NATIVE(read_gpu_image)(&nc_cpu)
-                              : GPU_NATIVE(upload_gpu_image)(&nc_cpu);
-            StateIO *result = run ? &guest : &native;
-            interrupt_start_state(result);
-            gpu_serialize(result);
-            ok = ok && MEM_R16(rect + 4) == cases[i].clipped_width &&
-                 MEM_R16(rect + 6) == cases[i].clipped_height &&
-                 nc_cpu.r[2] == (count && !cases[i].timeout ? 0u : UINT32_MAX);
-            if (readback && count) {
-                for (unsigned j = 0; ok && j < count; j++)
-                    ok = MEM_R16(pixels + j * 2) == (cases[i].timeout ? 0xddddu : 0x1240u + j);
-                ok = ok && MEM_R32(pixels + 4 * ((count + 1) / 2)) == 0xdddddddd;
-            } else if (ok && count && !cases[i].timeout) {
-                MEM_W32(gp0, 0xc0000000); /* read the uploaded pixels back from VRAM */
-                MEM_W32(gp0, MEM_R32(rect));
-                MEM_W32(gp0, MEM_R32(rect + 4));
-                for (unsigned j = 0; ok && j < count; j += 2) {
-                    u32 pair = MEM_R32(gp0);
-                    ok = (u16)pair == 0x1240 + j && (j + 1 == count || pair >> 16 == 0x1241 + j);
+    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++)
+        for (int budget = 1; ok && budget <= (i & 1 ? 32 : 1); budget++) {
+            if (cases[i].wait_for_data && !readback)
+                continue;
+            StateIO native = {0}, guest = {0};
+            for (unsigned run = 0; ok && run < 2; run++) {
+                MEM_W32(GA(0x8001e9fc), 0x03e00008); /* set_alarm */
+                MEM_W32(GA(0x8001ea00), 0);
+                MEM_W32(GA(0x8001ea30), 0xad090000); /* get_alarm makes the GPU ready */
+                MEM_W32(GA(0x8001ea34), 0x03e00008);
+                MEM_W32(GA(0x8001ea38), 0x01401021); /* return t2 */
+                MEM_W32(gp1, 0);                     /* reset command FIFO */
+                MEM_W32(GA(0x80024628), gp0);
+                MEM_W32(GA(0x8002462c), cases[i].wait ? status : gp1);
+                MEM_W32(status, cases[i].wait_for_data ? 1u << 26 : 0);
+                MEM_W32(GA(0x80024630), 0x1f8010a0);
+                MEM_W32(GA(0x80024634), 0x1f8010a4);
+                MEM_W32(GA(0x80024638), 0x1f8010a8);
+                MEM_W32(GA(0x8002455c), 2u << 16 | 37);
+                if (i < 3)
+                    MEM_W16(GA(0x8002455e), 8);
+                MEM_W32(rect, 10u << 16 | 20);
+                MEM_W16(rect + 4, (u16)cases[i].width);
+                MEM_W16(rect + 6, (u16)cases[i].height);
+                for (unsigned j = 0; j < 80; j++)
+                    MEM_W16(pixels + j * 2, (u16)(0x1240 + j));
+                unsigned count = cases[i].clipped_width * cases[i].clipped_height;
+                if (readback && count) {
+                    MEM_W32(gp0, 0xa0000000); /* seed VRAM with a known rectangle */
+                    MEM_W32(gp0, MEM_R32(rect));
+                    MEM_W32(gp0, (u32)cases[i].clipped_height << 16 | (u32)cases[i].clipped_width);
+                    for (unsigned j = 0; j < count; j += 2)
+                        MEM_W32(gp0, MEM_R32(pixels + j * 2));
+                    memset(nc_fast_ptr(pixels), 0xdd, 160);
                 }
+                nc_cpu = arguments(rect, pixels, 0, i & 1 ? budget : 4096);
+                nc_cpu.r[8] = status;
+                nc_cpu.r[9] = 3u << 26;
+                nc_cpu.r[10] = cases[i].timeout;
+                if (run)
+                    interp_call(&nc_cpu, readback ? GA(0x8001ddb0) : GA(0x8001db5c));
+                else
+                    ok = readback ? GPU_NATIVE(read_gpu_image)(&nc_cpu)
+                                  : GPU_NATIVE(upload_gpu_image)(&nc_cpu);
+                StateIO *result = run ? &guest : &native;
+                interrupt_start_state(result);
+                gpu_serialize(result);
+                ok = ok && MEM_R16(rect + 4) == cases[i].clipped_width &&
+                     MEM_R16(rect + 6) == cases[i].clipped_height &&
+                     nc_cpu.r[2] == (count && !cases[i].timeout ? 0u : UINT32_MAX);
+                if (readback && count) {
+                    for (unsigned j = 0; ok && j < count; j++)
+                        ok = MEM_R16(pixels + j * 2) == (cases[i].timeout ? 0xddddu : 0x1240u + j);
+                    ok = ok && MEM_R32(pixels + 4 * ((count + 1) / 2)) == 0xdddddddd;
+                } else if (ok && count && !cases[i].timeout) {
+                    MEM_W32(gp0, 0xc0000000); /* read the uploaded pixels back from VRAM */
+                    MEM_W32(gp0, MEM_R32(rect));
+                    MEM_W32(gp0, MEM_R32(rect + 4));
+                    for (unsigned j = 0; ok && j < count; j += 2) {
+                        u32 pair = MEM_R32(gp0);
+                        ok =
+                            (u16)pair == 0x1240 + j && (j + 1 == count || pair >> 16 == 0x1241 + j);
+                    }
+                }
+                saved.loading = true;
+                saved.pos = 0;
+                interrupt_start_state(&saved);
+                gpu_serialize(&saved);
             }
-            saved.loading = true;
-            saved.pos = 0;
-            interrupt_start_state(&saved);
-            gpu_serialize(&saved);
+            ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
+                 !memcmp(native.buf, guest.buf, guest.len);
+            free(native.buf);
+            free(guest.buf);
         }
-        ok = ok && !saved.error && !native.error && !guest.error && native.len == guest.len &&
-             !memcmp(native.buf, guest.buf, guest.len);
-        free(native.buf);
-        free(guest.buf);
-    }
     nc_set_module(module);
     free(saved.buf);
     return ok;
@@ -968,7 +979,7 @@ static bool check_submit_gpu_command(void) {
         state.r[14] = cases[i].wait ? 0x1f801810 : status + 4;
         state.r[15] = 0xc0000000;
         state.r[24] = 0;
-        ok = compare(state, GA(0x8001e178), GPU_NATIVE(submit_gpu_command), 11);
+        ok = compare_from(state, GA(0x8001e178), GPU_NATIVE(submit_gpu_command), i & 1 ? 40 : 0);
         if (cases[i].timeout)
             ok = ok && nc_cpu.r[2] == UINT32_MAX && MEM_R32(GA(0x80024560)) == 0;
         else if (cases[i].queued) {
@@ -1064,7 +1075,7 @@ static bool check_execute_gpu_queue(void) {
         state.r[14] = 0x1f801810;
         state.r[15] = state.r[25] = 0;
         bool notified = cases[i].callback && cases[i].pending && !cases[i].start_dma;
-        ok = compare(state, GA(0x8001e45c), GPU_NATIVE(execute_gpu_queue), 1) &&
+        ok = compare(state, GA(0x8001e45c), GPU_NATIVE(execute_gpu_queue), 0) &&
              nc_cpu.r[2] == cases[i].remaining && MEM_R32(mask) == 0x456 &&
              MEM_R32(GA(0x80024660)) == ((tail + count) & 63) &&
              nc_cpu.r[12] == trace + count * 8 && nc_cpu.r[15] == (u32)notified &&
@@ -1129,7 +1140,7 @@ static bool check_gpu_queue_sync(void) {
         state.r[11] = 1u << 26;
         state.r[12] = state.r[13] = state.r[14] = 0;
         state.r[15] = cases[i].timeout;
-        ok = compare(state, GA(0x8001e8b4), GPU_NATIVE(sync_gpu_queue), 4) &&
+        ok = compare_from(state, GA(0x8001e8b4), GPU_NATIVE(sync_gpu_queue), i & 1 ? 40 : 0) &&
              nc_cpu.r[2] == cases[i].result && nc_cpu.r[12] == (cases[i].mode == 0) &&
              nc_cpu.r[13] == cases[i].executions && nc_cpu.r[14] == cases[i].polls;
     }
@@ -1151,7 +1162,7 @@ static bool check_texture_page(void) {
                 state.r[29] = SCRATCH_BASE + 0x100;
             memset(nc_fast_ptr(state.r[29] - 0x28), 0xcc, 0x28);
             MEM_W8(GA(0x80024558), modes[mode]);
-            if (!compare(state, GA(0x8001b548), GPU_NATIVE(texture_page), 62))
+            if (!compare_from(state, GA(0x8001b548), GPU_NATIVE(texture_page), i < 2 ? 56 : 0))
                 return false;
         }
     return true;
@@ -1170,7 +1181,8 @@ static bool check_default_draw(void) {
                 MEM_W32(state.r[29] + 0x10, heights[i]);
                 MEM_W32(GA(0x80024504), mode >> 1);
                 MEM_W8(GA(0x80024558), mode & 1);
-                if (!compare(state, GA(0x8001b414), GPU_NATIVE(default_draw), 83))
+                if (!compare_from(state, GA(0x8001b414), GPU_NATIVE(default_draw),
+                                  i < 2 && j == 0 ? 64 : 0))
                     return false;
             }
     return true;

@@ -18,7 +18,7 @@ static void cd_transfer_state(StateIO *io) {
 }
 
 static bool compare_cd_sector_transfer(u32 entry, bool (*routine)(CPUState *), bool driver) {
-    const int threshold = driver ? 3 * NC_INSN_CYCLES + NC_LOAD_CYCLES : 4;
+    const int threshold = 0;
     const u32 dest = 0x80062000;
     u8 sector[DISC_DATA_SECTOR];
     if (!disc_read_data(16, sector))
@@ -27,10 +27,14 @@ static bool compare_cd_sector_transfer(u32 entry, bool (*routine)(CPUState *), b
     cd_transfer_state(&saved);
     bool ok = !saved.error;
     const unsigned counts[] = {1, DISC_DATA_SECTOR / 4};
-    for (unsigned i = 0; i < sizeof counts / sizeof counts[0] && ok; i++) {
+    /* Budget zero runs with a full budget; the others reach polls inside the routine. */
+    for (unsigned k = 0; k < 41 * sizeof counts / sizeof counts[0] && ok; k++) {
+        const unsigned i = k % 2;
+        const int budget = k < 2 ? 4096 : (int)k / 2;
         StateIO native = {0}, guest = {0};
         for (unsigned run = 0; run < 2 && ok; run++) {
-            /* Read the ISO volume descriptor at 00:02:16 (BCD), then let the SDK request its FIFO. */
+            /* Read the ISO volume descriptor at 00:02:16 (BCD), then let the SDK request its FIFO.
+             */
             cdrom_tick(0);
             cdrom_write(0, 0);
             cdrom_write(2, 0);
@@ -43,13 +47,14 @@ static bool compare_cd_sector_transfer(u32 entry, bool (*routine)(CPUState *), b
             nc_cpu = arguments(dest, counts[i], 3, threshold);
             if (!run && routine(&nc_cpu))
                 ok = false;
-            nc_cpu.budget = i ? threshold + 1 : 4096;
+            nc_cpu.budget = budget;
             if (run)
                 interp_call(&nc_cpu, entry);
             else
                 ok = routine(&nc_cpu) && ok;
-            ok = ok && nc_cpu.r[2] == (driver ? 0u : 1u) && !memcmp(nc_fast_ptr(dest), sector, 4 * counts[i]) &&
-                 MEM_R8(dest - 1) == 0xa5 && MEM_R8(dest + 4 * counts[i]) == 0xa5;
+            ok = ok && nc_cpu.r[2] == (driver ? 0u : 1u) &&
+                 !memcmp(nc_fast_ptr(dest), sector, 4 * counts[i]) && MEM_R8(dest - 1) == 0xa5 &&
+                 MEM_R8(dest + 4 * counts[i]) == 0xa5;
             cd_transfer_state(run ? &guest : &native);
             saved.loading = true;
             saved.pos = 0;

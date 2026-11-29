@@ -50,7 +50,11 @@ static bool check_cd_search_file(const CdFileFixture *f, bool (*routine)(CPUStat
     MEM_W32(table + 44 + 4, 1);
     memcpy(nc_fast_ptr(table + 44 + 12), "DIR", 4);
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    /* Each case at a full budget, then at budgets 1..39. */
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 40; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         memset(nc_fast_ptr(cache), 0, 64 * 24);
         for (unsigned j = 0; j < cases[i].entries; j++) {
             u32 row = cache + j * 24;
@@ -71,11 +75,11 @@ static bool check_cd_search_file(const CdFileFixture *f, bool (*routine)(CPUStat
         MEM_W32(f->debug, cases[i].debug);
         MEM_W32(f->media_count, 12);
         MEM_W32(f->loaded_media, cases[i].media < 0 ? 12 : 11);
-        CPUState state = arguments(dest, path, 0, i & 1 ? 2 : 8192);
+        CPUState state = arguments(dest, path, 0, budget < 4096 ? budget : 8192);
         state.r[24] = (u32)cases[i].media;
         state.r[25] = (u32)cases[i].cache_result;
-        ok = compare(state, f->search_file, routine, 1) &&
-             nc_cpu.r[2] == result && !memcmp(expected, nc_fast_ptr(dest), sizeof expected) &&
+        ok = compare(state, f->search_file, routine, 0) && nc_cpu.r[2] == result &&
+             !memcmp(expected, nc_fast_ptr(dest), sizeof expected) &&
              MEM_R32(f->loaded_media) == (cases[i].media == 0 ? 11u : 12u);
         if (!ok)
             fprintf(stderr, "CdSearchFile case %u failed\n", i);
@@ -93,14 +97,16 @@ static bool check_cd_path_table(const CdFileFixture *f, bool (*routine)(CPUState
     u8 volume[DISC_DATA_SECTOR], paths[DISC_DATA_SECTOR];
     if (!disc_read_data(16, volume))
         return false;
-    u32 path_lba = volume[140] | (u32)volume[141] << 8 |
-                   (u32)volume[142] << 16 | (u32)volume[143] << 24;
+    u32 path_lba =
+        volume[140] | (u32)volume[141] << 8 | (u32)volume[142] << 16 | (u32)volume[143] << 24;
     if (!disc_read_data(path_lba, paths))
         return false;
     enum { DISC_PATHS, BAD_ID, FIRST_ERROR, SECOND_ERROR, EMPTY, SECTOR_LIMIT, ENTRY_LIMIT };
-    const struct { unsigned kind, debug; } cases[] = {
-        {DISC_PATHS, 2}, {BAD_ID, 1}, {FIRST_ERROR, 0}, {FIRST_ERROR, 1},
-        {SECOND_ERROR, 1}, {EMPTY, 0}, {SECTOR_LIMIT, 0}, {ENTRY_LIMIT, 0},
+    const struct {
+        unsigned kind, debug;
+    } cases[] = {
+        {DISC_PATHS, 2},   {BAD_ID, 1}, {FIRST_ERROR, 0},  {FIRST_ERROR, 1},
+        {SECOND_ERROR, 1}, {EMPTY, 0},  {SECTOR_LIMIT, 0}, {ENTRY_LIMIT, 0},
     };
     StateIO saved = {0};
     cpu_serialize(&saved);
@@ -109,16 +115,19 @@ static bool check_cd_path_table(const CdFileFixture *f, bool (*routine)(CPUState
     /* cd_read logs the sector number, copies the next preloaded sector to
      * the requested destination, and can fail either read. */
     const u32 read_stub[] = {
-        0xaf250000, 0x27390004, 0x00c04021, 0x24c90800, 0x8dea0000,
-        0x25ef0004, 0xad0a0000, 0x25080004, 0x1509fffb, 0,
-        0x032e1026, 0x0002102b, 0x03e00008, 0,
+        0xaf250000, 0x27390004, 0x00c04021, 0x24c90800, 0x8dea0000, 0x25ef0004, 0xad0a0000,
+        0x25080004, 0x1509fffb, 0,          0x032e1026, 0x0002102b, 0x03e00008, 0,
     };
     for (unsigned j = 0; j < sizeof read_stub / sizeof read_stub[0]; j++)
         MEM_W32(f->read_sectors + 4 * j, read_stub[j]);
     MEM_W32(f->printf, 0x03e00008);
     MEM_W32(f->printf + 4, 0x27180001); /* count printf calls */
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    /* Each case at a full budget, then at budgets 1..31. */
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 32; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         unsigned kind = cases[i].kind;
         memcpy(nc_fast_ptr(sectors), volume, sizeof volume);
         u8 *records = nc_fast_ptr(sectors + DISC_DATA_SECTOR);
@@ -143,20 +152,20 @@ static bool check_cd_path_table(const CdFileFixture *f, bool (*routine)(CPUState
         memset(nc_fast_ptr(trace), 0, 8);
         MEM_W32(f->cached_directory, 123);
         MEM_W32(f->debug, cases[i].debug);
-        CPUState state = arguments(1, 2, 3, i & 1 ? 13 : 8192);
+        CPUState state = arguments(1, 2, 3, budget < 4096 ? budget : 8192);
         state.r[14] = kind == FIRST_ERROR ? trace + 4 : kind == SECOND_ERROR ? trace + 8 : 0;
         state.r[15] = sectors;
         state.r[24] = 0;
         state.r[25] = trace;
         bool success = kind != BAD_ID && kind != FIRST_ERROR && kind != SECOND_ERROR;
         bool second_read = kind != BAD_ID && kind != FIRST_ERROR;
-        ok = compare(state, f->load_paths, routine, 12) &&
-             nc_cpu.r[2] == (u32)success && MEM_R32(trace) == 16 &&
-             MEM_R32(trace + 4) == (second_read ? path_lba : 0) &&
+        ok = compare(state, f->load_paths, routine, 0) && nc_cpu.r[2] == (u32)success &&
+             MEM_R32(trace) == 16 && MEM_R32(trace + 4) == (second_read ? path_lba : 0) &&
              MEM_R32(f->cached_directory) == (success ? 0u : 123u);
         unsigned count = 0;
         if (success) {
-            for (unsigned off = 0; ok && off < DISC_DATA_SECTOR && count < 128 && records[off]; count++) {
+            for (unsigned off = 0; ok && off < DISC_DATA_SECTOR && count < 128 && records[off];
+                 count++) {
                 u8 *record = records + off;
                 u32 entry = table + count * 44;
                 ok = MEM_R32(entry) == count + 1 && MEM_R32(entry + 4) == record[6] &&
@@ -187,13 +196,15 @@ static bool check_directory_cache(const CdFileFixture *f, bool (*routine)(CPUSta
     u8 volume[DISC_DATA_SECTOR], root[DISC_DATA_SECTOR];
     if (!disc_read_data(16, volume))
         return false;
-    u32 sector = volume[158] | (u32)volume[159] << 8 |
-                 (u32)volume[160] << 16 | (u32)volume[161] << 24;
+    u32 sector =
+        volume[158] | (u32)volume[159] << 8 | (u32)volume[160] << 16 | (u32)volume[161] << 24;
     if (!disc_read_data(sector, root))
         return false;
     enum { HIT, READ_ERROR, EMPTY, ROOT, SECTOR_LIMIT, ENTRY_LIMIT };
-    const struct { unsigned kind, debug; } cases[] = {
-        {HIT, 2}, {READ_ERROR, 0}, {READ_ERROR, 1}, {EMPTY, 0},
+    const struct {
+        unsigned kind, debug;
+    } cases[] = {
+        {HIT, 2},  {READ_ERROR, 0},   {READ_ERROR, 1},  {EMPTY, 0},
         {ROOT, 2}, {SECTOR_LIMIT, 0}, {ENTRY_LIMIT, 0},
     };
     StateIO saved = {0};
@@ -210,7 +221,11 @@ static bool check_directory_cache(const CdFileFixture *f, bool (*routine)(CPUSta
     MEM_W32(f->printf, 0x03e00008);
     MEM_W32(f->printf + 4, 0x27180001); /* count printf calls */
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    /* Each case at a full budget, then at budgets 1..31. */
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 32; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         unsigned kind = cases[i].kind, entries = 0;
         memset(nc_fast_ptr(cache), 0xcc, 64 * 24);
         memset(nc_fast_ptr(buffer), 0, DISC_DATA_SECTOR);
@@ -228,12 +243,11 @@ static bool check_directory_cache(const CdFileFixture *f, bool (*routine)(CPUSta
         MEM_W32(f->cached_directory, kind == HIT ? 1 : UINT32_MAX);
         MEM_W32(f->debug, cases[i].debug);
         memset(nc_fast_ptr(trace), 0, 12);
-        const int threshold = 12 + NC_LOAD_CYCLES;
-        CPUState state = arguments(1, 2, 3, i & 1 ? threshold + 1 : 4096);
+        CPUState state = arguments(1, 2, 3, budget);
         state.r[14] = kind != READ_ERROR;
         state.r[15] = trace;
         state.r[24] = 0;
-        ok = compare(state, f->cache_directory, routine, threshold) &&
+        ok = compare(state, f->cache_directory, routine, 0) &&
              nc_cpu.r[2] == (kind == READ_ERROR ? UINT32_MAX : 1u) &&
              MEM_R32(f->cached_directory) == (kind == READ_ERROR ? UINT32_MAX : 1u) &&
              MEM_R32(trace) == (kind != HIT);
@@ -278,8 +292,7 @@ static bool check_cd_search_directory(const CdFileFixture *f, bool (*routine)(CP
     const struct {
         unsigned count;
         int match, expected;
-    } cases[] = {{0, -1, -1}, {1, 0, 1}, {3, 2, 3}, {3, -1, -1},
-                 {128, 127, 128}, {128, -1, -1}};
+    } cases[] = {{0, -1, -1}, {1, 0, 1}, {3, 2, 3}, {3, -1, -1}, {128, 127, 128}, {128, -1, -1}};
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         memset(nc_fast_ptr(parents), 0, sizeof saved);
         for (unsigned n = 0; n < cases[i].count; n++) {
@@ -287,11 +300,11 @@ static bool check_cd_search_directory(const CdFileFixture *f, bool (*routine)(CP
             MEM_W32(parents + n * 44, match || n == 1 ? 7 : 2);
             memcpy(nc_fast_ptr(parents + n * 44 + 8), match || n != 1 ? "CREDITS" : "CREDITX", 8);
         }
-        for (unsigned j = 0; j < 2; j++) {
-            CPUState state = arguments(7, name, 3, j ? 14 : 4096);
-            if (j)
+        for (int budget = 0; budget <= 40; budget++) {
+            CPUState state = arguments(7, name, 3, budget ? budget : 4096);
+            if (budget)
                 state.r[29] = SCRATCH_BASE + 0x100;
-            if (!compare(state, f->search_directory, routine, 13) ||
+            if (!compare(state, f->search_directory, routine, 0) ||
                 nc_cpu.r[2] != (u32)cases[i].expected)
                 return false;
         }

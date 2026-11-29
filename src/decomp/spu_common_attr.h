@@ -115,11 +115,10 @@ static inline void set_common_master_volume(CPUState *c, const SpuCommonAttrLayo
 
 /* SpuSetCommonAttr configures master volume and the CD/external audio inputs. */
 static inline bool spu_set_common_attr(CPUState *c, const SpuCommonAttrLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 16;
-    R(6) = 0;
-    c->budget -= 2;
+    set_reg(c, 29, R(29) - 16);
+    set_reg(c, 6, 0);
     load_word(c, 9, R(4));
     NC_POLL(c, 1);
     set_reg(c, 10, R(9) == 0);

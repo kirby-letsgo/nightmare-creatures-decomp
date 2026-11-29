@@ -18,10 +18,14 @@ static bool check_cd_reset_modes(u32 entry, bool (*reset)(CPUState *), const u32
         MEM_W32(drivers[i] + 8, ((9u + i) << 21) | 0x1021u);
     }
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof modes / sizeof modes[0]; i++) {
+    /* Each case at a full budget, then at budgets 1..23. */
+    const unsigned count = sizeof modes / sizeof modes[0];
+    for (unsigned k = 0; ok && k < count * 24; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         for (unsigned errors = 0; ok && errors < 4; errors++) {
             memset(nc_fast_ptr(trace), 0, 12);
-            CPUState state = arguments(modes[i], 0, 0, errors ? 7 : 4096);
+            CPUState state = arguments(modes[i], 0, 0, budget);
             state.r[8] = trace;
             state.r[9] = UINT32_MAX;
             state.r[10] = errors & 1;
@@ -29,8 +33,7 @@ static bool check_cd_reset_modes(u32 entry, bool (*reset)(CPUState *), const u32
             bool interrupts_only = modes[i] == 2;
             bool volume = modes[i] == 1 && !state.r[10];
             bool success = interrupts_only || (!state.r[10] && !(volume && state.r[11]));
-            ok = compare(state, entry, reset, 6) &&
-                 nc_cpu.r[2] == (u32)success &&
+            ok = compare(state, entry, reset, 0) && nc_cpu.r[2] == (u32)success &&
                  MEM_R32(trace) == (interrupts_only ? entry + 0x20 : 0) &&
                  MEM_R32(trace + 4) == (interrupts_only ? 0 : entry + 0x30) &&
                  MEM_R32(trace + 8) == (volume ? entry + 0x4c : 0);

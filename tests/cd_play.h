@@ -58,19 +58,22 @@ static bool check_cd_playback_control(void) {
         MEM_W32(addr + 20, stubs[i].id == 'T' ? 0x01601021 : 0x01201021);
     }
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 40; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         MEM_W32(index, cases[i].current);
         MEM_W32(flag, cases[i].resume);
         memset(nc_fast_ptr(playlist), 0x55, 100 * 4);
         for (unsigned j = 0; j < cases[i].entries; j++)
             MEM_W32(list + j * 4, j + 5);
         MEM_W32(list + cases[i].entries * 4, 0);
-        CPUState state = arguments(cases[i].mode, list, cases[i].argument, i & 1 ? 11 : 4096);
+        CPUState state = arguments(cases[i].mode, list, cases[i].argument, budget);
         state.r[8] = trace;
         state.r[9] = cases[i].sync;
         state.r[10] = cases[i].status;
         state.r[11] = cases[i].toc;
-        ok = compare(state, CA(0x80022ccc), CD_PLAY_CONTROL, 10) &&
+        ok = compare(state, CA(0x80022ccc), CD_PLAY_CONTROL, 0) &&
              nc_cpu.r[2] == cases[i].expected_index && MEM_R32(index) == cases[i].expected_index &&
              nc_cpu.r[8] == trace + 8 * strlen(cases[i].calls);
         for (unsigned j = 0; ok && cases[i].calls[j]; j++) {
@@ -125,16 +128,19 @@ static bool check_cd_audio_ready(void) {
         {1, 0, 1, true, false},    {1, 0x10, 0, true, true},
     };
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 40; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         bool end = (cases[i].irq & 0xff) == 4;
         memset(nc_fast_ptr(trace), 0, 20);
         MEM_W32(CA(0x80024c34), UINT32_MAX);
         MEM_W32(CA(0x80024c38), 0);
         MEM_W16(response, 0xab00 | cases[i].status);
-        CPUState state = arguments(cases[i].irq, response, 0, i ? 8 : 4096);
+        CPUState state = arguments(cases[i].irq, response, 0, budget);
         state.r[24] = trace;
         state.r[25] = cases[i].after;
-        ok = compare(state, CA(0x80022ebc), CD_PLAY_READY, 7) &&
+        ok = compare(state, CA(0x80022ebc), CD_PLAY_READY, 0) &&
              MEM_R32(CA(0x80024c34)) == (end ? 0 : UINT32_MAX) &&
              MEM_R32(CA(0x80024c38)) == (!end && cases[i].log) &&
              MEM_R32(trace + 16) == (cases[i].play ? CA(0x80022f70u) : 0);
@@ -156,7 +162,7 @@ static bool check_cd_audio_ready(void) {
 
 static bool check_cd_play_track(void) {
     const u32 trace = 0x80062000, index = CA(0x80024c34), playlist = CA(0x80024aa4);
-    const int threshold = 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
+    const int threshold = 0;
     const u32 diagnostic = CA(0x80019a60), control = CA(0x8001ffac);
     StateIO saved = {0};
     cpu_serialize(&saved);
@@ -179,7 +185,10 @@ static bool check_cd_play_track(void) {
         {9, 0, 2, 7},
     };
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 40; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         memset(nc_fast_ptr(trace), 0xff, 16);
         MEM_W32(playlist, 3);
         MEM_W32(playlist + 4, cases[i].track);
@@ -189,7 +198,7 @@ static bool check_cd_play_track(void) {
         MEM_W32(CA(0x80024c38), 1);
         MEM_W32(CA(0x80024c3c), cases[i].repeat);
         MEM_W32(CA(0x800273e4), 7);
-        CPUState state = arguments(0, 0, 0, i ? threshold + 1 : 4096);
+        CPUState state = arguments(0, 0, 0, budget);
         state.r[8] = index;
         state.r[24] = trace;
         state.r[25] = 2;
@@ -239,19 +248,22 @@ static bool check_read_track_positions(void) {
     MEM_W32(CA(0x80019a60), 0x03e00008);
     MEM_W32(CA(0x80019a64), 0x256b0001); /* count debug messages */
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    const unsigned count = sizeof cases / sizeof cases[0];
+    for (unsigned k = 0; ok && k < count * 40; k++) {
+        const unsigned i = k % count;
+        const int budget = k < count ? 4096 : (int)(k / count);
         memset(nc_fast_ptr(table), 0xa5, 32);
         MEM_W32(script, (u32)cases[i].first << 8 | (u32)cases[i].last << 16);
         for (unsigned j = 1; j < 5; j++)
             MEM_W32(script + 4 * j, (0x10 + j) << 8 | (0x20 + j) << 16);
         MEM_W32(CA(0x80024768), cases[i].debug);
         MEM_W32(CA(0x8002475c), callback);
-        CPUState state = arguments(1, table, 3, i & 1 ? 12 : 4096);
+        CPUState state = arguments(1, table, 3, budget);
         state.r[8] = script;
         state.r[9] = cases[i].fail_at ? script + 4 * (cases[i].fail_at - 1) : 0;
         state.r[10] = trace;
         state.r[11] = 0;
-        ok = compare(state, CA(0x800230d0), CD_PLAY_TOC, 11) && nc_cpu.r[2] == cases[i].result &&
+        ok = compare(state, CA(0x800230d0), CD_PLAY_TOC, 0) && nc_cpu.r[2] == cases[i].result &&
              nc_cpu.r[11] == cases[i].prints && nc_cpu.r[10] == trace + 8 * cases[i].requests &&
              MEM_R32(CA(0x8002475c)) == callback;
         unsigned first = 10 * (cases[i].first >> 4) + (cases[i].first & 15);

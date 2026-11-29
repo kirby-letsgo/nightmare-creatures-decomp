@@ -8,6 +8,7 @@
 
 #include "decomp/cd_irq.h"
 #include "decomp/cd_sector_dma.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     /* The routines themselves. */
@@ -190,23 +191,19 @@ static void start_cd_playlist(CPUState *c, const CdPlayLayout *L) {
 }
 
 static inline bool cd_play_control(CPUState *c, const CdPlayLayout *L) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 48;
-    c->budget--;
-    MEM_W32(R(29) + 32, R(16));
-    R(16) = R(4); /* mode */
-    c->budget -= 2;
-    MEM_W32(R(29) + 40, R(18));
-    R(18) = R(5); /* playlist */
-    c->budget -= 2;
-    MEM_W32(R(29) + 36, R(17));
-    R(17) = R(6); /* starting index */
-    R(2) = 3;
-    c->budget -= 3;
+    set_reg(c, 29, R(29) - 48);
+    store_word(c, R(29) + 32, R(16));
+    set_reg(c, 16, R(4)); /* mode */
+    store_word(c, R(29) + 40, R(18));
+    set_reg(c, 18, R(5)); /* playlist */
+    store_word(c, R(29) + 36, R(17));
+    set_reg(c, 17, R(6)); /* starting index */
+    set_reg(c, 2, 3);
     bool poll = R(16) == R(2);
     MEM_W32(R(29) + 44, R(31));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     if (poll) {
         poll_cd_playback(c, L);
     } else {
@@ -242,19 +239,18 @@ static inline bool cd_play_control(CPUState *c, const CdPlayLayout *L) {
 
 /* Handle a CD audio interrupt and resume playback when the status allows it. */
 static inline bool cd_play_audio_ready(CPUState *c, const CdPlayLayout *L) {
-    if (c->budget <= 7)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(5); /* drive response */
-    R(4) &= 0xff;
-    R(2) = 4;
-    c->budget -= 4;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(5)); /* drive response */
+    set_reg(c, 4, R(4) & 0xff);
+    set_reg(c, 2, 4);
+    const bool data_end = R(4) == R(2);
     MEM_W32(R(29) + 20, R(31));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     bool resume = false;
-    if (R(4) == 4) { /* CdlDataEnd */
+    if (data_end) { /* CdlDataEnd */
         R(31) = L->audio_ready + 0x24;
         R(4) = UINT32_MAX;
         NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -324,23 +320,20 @@ static inline bool cd_play_audio_ready(CPUState *c, const CdPlayLayout *L) {
 /* Select a playlist entry and issue CdlPlay using its table-of-contents position. */
 static inline bool cd_play_track(CPUState *c, const CdPlayLayout *L) {
     const u32 index = L->index, playlist = L->playlist, last_track = L->tracks;
-    if (c->budget <= 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(index);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 28, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(16));
-    R(2) <<= 2;
-    R(1) = cd_play_hi(L->playlist) + R(2);
-    c->budget -= 4;
-    R(2) = MEM_R32(R(1) + cd_play_lo(L->playlist));
-    R(1) = cd_play_hi(L->resume);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(L->resume, 0);
-    c->budget -= 3;
+    set_reg(c, 2, cd_play_hi(index));
+    load_word(c, 2, index);
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 28, R(31));
+    store_word(c, R(29) + 24, R(16));
+    set_reg(c, 2, R(2) << 2);
+    set_reg(c, 1, cd_play_hi(L->playlist));
+    set_reg(c, 1, R(1) + R(2));
+    load_word(c, 2, R(1) + cd_play_lo(L->playlist));
+    set_reg(c, 1, cd_play_hi(L->resume));
+    store_word(c, L->resume, 0);
+    NC_POLL(c, 2);
     if (!R(2)) {
         /* At the terminator, restart at zero or mark playback stopped. */
         set_reg(c, 2, cd_play_hi(L->repeat));
@@ -566,23 +559,17 @@ static void finish_toc_positions(CPUState *c, const CdPlayLayout *L) {
 }
 
 static inline bool cd_play_read_toc(CPUState *c, const CdPlayLayout *L) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 64;
-    c->budget--;
-    MEM_W32(R(29) + 48, R(20));
-    R(20) = R(5); /* caller's position table */
-    R(2) = 1;
-    R(4) = 0;
-    c->budget -= 4;
-    MEM_W32(R(29) + 56, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 52, R(21));
-    c->budget--;
-    for (unsigned reg = 19; reg >= 16; reg--) {
-        MEM_W32(R(29) + 32 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
+    set_reg(c, 29, R(29) - 64);
+    store_word(c, R(29) + 48, R(20));
+    set_reg(c, 20, R(5)); /* caller's position table */
+    set_reg(c, 2, 1);
+    set_reg(c, 4, 0);
+    store_word(c, R(29) + 56, R(31));
+    store_word(c, R(29) + 52, R(21));
+    for (unsigned reg = 19; reg >= 16; reg--)
+        store_word(c, R(29) + 32 + 4 * (reg - 16), R(reg));
     R(31) = L->read_toc + 0x34;
     MEM_W8(R(29) + 16, (u8)R(2));
     NC_POLL(c, 2);

@@ -54,10 +54,10 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* the largest budget the routine declines */
 } routines[] = {
-    {"CdPlay", nc_psx2_cd_play, 10},
-    {"cbdataready", nc_psx2_cd_audio_ready, 7},
-    {"play", nc_psx2_cd_play_track, 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES},
-    {"CdGetToc2", nc_psx2_cd_read_toc, 11},
+    {"CdPlay", nc_psx2_cd_play, 0},
+    {"cbdataready", nc_psx2_cd_audio_ready, 0},
+    {"play", nc_psx2_cd_play_track, 0},
+    {"CdGetToc2", nc_psx2_cd_read_toc, 0},
 };
 
 static bool check_declines(void) {

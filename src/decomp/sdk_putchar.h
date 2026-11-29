@@ -7,18 +7,17 @@
 static inline bool sdk_putchar(CPUState *c, u32 entry, u32 write_entry, u32 column, u32 classes) {
     const u32 column_hi = (column + 0x8000u) & 0xffff0000u;
     const u32 classes_hi = (classes + 0x8000u) & 0xffff0000u;
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    c->budget--;
+    set_reg(c, 29, R(29) - 32);
     MEM_W8(R(29) + 16, (u8)R(4));
-    c->budget--;
+    NC_POLL(c, 1);
     R(3) = MEM_R8(R(29) + 16);
-    R(2) = 9;
-    c->budget -= NC_LOAD_CYCLES + 1;
+    NC_POLL(c, NC_LOAD_CYCLES);
+    set_reg(c, 2, 9);
     bool tab = R(3) == '\t';
     MEM_W32(R(29) + 24, R(31));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     if (tab) {
         for (;;) {
             R(31) = entry + 0x44;
@@ -36,9 +35,10 @@ static inline bool sdk_putchar(CPUState *c, u32 entry, u32 write_entry, u32 colu
             NC_POLL(c, 2);
         }
     } else {
-        R(2) = '\n';
-        c->budget -= 3;
-        if (R(3) == '\n') {
+        set_reg(c, 2, '\n');
+        const bool newline = R(3) == R(2);
+        NC_POLL(c, 2);
+        if (newline) {
             R(31) = entry + 0x2c;
             R(4) = '\r';
             NC_POLL(c, 2);

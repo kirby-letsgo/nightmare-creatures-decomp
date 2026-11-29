@@ -46,8 +46,8 @@ static u32 psx_address(u32 address) {
 #define GPU_LEAF(name) ((bool (*)(CPUState *))NULL)
 #include "sdk_gpu.h"
 
-/* Every handwritten routine leaves the machine untouched when the budget cannot reach its
- * first call or the end of a leaf; none runs on one cycle. */
+/* Every handwritten routine runs at any positive budget and leaves the machine untouched
+ * without one. */
 static bool (*const routines[])(CPUState *) = {
     nc_psx_default_draw,       nc_psx_texture_page,      nc_psx_dump_texture_page,
     nc_psx_draw_tpage,         nc_psx_dump_draw,         nc_psx_dump_display,
@@ -111,13 +111,14 @@ static bool check_geom_offset(void) {
 
 /* _patch_gte copies fourteen words over the handler the BIOS C0 table points at. */
 static bool check_patch_gte(void) {
-    const int budgets[] = {5, 9, 30, 64, 4096};
+    /* Every budget through the prologue, the copy loop and the calls, then one far away. */
     bool ok = true;
-    for (unsigned i = 0; ok && i < sizeof budgets / sizeof budgets[0]; i++) {
-        CPUState state = arguments(1, 2, 3, budgets[i]);
-        ok = compare(state, 0x80021a68, nc_psx_patch_gte, 4);
+    for (int i = 1; ok && i <= 81; i++) {
+        const int budget = i == 81 ? 4096 : i;
+        CPUState state = arguments(1, 2, 3, budget);
+        ok = compare(state, 0x80021a68, nc_psx_patch_gte, 0);
         if (!ok)
-            fprintf(stderr, "_patch_gte budget %d failed\n", budgets[i]);
+            fprintf(stderr, "_patch_gte budget %d failed\n", budget);
     }
     return ok;
 }
@@ -126,11 +127,11 @@ static bool check_patch_gte(void) {
 static bool check_gpu_control(void) {
     const u32 commands[] = {0x00000000, 0x03000001, 0x05012345, 0x08000037, 0xff0000ab};
     for (unsigned i = 0; i < sizeof commands / sizeof commands[0]; i++)
-        for (int budget = 13; budget <= 64; budget += 17) {
-            if (!compare(arguments(commands[i], 0, 0, budget), 0x8001f5a4, nc_psx_gpu_control, 12))
+        for (int budget = 1; budget <= 64; budget += budget < 16 ? 1 : 17) {
+            if (!compare(arguments(commands[i], 0, 0, budget), 0x8001f5a4, nc_psx_gpu_control, 0))
                 return false;
-            if (!compare(arguments(commands[i] >> 24, 0, 0, budget - 5), 0x8001f5cc,
-                         nc_psx_gpu_control_byte, 7))
+            if (!compare(arguments(commands[i] >> 24, 0, 0, budget), 0x8001f5cc,
+                         nc_psx_gpu_control_byte, 0))
                 return false;
         }
     return true;
@@ -148,9 +149,9 @@ static bool interrupt_name(CPUState *c) {
 static bool check_cd_names(void) {
     const u32 codes[] = {0, 1, 6, 7, 27, 28, 0xff, 0x1234501};
     for (unsigned i = 0; i < sizeof codes / sizeof codes[0]; i++)
-        for (int budget = 14; budget <= 65; budget += 17)
-            if (!compare(arguments(codes[i], 0, 0, budget), 0x80022ae4, command_name, 13) ||
-                !compare(arguments(codes[i], 0, 0, budget), 0x80022b18, interrupt_name, 13))
+        for (int budget = 1; budget <= 65; budget += budget < 15 ? 1 : 17)
+            if (!compare(arguments(codes[i], 0, 0, budget), 0x80022ae4, command_name, 0) ||
+                !compare(arguments(codes[i], 0, 0, budget), 0x80022b18, interrupt_name, 0))
                 return false;
     return true;
 }

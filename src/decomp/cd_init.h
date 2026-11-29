@@ -2,7 +2,7 @@
 #define NC_DECOMP_CD_INIT_H
 
 #include "decomp/cd_sector_dma.h"
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 entry, reset;
@@ -23,15 +23,12 @@ static inline void cd_call_with_pointer(CPUState *c, u32 argument, u32 target, u
 
 /* Try CdReset(1) up to five times before reporting initialization failure. */
 static inline bool cd_init(CPUState *c, const CdInitLayout *layout) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = 4;
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, 4);
+    store_word(c, R(29) + 20, R(31));
     for (;;) {
         R(31) = layout->entry + 0x18;
         R(4) = 1;
@@ -113,13 +110,11 @@ static bool cd_init_command_failed(CPUState *c) {
 }
 
 static inline bool initialize_cd_driver(CPUState *c, const CdDriverInitLayout *layout) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    R(4) = layout->message;
-    c->budget -= 3;
-    MEM_W32(R(29) + 16, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 24);
+    set_address(c, 4, layout->message);
+    store_word(c, R(29) + 16, R(31));
     R(31) = layout->entry + 0x18;
     NC_POLL(c, 2);
     nc_call(c, layout->puts); /* puts */

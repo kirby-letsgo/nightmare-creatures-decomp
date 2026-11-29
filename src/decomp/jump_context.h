@@ -6,23 +6,23 @@
 
 /* startIntr uses setjmp to build the BIOS interrupt entry context. */
 static inline bool save_irq_context(CPUState *c) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
     u32 buffer = R(4);
     MEM_W32(buffer, R(31));
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     MEM_W32(buffer + 44, R(28));
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     MEM_W32(buffer + 4, R(29));
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     MEM_W32(buffer + 8, R(30));
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     for (unsigned i = 0; i < 8; i++) {
         MEM_W32(buffer + 12 + 4 * i, R(16 + i));
-        c->budget--;
+        NC_POLL(c, NC_INSN_CYCLES);
     }
-    R(2) = 0;
-    c->budget -= 3;
+    set_reg(c, 2, 0);
+    NC_POLL(c, 2 * NC_INSN_CYCLES); /* jr ra and its nop */
     return true;
 }
 

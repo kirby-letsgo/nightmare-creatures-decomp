@@ -59,10 +59,28 @@ static u32 logged(unsigned i) {
 }
 
 /* Native run with the disc comparison when the original instructions are loaded. Both runs
- * start from the same CPU, RAM and budget; a budget of `threshold` must be declined. */
+ * start from the same CPU, RAM and budget; a budget of `threshold` must be declined. A
+ * routine that runs at any budget (threshold 0) is also compared at every budget to 24. */
 static bool run(u32 entry, bool (*routine)(CPUState *), CPUState start, int threshold, bool disc) {
     start.r[24] = trace;
     memset(nc_fast_ptr(trace), 0xcc, 64);
+    if (disc && !threshold) {
+        StateIO saved = {0};
+        nc_cpu = start;
+        cpu_serialize(&saved);
+        bool ok = !saved.error;
+        for (int budget = 1; ok && budget <= 24; budget++) {
+            CPUState tight = start;
+            tight.budget = budget;
+            ok = compare(tight, entry, routine, 0);
+            saved.loading = true;
+            saved.pos = 0;
+            cpu_serialize(&saved);
+        }
+        free(saved.buf);
+        if (!ok)
+            return false;
+    }
     if (disc)
         return compare(start, entry, routine, threshold);
     StateIO initial = {0}, declined = {0};
@@ -84,9 +102,9 @@ static bool check_wrappers(bool disc) {
     stub(SPU_INIT, 8);
     stub(0x8001bc60, 9); /* DMACallback */
     CPUState start = arguments(0x8001234, 2, 3, 4096);
-    bool ok = run(REVERB_ON, nc_psx_reverb_on, start, 4, disc) && nc_cpu.r[4] == 1 &&
+    bool ok = run(REVERB_ON, nc_psx_reverb_on, start, 0, disc) && nc_cpu.r[4] == 1 &&
               logged(0) == 1 && nc_cpu.r[2] == 7;
-    ok = ok && run(REVERB_OFF, nc_psx_reverb_off, start, 4, disc) && nc_cpu.r[4] == 0 &&
+    ok = ok && run(REVERB_OFF, nc_psx_reverb_off, start, 0, disc) && nc_cpu.r[4] == 0 &&
          logged(0) == 0 && nc_cpu.r[2] == 8;
     ok = ok && run(DATA_CALLBACK, nc_psx_spu_data_callback, start, 5, disc) && nc_cpu.r[4] == 4 &&
          nc_cpu.r[5] == 0x8001234 && logged(0) == 4 && nc_cpu.r[2] == 9;
@@ -111,7 +129,7 @@ static bool check_start_quit(bool disc) {
         MEM_W32(EVENT, 0x1234);
         MEM_W32(0x800274bc, 0xaaaa);
         MEM_W32(0x800274c0, 0xbbbb);
-        ok = run(SPU_START, nc_psx_spu_start, arguments(1, 2, 3, 4096), 7, disc);
+        ok = run(SPU_START, nc_psx_spu_start, arguments(1, 2, 3, 4096), 0, disc);
         if (state == 0)
             ok = ok && MEM_R32(STARTED) == 1 && MEM_R32(EVENT) == 0x77 && logged(1) == 0x800220fc &&
                  logged(2) == 0xf0000009 && logged(3) == 0x77 && nc_cpu.r[2] == 2 &&
@@ -122,7 +140,7 @@ static bool check_start_quit(bool disc) {
 
         MEM_W32(STARTED, state);
         MEM_W32(EVENT, 0x1234);
-        ok = ok && run(SPU_QUIT, nc_psx_spu_quit, arguments(1, 2, 3, 4096), 8, disc);
+        ok = ok && run(SPU_QUIT, nc_psx_spu_quit, arguments(1, 2, 3, 4096), 0, disc);
         if (state == 1)
             ok = ok && MEM_R32(STARTED) == 0 && MEM_R32(0x800274bc) == 0 &&
                  MEM_R32(0x800274c0) == 0 && logged(1) == 0 && logged(2) == 0x1234 &&
@@ -149,7 +167,7 @@ static bool check_init(bool disc) {
             MEM_W32(cleared[i], 0xeeeeeeee);
         MEM_W32(0x800274ec, 0x5a5a + mode);
         u32 argument = mode == 2 ? 0x80000000u : mode;
-        ok = run(SPU_INIT, nc_psx_spu_init, arguments(argument, 2, 3, 4096), 5, disc) &&
+        ok = run(SPU_INIT, nc_psx_spu_init, arguments(argument, 2, 3, 4096), 0, disc) &&
              nc_cpu.r[2] == 4 && nc_cpu.r[4] == 0xd1 && nc_cpu.r[5] == 0x5a5a + mode &&
              nc_cpu.r[6] == 0 && MEM_R32(0x8002702c) == 0x5a5a + mode && logged(1) == argument &&
              logged(3) == 0xd1;

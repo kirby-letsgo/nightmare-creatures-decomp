@@ -14,6 +14,7 @@
 #include "decomp/cd_state.h"
 #include "decomp/cd_volume.h"
 #include "decomp/credits.h"
+#include "decomp/guest_ops.h"
 #include "decomp/interrupt_dispatch.h"
 #include "decomp/interrupt_driver.h"
 #include "decomp/jump_context.h"
@@ -33,11 +34,11 @@
 /* The credits copy routine advances one byte at a time, even when the two
  * ranges overlap. A null destination or a nonpositive count skips the loop. */
 bool nc_credits_copy_bytes(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool has_destination = R(4) != 0;
     R(2) = 0;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (has_destination) {
         bool copying = (s32)R(6) > 0;
         R(3) = R(4);
@@ -65,11 +66,11 @@ bool nc_credits_copy_bytes(CPUState *c) {
 /* A nonpositive count returns zero; a positive count returns the starting
  * address and leaves a0 just beyond the filled bytes. */
 bool nc_credits_fill_bytes(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool has_destination = R(4) != 0;
     R(2) = 0;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (has_destination) {
         bool filling = (s32)R(6) > 0;
         NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -167,92 +168,98 @@ bool nc_credits_init_primitive(CPUState *c, NcCreditsPrimitive primitive) {
     };
     const u8 opcode = packets[primitive].opcode, words = packets[primitive].words;
     const bool polyline = (opcode & 0xe8) == 0x48;
-    if (c->budget <= (polyline ? 8 : 5))
+    if (c->budget <= 0)
         return false;
     if (polyline) {
-        R(3) = 0x55555555;
-        c->budget -= 2;
+        set_reg(c, 3, 0x55550000);
+        set_reg(c, 3, 0x55555555);
     }
-    R(2) = words;
-    c->budget--;
-    MEM_W8(R(4) + 3, words);
-    c->budget--;
-    R(2) = opcode;
-    c->budget--;
-    MEM_W8(R(4) + 7, opcode);
+    set_reg(c, 2, words);
+    store_byte(c, R(4) + 3, R(2));
+    set_reg(c, 2, opcode);
     if (polyline) {
-        c->budget--;
+        store_byte(c, R(4) + 7, R(2));
         MEM_W32(R(4) + 4 * words, R(3));
+    } else {
+        MEM_W8(R(4) + 7, (u8)R(2));
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 /* SetSemiTrans and SetShadeTex change a single bit of the GP0 opcode. */
 bool nc_credits_packet_flag(CPUState *c, u8 mask) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
     const bool enable = R(5) != 0;
-    c->budget -= 2;
-    u8 opcode = MEM_R8(R(4) + 7);
-    c->budget -= NC_LOAD_CYCLES;
-    R(2) = enable ? (opcode | mask) : (opcode & (u8)~mask);
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    load_byte(c, 2, R(4) + 7);
+    if (enable) {
+        R(2) |= mask; /* in the delay slot of the jump to the store */
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+    } else {
+        guest_nop(c);
+        set_reg(c, 2, R(2) & (u8)~mask);
+    }
     MEM_W8(R(4) + 7, (u8)R(2));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_prepend_packets(CPUState *c, bool range) {
-    if (c->budget <= 21)
+    if (c->budget <= 0)
         return false;
-    const u32 address_mask = 0x00ffffff, size_mask = 0xff000000;
+    const unsigned address_mask = range ? 7 : 6, size_mask = range ? 8 : 7;
     const u32 last = range ? R(6) : R(5);
-    R(range ? 7 : 6) = address_mask;
-    R(range ? 8 : 7) = size_mask;
-    c->budget -= 3;
-    R(3) = MEM_R32(last);
-    c->budget -= NC_LOAD_CYCLES;
-    R(2) = MEM_R32(R(4));
-    c->budget -= NC_LOAD_CYCLES;
-    R(3) = (R(3) & size_mask) | (R(2) & address_mask);
-    c->budget -= 3;
-    MEM_W32(last, R(3));
-    c->budget--;
+    set_reg(c, address_mask, 0x00ff0000);
+    set_reg(c, address_mask, 0x00ffffff);
+    set_reg(c, size_mask, 0xff000000);
+    load_word(c, 3, last);
+    load_word(c, 2, R(4));
+    set_reg(c, 3, R(3) & R(size_mask));
+    set_reg(c, 2, R(2) & R(address_mask));
+    set_reg(c, 3, R(3) | R(2));
+    store_word(c, last, R(3));
     /* Read the head again: the tail can alias it. */
-    R(2) = MEM_R32(R(4));
-    c->budget -= NC_LOAD_CYCLES;
-    R(5) &= address_mask;
-    R(2) = (R(2) & size_mask) | R(5);
-    c->budget -= 3;
+    load_word(c, 2, R(4));
+    set_reg(c, 5, R(5) & R(address_mask));
+    set_reg(c, 2, R(2) & R(size_mask));
+    set_reg(c, 2, R(2) | R(5));
     MEM_W32(R(4), R(2));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_packet_link(CPUState *c, bool check_end) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    const u32 link = MEM_R32(R(4)) & 0x00ffffff;
-    R(3) = check_end ? 0x00ffffff : 0x80000000;
-    R(2) = check_end ? link == 0x00ffffff : link | R(3);
-    c->budget -= 8;
+    set_reg(c, 3, 0x00ff0000);
+    load_word(c, 2, R(4));
+    set_reg(c, 3, 0x00ffffff);
+    set_reg(c, 2, R(2) & R(3));
+    if (check_end) {
+        set_reg(c, 2, R(2) ^ R(3));
+        R(2) = R(2) < 1;
+    } else {
+        set_reg(c, 3, 0x80000000);
+        R(2) |= R(3);
+    }
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_link_packets(CPUState *c) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(6) = 0x00ffffff;
-    R(3) = 0xff000000;
-    c->budget -= 3;
-    u32 tag = MEM_R32(R(4));
-    R(5) &= R(6);
-    R(2) = (tag & R(3)) | R(5);
-    c->budget -= NC_LOAD_CYCLES + 3;
+    set_reg(c, 6, 0x00ff0000);
+    set_reg(c, 6, 0x00ffffff);
+    set_reg(c, 3, 0xff000000);
+    load_word(c, 2, R(4));
+    set_reg(c, 5, R(5) & R(6));
+    set_reg(c, 2, R(2) & R(3));
+    set_reg(c, 2, R(2) | R(5));
     MEM_W32(R(4), R(2));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
@@ -271,14 +278,33 @@ static const NcGpuLayout credits_gpu = {
 };
 
 bool nc_credits_draw_mode_word(CPUState *c) {
-    if (c->budget <= 19)
+    if (c->budget <= 0)
         return false;
-    c->budget -= 2;
-    u8 graph = MEM_R8(0x80024558);
-    bool alternate = graph == 1 || graph == 2;
-    bool display = R(4) != 0, dither = R(5) != 0;
-    R(2) = draw_mode_word(alternate, display, dither, R(6), &R(3));
-    c->budget -= NC_LOAD_CYCLES + 11 + dither + (display ? (alternate ? 2 : 1) : 0);
+    set_address(c, 2, 0x80024558);
+    load_byte(c, 2, R(2));
+    guest_nop(c);
+    set_reg(c, 2, R(2) - 1);
+    set_reg(c, 2, R(2) < 2); /* graphics type 1 or 2 */
+    const bool alternate = R(2) != 0;
+    guest_branch(c, alternate);
+    const bool dither = R(5) != 0;
+    R(3) = 0xe1000000;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (dither)
+        set_reg(c, 3, R(3) | (alternate ? 0x800 : 0x200));
+    const bool display = R(4) != 0;
+    R(2) = R(6) & (alternate ? 0x27ff : 0x9ff);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (display) {
+        if (alternate) {
+            R(2) |= 0x1000; /* in the delay slot of the jump to the return */
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+        } else {
+            set_reg(c, 2, R(2) | 0x400);
+        }
+    }
+    R(2) = R(3) | R(2);
+    guest_return(c);
     return true;
 }
 
@@ -287,45 +313,70 @@ bool nc_credits_draw_tpage(CPUState *c) {
 }
 
 bool nc_credits_draw_corner(CPUState *c, bool bottom_right) {
-    if (c->budget <= 55)
+    if (c->budget <= 0)
         return false;
-
-    s32 x = (s16)R(4), y = (s16)R(5);
-    c->budget -= 4;
-    if (x < 0) {
-        x = 0;
-    } else {
-        c->budget -= 2;
-        s32 max_x = (s16)MEM_R16(0x8002455c) - 1;
-        R(6) = (u32)max_x;
-        c->budget -= NC_LOAD_CYCLES + 7;
-        if (x > max_x) {
-            x = max_x;
-            c->budget -= 2;
+    set_reg(c, 4, R(4) << 16);
+    set_reg(c, 4, (u32)((s32)R(4) >> 16));
+    bool negative = (s32)R(4) < 0;
+    R(2) = 0;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!negative) {
+        set_address(c, 2, 0x8002455c);
+        load_half(c, 2, R(2));
+        guest_nop(c);
+        set_reg(c, 2, R(2) << 16);
+        set_reg(c, 2, (u32)((s32)R(2) >> 16));
+        set_reg(c, 6, R(2) - 1);
+        set_reg(c, 2, (s32)R(6) < (s32)R(4));
+        const bool clamp = R(2) != 0;
+        R(2) = R(4);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (clamp) {
+            set_reg(c, 4, R(6));
+            set_reg(c, 2, R(4));
         }
     }
-    c->budget -= 5;
-    if (y < 0) {
-        y = 0;
-    } else {
-        c->budget -= 2;
-        s32 max_y = (s16)MEM_R16(0x8002455e) - 1;
-        c->budget -= NC_LOAD_CYCLES + 8;
-        if (y > max_y) {
-            y = max_y;
-            c->budget--;
-        }
+    set_reg(c, 4, R(2));
+    set_reg(c, 2, R(5) << 16);
+    set_reg(c, 3, (u32)((s32)R(2) >> 16));
+    negative = (s32)R(3) < 0;
+    R(5) = 0;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!negative) {
+        set_address(c, 2, 0x8002455e);
+        load_half(c, 2, R(2));
+        guest_nop(c);
+        set_reg(c, 2, R(2) << 16);
+        set_reg(c, 2, (u32)((s32)R(2) >> 16));
+        set_reg(c, 5, R(2) - 1);
+        set_reg(c, 2, (s32)R(5) < (s32)R(3));
+        const bool clamp = R(2) != 0;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (clamp)
+            set_reg(c, 3, R(5));
+        set_reg(c, 5, R(3));
     }
-
-    c->budget -= 2;
-    u8 graph = MEM_R8(0x80024558);
-    bool wide = graph == 1 || graph == 2;
-    u32 mask = wide ? 0xfff : 0x3ff;
-    R(4) = bottom_right ? 0xe4000000u : 0xe3000000u;
-    R(5) = (u32)y;
-    R(3) = (R(5) & mask) << (wide ? 12 : 10);
-    R(2) = R(4) | R(3) | ((u32)x & mask);
-    c->budget -= wide ? 14 : 16;
+    set_address(c, 2, 0x80024558);
+    load_byte(c, 2, R(2));
+    guest_nop(c);
+    set_reg(c, 2, R(2) - 1);
+    set_reg(c, 2, R(2) < 2); /* graphics type 1 or 2 */
+    const bool wide = R(2) != 0;
+    R(3) = R(5) & 0xfff;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (wide) {
+        set_reg(c, 3, R(3) << 12);
+        set_reg(c, 2, R(4) & 0xfff);
+    } else {
+        set_reg(c, 3, R(5) & 0x3ff);
+        set_reg(c, 3, R(3) << 10);
+        R(2) = R(4) & 0x3ff;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+    }
+    set_reg(c, 4, bottom_right ? 0xe4000000u : 0xe3000000u);
+    set_reg(c, 2, R(2) | R(4));
+    R(2) = R(3) | R(2);
+    guest_return(c);
     return true;
 }
 
@@ -366,17 +417,29 @@ bool nc_credits_submit_gpu_command(CPUState *c) {
 }
 
 bool nc_credits_draw_offset_word(CPUState *c) {
-    if (c->budget <= 18)
+    if (c->budget <= 0)
         return false;
-    c->budget -= 2;
-    u8 graph = MEM_R8(0x80024558);
-    bool wide = graph == 1 || graph == 2;
-    u32 mask = wide ? 0xfff : 0x7ff;
-    R(3) = (R(5) & mask) << (wide ? 12 : 11);
-    u32 x = R(4) & mask;
-    R(4) = 0xe5000000u;
-    R(2) = R(4) | R(3) | x;
-    c->budget -= wide ? 14 : 16;
+    set_address(c, 2, 0x80024558);
+    load_byte(c, 2, R(2));
+    guest_nop(c);
+    set_reg(c, 2, R(2) - 1);
+    set_reg(c, 2, R(2) < 2); /* graphics type 1 or 2 */
+    const bool wide = R(2) != 0;
+    R(3) = R(5) & 0xfff;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (wide) {
+        set_reg(c, 3, R(3) << 12);
+        set_reg(c, 2, R(4) & 0xfff);
+    } else {
+        set_reg(c, 3, R(5) & 0x7ff);
+        set_reg(c, 3, R(3) << 11);
+        R(2) = R(4) & 0x7ff;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+    }
+    set_reg(c, 4, 0xe5000000u);
+    set_reg(c, 2, R(2) | R(4));
+    R(2) = R(3) | R(2);
+    guest_return(c);
     return true;
 }
 
@@ -401,14 +464,12 @@ bool nc_credits_dump_texture_page(CPUState *c) {
 }
 
 bool nc_credits_video_mode(CPUState *c, bool replace) {
-    if (c->budget <= (replace ? 8 : 6))
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R32(0x80024504);
-    if (replace) {
-        R(1) = 0x80020000;
-        MEM_W32(R(1) + 0x4504, R(4));
-    }
-    c->budget -= replace ? 8 : 6;
+    load_word_hi(c, 2, 0x80024504);
+    if (replace)
+        store_word_at(c, 0x80024504, R(4));
+    guest_return(c);
     return true;
 }
 
@@ -469,11 +530,12 @@ bool nc_credits_set_graph_reverse(CPUState *c) {
 }
 
 bool nc_credits_graph_status(CPUState *c, bool debug_level) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    c->budget--; /* lui */
-    R(2) = MEM_R8(debug_level ? 0x8002455a : 0x80024558);
-    c->budget -= NC_LOAD_CYCLES + 2; /* lbu, jr, delay slot */
+    const u32 address = debug_level ? 0x8002455a : 0x80024558;
+    set_reg(c, 2, guest_hi(address));
+    load_byte(c, 2, address);
+    guest_return(c);
     return true;
 }
 
@@ -486,19 +548,16 @@ bool nc_credits_default_draw(CPUState *c) {
 }
 
 bool nc_credits_read_environment(CPUState *c, bool display) {
-    /* Eight cycles to reach memcpy, then two for its entry guard. */
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    R(5) = display ? 0x800245c4 : 0x80024568;
-    c->budget -= 4;
-    MEM_W32(R(29) + 20, R(31));
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(4));
+    set_address(c, 5, display ? 0x800245c4 : 0x80024568);
+    store_word(c, R(29) + 20, R(31));
     R(31) = display ? 0x8001cffc : 0x8001cb14;
     R(6) = display ? 20 : 92;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     NC_FN_ENTER(c, 0x80019928);
     nc_credits_copy_bytes(c);
 
@@ -516,94 +575,97 @@ bool nc_credits_read_environment(CPUState *c, bool display) {
 
 /* Probe GPU revision with GP1(10h), then test draw-mode bit 12 on older GPUs. */
 bool nc_credits_gpu_version(CPUState *c) {
-    if (c->budget <= 58)
+    if (c->budget <= 0)
         return false;
-    bool extended = (R(4) & 8) != 0;
-    c->budget -= 2;
-    R(2) = MEM_R32(0x8002462c);
-    R(3) = 0x10000007;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(2), R(3));
-    c->budget -= 2;
-    R(5) = MEM_R32(0x80024628);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    u32 version = MEM_R32(R(5)) & 0xffffff;
+    set_reg(c, 3, 0x10000000);
+    load_word_hi(c, 2, 0x8002462c);
+    set_reg(c, 3, R(3) | 7);
+    store_word(c, R(2), R(3));
+    load_word_hi(c, 5, 0x80024628);
+    set_reg(c, 3, 0x00ff0000);
+    load_word(c, 2, R(5));
+    set_reg(c, 3, R(3) | 0xffff);
+    set_reg(c, 2, R(2) & R(3));
+    set_reg(c, 3, 2);
+    const bool version2 = R(2) == R(3);
     R(3) = 0xe1000000;
-    c->budget -= NC_LOAD_CYCLES + 5;
-
-    if (version == 2) {
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (version2) {
+        set_reg(c, 2, R(4) & 8);
+        const bool extended = R(2) != 0;
         R(4) = 0x09000000;
-        c->budget -= 3;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
         if (extended) {
-            R(4) |= 1;
-            c->budget -= 2;
-            R(3) = MEM_R32(0x8002462c);
-            R(2) = 4;
-            c->budget -= NC_LOAD_CYCLES + 1;
-            MEM_W32(R(3), R(4));
-            c->budget -= 3;
+            set_reg(c, 4, R(4) | 1);
+            load_word_hi(c, 3, 0x8002462c);
+            set_reg(c, 2, 4);
+            store_word(c, R(3), R(4));
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
         } else {
-            R(2) = 3;
-            c->budget--;
+            set_reg(c, 2, 3);
         }
     } else {
-        c->budget--;
-        R(2) = MEM_R32(0x8002462c);
-        c->budget -= NC_LOAD_CYCLES + 1;
-        R(2) = (MEM_R32(R(2)) & 0x3fff) | 0xe1001000;
-        c->budget -= NC_LOAD_CYCLES + 3;
-        MEM_W32(R(5), R(2));
-        c->budget -= 2;
-        R(2) = MEM_R32(0x80024628);
-        c->budget -= NC_LOAD_CYCLES + 1;
-        R(3) = MEM_R32(0x8002462c);
-        c->budget -= NC_LOAD_CYCLES;
-        (void)MEM_R32(R(2)); /* GPUREAD before the status check */
-        c->budget -= NC_LOAD_CYCLES;
-        bool supported = (MEM_R32(R(3)) & 0x1000) != 0;
-        c->budget -= NC_LOAD_CYCLES + 4;
-        if (supported && extended) {
-            c->budget -= 3;
-            MEM_W32(R(3), 0x20000504);
-            R(2) = 2;
-            c->budget -= 3;
+        load_word_hi(c, 2, 0x8002462c);
+        guest_nop(c);
+        load_word(c, 2, R(2));
+        set_reg(c, 3, R(3) | 0x1000);
+        set_reg(c, 2, R(2) & 0x3fff);
+        set_reg(c, 2, R(2) | R(3));
+        store_word(c, R(5), R(2));
+        load_word_hi(c, 2, 0x80024628);
+        load_word_hi(c, 3, 0x8002462c);
+        load_word(c, 2, R(2)); /* GPUREAD before the status check */
+        load_word(c, 2, R(3));
+        guest_nop(c);
+        set_reg(c, 2, R(2) & 0x1000);
+        const bool supported = R(2) != 0;
+        R(2) = R(4) & 8;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!supported) {
+            R(2) = 0;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
         } else {
-            R(2) = supported;
-            c->budget -= supported ? 4 : 2;
+            const bool extended = R(2) != 0;
+            R(2) = 0x20000000;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            if (extended) {
+                set_reg(c, 2, R(2) | 0x504);
+                store_word(c, R(3), R(2));
+                R(2) = 2;
+            } else {
+                R(2) = 1;
+            }
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
         }
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_gpu_parameter(CPUState *c) {
-    if (c->budget <= 18)
+    if (c->budget <= 0)
         return false;
-
-    c->budget -= 2;
-    R(3) = MEM_R32(0x8002462c);
-    R(4) |= 0x10000000; /* GP1 information request */
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(3), R(4));
-    c->budget -= 2;
-    R(2) = MEM_R32(0x80024628);
-    R(3) = 0x00ff0000;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(2) = MEM_R32(R(2));
-    R(3) |= 0xffff;
+    set_reg(c, 2, 0x10000000);
+    load_word_hi(c, 3, 0x8002462c);
+    set_reg(c, 4, R(4) | R(2)); /* GP1 information request */
+    store_word(c, R(3), R(4));
+    load_word_hi(c, 2, 0x80024628);
+    set_reg(c, 3, 0x00ff0000);
+    load_word(c, 2, R(2));
+    set_reg(c, 3, R(3) | 0xffff);
     R(2) &= R(3);
-    c->budget -= NC_LOAD_CYCLES + 3;
+    guest_return(c);
     return true;
 }
 
 /* The graphics reset path uses this counted byte fill to clear its buffers. */
 bool nc_credits_gpu_fill_bytes(CPUState *c) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 8;
+    set_reg(c, 29, R(29) - 8);
     bool filling = R(6) != 0;
     R(2) = R(6) - 1;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (filling) {
         set_reg(c, 3, UINT32_MAX);
         do {
@@ -621,14 +683,13 @@ bool nc_credits_gpu_fill_bytes(CPUState *c) {
 }
 
 bool nc_credits_set_queue_alarm(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
     R(31) = 0x8001ea0c;
     R(4) = 0xffffffff; /* VSync(-1) reads the current vertical blank count. */
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001a454);
 
     set_reg(c, 2, R(2) + 240);
@@ -645,17 +706,16 @@ bool nc_credits_set_queue_alarm(CPUState *c) {
 }
 
 bool nc_credits_queue_command(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
     /* _addque2 takes (command, data, copy size, argument). A zero size
      * keeps the caller's data pointer in the queue entry. */
-    R(7) = R(6);
+    set_reg(c, 7, R(6));
     R(31) = 0x8001e168;
     R(6) = 0;
-    c->budget -= 4;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001e178);
     load_word(c, 31, R(29) + 16);
     set_reg(c, 29, R(29) + 24);
@@ -664,46 +724,37 @@ bool nc_credits_queue_command(CPUState *c) {
 }
 
 bool nc_credits_gpu_command_chain(CPUState *c) {
-    if (c->budget <= 27)
+    if (c->budget <= 0)
         return false;
-
     /* Set GP1 DMA direction to CPU-to-GPU before programming channel 2. */
-    c->budget -= 2;
-    R(2) = MEM_R32(0x8002462c);
-    R(3) = 0x04000002;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(2), R(3));
-    c->budget -= 2;
-    R(2) = MEM_R32(0x80024630);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(2), R(4)); /* list head */
-    c->budget -= 2;
-    R(2) = MEM_R32(0x80024634);
-    R(3) = 0x01000000;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(2), 0); /* block count is unused in linked-list mode */
-    c->budget -= 2;
-    R(2) = MEM_R32(0x80024638);
-    R(3) |= 0x401; /* start linked-list transfer from RAM */
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(2), R(3));
-    c->budget -= 3;
+    set_reg(c, 3, 0x04000000);
+    load_word_hi(c, 2, 0x8002462c);
+    set_reg(c, 3, R(3) | 2);
+    store_word(c, R(2), R(3));
+    load_word_hi(c, 2, 0x80024630);
+    guest_nop(c);
+    store_word(c, R(2), R(4)); /* list head */
+    load_word_hi(c, 2, 0x80024634);
+    set_reg(c, 3, 0x01000000);
+    store_word(c, R(2), 0); /* block count is unused in linked-list mode */
+    load_word_hi(c, 2, 0x80024638);
+    set_reg(c, 3, R(3) | 0x401); /* start linked-list transfer from RAM */
+    store_word(c, R(2), R(3));
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_gpu_command_block(CPUState *c) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 8;
-    R(6) = R(5) - 1;
-    c->budget -= 3;
-    R(3) = MEM_R32(0x8002462c);
-    R(2) = 0x04000000; /* disable DMA for direct GP0 writes */
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(3), R(2));
+    set_reg(c, 29, R(29) - 8);
+    set_reg(c, 6, R(5) - 1);
+    load_word_hi(c, 3, 0x8002462c);
+    set_reg(c, 2, 0x04000000); /* disable DMA for direct GP0 writes */
+    store_word(c, R(3), R(2));
     bool has_words = R(5) != 0;
     R(2) = 0;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
 
     if (has_words) {
         set_reg(c, 5, 0xffffffff);
@@ -736,25 +787,18 @@ bool nc_credits_gpu_control_byte(CPUState *c) {
 
 /* Clear an ordering table backwards with DMA channel 6. */
 bool nc_credits_clear_ot_dma(CPUState *c) {
-    if (c->budget <= 9 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(5); /* number of entries */
-    c->budget -= 3;
-    R(5) = MEM_R32(0x80024648);
-    c->budget -= NC_LOAD_CYCLES;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    c->budget--;
-    R(2) = MEM_R32(R(5));
-    R(3) = 0x08000000; /* channel 6 enable in DPCR */
-    R(2) |= R(3);
-    c->budget -= NC_LOAD_CYCLES + 2;
-    MEM_W32(R(5), R(2));
-    c->budget--;
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(5)); /* number of entries */
+    load_word_hi(c, 5, 0x80024648);
+    store_word(c, R(29) + 24, R(31));
+    store_word(c, R(29) + 20, R(17));
+    load_word(c, 2, R(5));
+    set_reg(c, 3, 0x08000000); /* channel 6 enable in DPCR */
+    set_reg(c, 2, R(2) | R(3));
+    store_word(c, R(5), R(2));
     set_reg(c, 2, 0x80020000);
     load_word(c, 2, 0x80024644);
     NC_POLL(c, NC_INSN_CYCLES);
@@ -820,29 +864,24 @@ bool nc_credits_clear_ot_dma(CPUState *c) {
 }
 
 bool nc_credits_graphics_status(CPUState *c) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(0x8002462c); /* GPU status register address */
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(2) = MEM_R32(R(2));
-    c->budget -= NC_LOAD_CYCLES + 2;
+    load_word_hi(c, 2, 0x8002462c); /* GPU status register address */
+    guest_nop(c);
+    load_word(c, 2, R(2));
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_display_field(CPUState *c) {
-    if (c->budget <= 12)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(0x80024550); /* active graphics driver */
-    R(29) -= 24;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 16, R(31));
-    c->budget--;
-    R(2) = MEM_R32(R(2) + 0x38);
-    R(31) = 0x8001d034;
-    c->budget -= NC_LOAD_CYCLES + 3;
-    nc_call(c, R(2));
+    load_word_hi(c, 2, 0x80024550); /* active graphics driver */
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    load_word(c, 2, R(2) + 0x38);
+    guest_nop(c);
+    guest_call(c, R(2), 0x8001d034);
     set_reg(c, 2, R(2) >> 31);
     load_word(c, 31, R(29) + 16);
     set_reg(c, 29, R(29) + 24);
@@ -851,198 +890,214 @@ bool nc_credits_display_field(CPUState *c) {
 }
 
 bool nc_credits_display_x(CPUState *c) {
-    if (c->budget <= 37)
+    if (c->budget <= 0)
         return false;
-    const u32 rect = R(4);
-    c->budget -= 2;
-    R(3) = MEM_R8(0x80024558);
-    c->budget -= NC_LOAD_CYCLES + 5;
-    bool half_width = R(3) == 2;
-    if (R(3) != 1)
-        c->budget -= 2;
-
-    bool reverse = false;
-    if (R(3) == 1 || half_width) {
-        c->budget--;
-        reverse = MEM_R8(0x8002455b) != 0;
-        c->budget -= NC_LOAD_CYCLES + 3;
+    set_address(c, 2, 0x80024558);
+    load_byte(c, 2, R(2));
+    guest_nop(c);
+    set_reg(c, 3, R(2) & 0xff);
+    set_reg(c, 2, 1);
+    const bool full_width = R(3) == R(2);
+    R(2) = 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (full_width) {
+        set_reg(c, 2, guest_hi(0x8002455b));
+        load_byte(c, 2, 0x8002455b);
+        guest_nop(c);
+        const bool reverse = R(2) != 0;
+        R(2) = 0x400;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!reverse)
+            goto plain;
+        load_signed_half(c, 3, R(4) + 4);
+        load_signed_half(c, 4, R(4));
     } else {
-        c->budget -= 2;
-    }
-
-    if (reverse) {
-        s32 width = (s16)MEM_R16(rect + 4);
-        c->budget -= NC_LOAD_CYCLES;
-        R(4) = (u32)(s32)(s16)MEM_R16(rect);
-        R(3) = (u32)(half_width ? width / 2 : width);
-        R(2) = 1024u - R(3) - R(4);
-        c->budget -= NC_LOAD_CYCLES + (half_width ? 10 : 3);
-    } else {
-        s32 x = (s16)MEM_R16(rect);
-        R(2) = (u32)(half_width ? x / 2 : x);
-        if (half_width) {
-            /* The guest leaves the rounding adjustment in v1. */
-            R(3) = (u32)(x + (x < 0));
-            c->budget -= 7;
+        const bool half_width = R(3) == R(2);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!half_width) {
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            goto plain;
         }
-        c->budget -= NC_LOAD_CYCLES;
+        set_reg(c, 2, guest_hi(0x8002455b));
+        load_byte(c, 2, 0x8002455b);
+        guest_nop(c);
+        const bool reverse = R(2) != 0;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!reverse) {
+            load_half(c, 2, R(4));
+            guest_nop(c);
+            set_reg(c, 2, R(2) << 16);
+            set_reg(c, 3, (u32)((s32)R(2) >> 16));
+            set_reg(c, 2, R(2) >> 31);
+            set_reg(c, 3, R(3) + R(2));
+            R(2) = (u32)((s32)R(3) >> 1); /* in the delay slot of the jump to the return */
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            goto done;
+        }
+        load_half(c, 2, R(4) + 4);
+        load_signed_half(c, 4, R(4));
+        set_reg(c, 2, R(2) << 16);
+        set_reg(c, 3, (u32)((s32)R(2) >> 16));
+        set_reg(c, 2, R(2) >> 31);
+        set_reg(c, 3, R(3) + R(2));
+        set_reg(c, 3, (u32)((s32)R(3) >> 1));
+        R(2) = 0x400;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     }
-    c->budget -= 2;
+    /* The reversed position is measured from the right edge of VRAM. */
+    set_reg(c, 2, R(2) - R(3));
+    R(2) -= R(4);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    goto done;
+plain:
+    load_signed_half(c, 2, R(4));
+done:
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_texture_window_packet(CPUState *c) {
-    if (c->budget <= (R(5) ? 58 : 26))
+    if (c->budget <= 0)
         return false;
-
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    R(2) = 2;
-    R(4) = R(5);
-    c->budget -= 4;
-    MEM_W32(R(29) + 20, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(4));
+    set_reg(c, 2, 2);
+    set_reg(c, 4, R(5));
+    store_word(c, R(29) + 20, R(31));
     R(31) = 0x8001d068;
-    MEM_W8(R(16) + 3, 2);
-    c->budget -= 2;
+    MEM_W8(R(16) + 3, (u8)R(2));
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     NC_FN_ENTER(c, 0x8001d6ac);
     nc_credits_texture_window_word(c);
-    MEM_W32(R(16) + 4, R(2));
-    c->budget--;
-    MEM_W32(R(16) + 8, 0);
-    c->budget--;
-    R(31) = MEM_R32(R(29) + 20);
-    c->budget -= NC_LOAD_CYCLES;
-    R(16) = MEM_R32(R(29) + 16);
-    R(29) += 24;
-    c->budget -= NC_LOAD_CYCLES + 3;
+    store_word(c, R(16) + 4, R(2));
+    store_word(c, R(16) + 8, 0);
+    guest_leave(c, 24, 20, 16, 16, 16);
     return true;
 }
 
 bool nc_credits_draw_move(CPUState *c) {
-    if (c->budget <= 32)
+    if (c->budget <= 0)
         return false;
-
-    const u32 packet = R(8) = R(4);
-    const u32 rect = R(5);
-    c->budget--;
-    bool nonempty = MEM_R16(rect + 4) != 0;
-    c->budget -= NC_LOAD_CYCLES + 3;
-    if (nonempty) {
-        nonempty = MEM_R16(rect + 6) != 0;
-        c->budget -= NC_LOAD_CYCLES + 3;
+    set_reg(c, 8, R(4)); /* packet */
+    load_signed_half(c, 2, R(5) + 4);
+    guest_nop(c);
+    bool empty = R(2) == 0;
+    R(4) = 5;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!empty) {
+        load_signed_half(c, 2, R(5) + 6);
+        guest_nop(c);
+        empty = R(2) == 0;
+        R(2) = 0x01000000;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     }
-    R(4) = nonempty ? 5 : 0;
-    if (!nonempty)
-        c->budget -= 2;
-
-    MEM_W32(packet + 4, 0x01000000); /* clear texture cache */
-    c->budget -= 2;
-    MEM_W32(packet + 8, 0x80000000); /* VRAM-to-VRAM copy */
-    R(3) = (u16)R(6);
-    c->budget -= 3;
-    MEM_W8(packet + 3, (u8)R(4));
-    c->budget--;
-    R(4) = MEM_R32(rect);
-    const u32 destination = (R(7) << 16) | R(3);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(packet + 16, destination);
-    c->budget--;
-    MEM_W32(packet + 12, R(4));
-    c->budget--;
-    R(2) = MEM_R32(rect + 4);
-    c->budget -= NC_LOAD_CYCLES;
-    MEM_W32(packet + 20, R(2));
-    c->budget -= 2;
+    if (empty) {
+        set_reg(c, 4, 0);
+        set_reg(c, 2, 0x01000000);
+    }
+    store_word(c, R(8) + 4, R(2)); /* clear texture cache */
+    set_reg(c, 2, 0x80000000);
+    store_word(c, R(8) + 8, R(2)); /* VRAM-to-VRAM copy */
+    set_reg(c, 2, R(7) << 16);
+    set_reg(c, 3, R(6) & 0xffff);
+    store_byte(c, R(8) + 3, R(4));
+    load_word(c, 4, R(5));
+    set_reg(c, 2, R(2) | R(3));
+    store_word(c, R(8) + 16, R(2));
+    store_word(c, R(8) + 12, R(4));
+    load_word(c, 2, R(5) + 4);
+    MEM_W32(R(8) + 20, R(2));
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_draw_load(CPUState *c) {
-    if (c->budget <= 35)
+    if (c->budget <= 0)
         return false;
-
-    const u32 packet = R(4), rect = R(5);
-    s16 width = (s16)MEM_R16(rect + 4);
-    c->budget -= NC_LOAD_CYCLES;
-    s16 height = (s16)MEM_R16(rect + 6);
-    nc_mult(c, (u32)(s32)width, (u32)(s32)height);
+    load_signed_half(c, 3, R(5) + 4);
+    load_signed_half(c, 2, R(5) + 6);
+    guest_nop(c);
+    nc_mult(c, R(3), R(2));
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, 2, c->lo);
     /* Two 16-bit pixels per word, with space for at most twelve words. */
-    u32 pixel_words = (u32)(((s32)c->lo + 1) / 2);
-    u32 length = pixel_words <= 12 ? pixel_words + 4 : 0;
-    c->budget -= NC_LOAD_CYCLES + 11 + (length == 0);
-
-    MEM_W8(packet + 3, (u8)length);
-    c->budget--;
-    MEM_W32(packet + 4, 0xa0000000); /* CPU-to-VRAM copy */
-    c->budget--;
-    for (unsigned off = 0; off <= 4; off += 4) {
-        u32 word = MEM_R32(rect + off);
-        c->budget -= NC_LOAD_CYCLES + 1;
-        MEM_W32(packet + 8 + off, word);
-        c->budget--;
-    }
-    R(2) = packet + length * 4;
-    R(3) = 0x01000000; /* clear texture cache after the pixel data */
-    c->budget -= 3;
+    set_reg(c, 2, R(2) + 1);
+    set_reg(c, 3, R(2) >> 31);
+    set_reg(c, 2, R(2) + R(3));
+    set_reg(c, 2, (u32)((s32)R(2) >> 1));
+    set_reg(c, 3, R(2) + 4);
+    set_reg(c, 2, R(2) < 13);
+    const bool fits = R(2) != 0;
+    R(2) = 0xa0000000; /* CPU-to-VRAM copy */
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!fits)
+        set_reg(c, 3, 0);
+    store_byte(c, R(4) + 3, R(3));
+    store_word(c, R(4) + 4, R(2));
+    load_word(c, 2, R(5));
+    guest_nop(c);
+    store_word(c, R(4) + 8, R(2));
+    load_word(c, 2, R(5) + 4);
+    guest_nop(c);
+    store_word(c, R(4) + 12, R(2));
+    set_reg(c, 2, R(3) << 2);
+    set_reg(c, 2, R(4) + R(2));
+    set_reg(c, 3, 0x01000000); /* clear texture cache after the pixel data */
     MEM_W32(R(2), R(3));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_merge_primitives(CPUState *c) {
-    if (c->budget <= 17)
+    if (c->budget <= 0)
         return false;
-
-    u32 first_words = MEM_R8(R(4) + 3);
-    c->budget -= NC_LOAD_CYCLES;
-    u32 second_words = MEM_R8(R(5) + 3);
+    load_byte(c, 2, R(4) + 3);
+    load_byte(c, 3, R(5) + 3);
+    guest_nop(c);
     /* The second tag becomes a word in the combined packet. */
-    R(3) = first_words + 1 + second_words;
+    set_reg(c, 2, R(2) + R(3));
+    set_reg(c, 3, R(2) + 1);
+    set_reg(c, 2, (s32)R(3) < 17);
+    const bool fits = R(2) != 0;
     R(2) = 0;
-    c->budget -= NC_LOAD_CYCLES + 6;
-    if (R(3) <= 16) {
-        MEM_W8(R(4) + 3, (u8)R(3));
-        c->budget--;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (fits) {
+        store_byte(c, R(4) + 3, R(3));
         MEM_W32(R(5), 0);
-        c->budget -= 2;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     } else {
-        R(2) = (u32)-1;
-        c->budget--;
+        set_reg(c, 2, (u32)-1);
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_end_packet(CPUState *c) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    u32 tag = MEM_R32(R(4));
-    R(3) = 0x00ffffff;
-    R(2) = tag | R(3);
-    c->budget -= NC_LOAD_CYCLES + 2;
+    set_reg(c, 3, 0x00ff0000);
+    load_word(c, 2, R(4));
+    set_reg(c, 3, 0x00ffffff);
+    set_reg(c, 2, R(2) | R(3));
     MEM_W32(R(4), R(2));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_dump_palette(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-    const u32 palette = (u16)R(4);
-    R(29) -= 24;
-    R(4) = 0x800183c0; /* diagnostic format string */
-    R(5) = (palette & 0x3f) << 4;
-    c->budget -= 8;
-    R(2) = MEM_R32(0x80024554);
-    c->budget -= NC_LOAD_CYCLES;
-    MEM_W32(R(29) + 16, R(31));
-    R(31) = 0x8001b728;
-    R(6) = palette >> 6;
-    c->budget -= 3;
-    nc_call(c, R(2));
+    set_reg(c, 29, R(29) - 24);
+    set_reg(c, 6, R(4));
+    set_reg(c, 5, R(6) & 0x3f);
+    set_reg(c, 6, R(6) & 0xffff);
+    set_address(c, 4, 0x800183c0); /* diagnostic format string */
+    set_reg(c, 5, R(5) << 4);
+    load_word_hi(c, 2, 0x80024554);
+    store_word(c, R(29) + 16, R(31));
+    R(6) >>= 6;
+    guest_call(c, R(2), 0x8001b728);
     load_word(c, 31, R(29) + 16);
     set_reg(c, 29, R(29) + 24);
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -1050,55 +1105,50 @@ bool nc_credits_dump_palette(CPUState *c) {
 }
 
 bool nc_credits_palette_id(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(4) = (R(4) >> 4) & 0x3f;
-    R(2) = (u16)((R(5) << 6) | R(4));
-    c->budget -= 6;
+    set_reg(c, 2, R(5) << 6);
+    set_reg(c, 4, (u32)((s32)R(4) >> 4));
+    set_reg(c, 4, R(4) & 0x3f);
+    set_reg(c, 2, R(2) | R(4));
+    R(2) &= 0xffff;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_default_display(CPUState *c) {
-    if (c->budget <= 17)
+    if (c->budget <= 0)
         return false;
-    R(3) = MEM_R32(R(29) + 0x10); /* fifth argument: height */
-    R(2) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    for (unsigned i = 0; i < 3; i++) {
-        MEM_W16(R(2) + i * 2, (u16)R(5 + i));
-        c->budget--;
-    }
+    load_word(c, 3, R(29) + 0x10); /* fifth argument: height */
+    set_reg(c, 2, R(4));
+    for (unsigned i = 0; i < 3; i++)
+        store_half(c, R(2) + i * 2, R(5 + i));
     /* Clear the screen rectangle and mode flags, in their guest store order. */
-    for (unsigned off = 8; off <= 14; off += 2) {
-        MEM_W16(R(2) + off, 0);
-        c->budget--;
-    }
+    for (unsigned off = 8; off <= 14; off += 2)
+        store_half(c, R(2) + off, 0);
     const unsigned offsets[] = {0x11, 0x10, 0x13, 0x12};
-    for (unsigned i = 0; i < 4; i++) {
-        MEM_W8(R(2) + offsets[i], 0);
-        c->budget--;
-    }
+    for (unsigned i = 0; i < 4; i++)
+        store_byte(c, R(2) + offsets[i], 0);
     MEM_W16(R(2) + 6, (u16)R(3));
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 bool nc_credits_priority_packet(CPUState *c) {
-    bool check_mask = R(5) != 0;
-    if (c->budget <= (check_mask ? 10 : 9))
+    if (c->budget <= 0)
         return false;
-
-    R(2) = 2;
-    c->budget--;
-    MEM_W8(R(4) + 3, 2); /* Two command words follow the DMA tag. */
-    R(3) = 0xe6000000u | (check_mask ? 2u : 0u);
-    c->budget -= check_mask ? 4 : 3;
-    R(2) = R(3) | (R(6) != 0); /* Set the mask bit on written pixels. */
-    c->budget -= 2;
-    MEM_W32(R(4) + 4, R(2));
-    c->budget--;
+    set_reg(c, 2, 2);
+    store_byte(c, R(4) + 3, R(2)); /* Two command words follow the DMA tag. */
+    const bool check_mask = R(5) != 0;
+    R(3) = 0xe6000000u;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (check_mask)
+        set_reg(c, 3, R(3) | 2);
+    set_reg(c, 2, R(6) != 0); /* Set the mask bit on written pixels. */
+    set_reg(c, 2, R(3) | R(2));
+    store_word(c, R(4) + 4, R(2));
     MEM_W32(R(4) + 8, 0);
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
@@ -1108,67 +1158,72 @@ bool nc_credits_set_display_mask(CPUState *c) {
 
 /* Build the VRAM rectangle in 16-bit words, upload it, then encode the texture page. */
 bool nc_credits_load_tpage(CPUState *c) {
-    if (c->budget <= 38)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 48;
-    c->budget--;
-    MEM_W32(R(29) + 36, R(19));
-    c->budget--;
-    R(19) = MEM_R32(R(29) + 64); /* y */
-    c->budget -= NC_LOAD_CYCLES;
-    R(3) = MEM_R32(R(29) + 68); /* width in pixels */
-    c->budget -= NC_LOAD_CYCLES;
-    R(2) = MEM_R32(R(29) + 72); /* height */
-    R(8) = R(4);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 24, R(16));
-    R(16) = R(5); /* texture depth */
-    c->budget -= 2;
-    MEM_W32(R(29) + 32, R(18));
-    R(18) = R(6); /* blend mode */
-    c->budget -= 2;
-    MEM_W32(R(29) + 28, R(17));
-    R(17) = R(7); /* x */
-    c->budget -= 2;
-    MEM_W32(R(29) + 40, R(31));
-    c->budget--;
-    MEM_W16(R(29) + 16, R(17));
-    c->budget--;
-    MEM_W16(R(29) + 22, R(2));
-    R(2) = 1;
-    c->budget -= 2;
-    MEM_W16(R(29) + 18, R(19));
-    c->budget -= 2;
-
-    const s32 width = (s32)R(3);
-    switch ((s32)R(16)) {
-    case 0: /* four 4-bit pixels per word */
-        R(2) = (u32)(width / 4);
-        c->budget -= 8 + (width < 0);
-        MEM_W16(R(29) + 20, R(2));
-        c->budget -= 3;
-        break;
-    case 1: /* two 8-bit pixels per word */
-        R(2) = (u32)(width / 2);
-        c->budget -= 3;
-        MEM_W16(R(29) + 20, R(2));
-        c->budget -= 3;
-        break;
-    case 2:
-        R(2) = 2;
-        c->budget -= 6;
-        MEM_W16(R(29) + 20, R(3));
-        c->budget -= 2;
-        break;
-    default: /* Other modes leave the stack rectangle's width untouched. */
-        R(2) = (s32)R(16) < 0 ? 1 : 2;
-        c->budget -= (s32)R(16) < 0 ? 7 : 8;
-        break;
+    set_reg(c, 29, R(29) - 48);
+    store_word(c, R(29) + 36, R(19));
+    load_word(c, 19, R(29) + 64); /* y */
+    load_word(c, 3, R(29) + 68);  /* width in pixels */
+    load_word(c, 2, R(29) + 72);  /* height */
+    set_reg(c, 8, R(4));
+    store_word(c, R(29) + 24, R(16));
+    set_reg(c, 16, R(5)); /* texture depth */
+    store_word(c, R(29) + 32, R(18));
+    set_reg(c, 18, R(6)); /* blend mode */
+    store_word(c, R(29) + 28, R(17));
+    set_reg(c, 17, R(7)); /* x */
+    store_word(c, R(29) + 40, R(31));
+    store_half(c, R(29) + 16, R(17));
+    store_half(c, R(29) + 22, R(2));
+    set_reg(c, 2, 1);
+    const bool eight_bit = R(16) == R(2);
+    MEM_W16(R(29) + 18, (u16)R(19));
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (eight_bit) { /* two 8-bit pixels per word */
+        set_reg(c, 2, R(3) >> 31);
+        set_reg(c, 2, R(3) + R(2));
+        set_reg(c, 2, (u32)((s32)R(2) >> 1));
+        MEM_W16(R(29) + 20, (u16)R(2));
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        set_reg(c, 4, R(29) + 16);
+    } else {
+        set_reg(c, 2, (s32)R(16) < 2);
+        const bool below_two = R(2) != 0;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (below_two) {
+            const bool four_bit = R(16) == 0;
+            R(4) = R(29) + 16;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            if (four_bit) { /* four 4-bit pixels per word */
+                const bool positive = (s32)R(3) >= 0;
+                R(2) = R(3);
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+                if (!positive)
+                    set_reg(c, 2, R(3) + 3);
+                set_reg(c, 2, (u32)((s32)R(2) >> 2));
+                MEM_W16(R(29) + 20, (u16)R(2));
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+                set_reg(c, 4, R(29) + 16);
+            } else {
+                /* Other modes leave the stack rectangle's width untouched. */
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+            }
+        } else {
+            set_reg(c, 2, 2);
+            const bool direct = R(16) == R(2);
+            R(4) = R(29) + 16;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            if (direct) {
+                store_half(c, R(29) + 20, R(3));
+                set_reg(c, 4, R(29) + 16);
+            } else {
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+            }
+        }
     }
-    R(4) = R(29) + 16;
     R(31) = 0x8001b30c;
     R(5) = R(8);
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001c5a4); /* LoadImage */
 
     set_reg(c, 4, R(16));
@@ -1191,32 +1246,25 @@ bool nc_credits_load_tpage(CPUState *c) {
 
 /* Upload the palette as a single VRAM row and return its CLUT identifier. */
 static bool upload_clut(CPUState *c, u32 width, u32 entry) {
-    if (c->budget <= 16)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    R(2) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 24, R(16));
-    R(16) = R(5);
-    c->budget -= 2;
-    MEM_W32(R(29) + 28, R(17));
-    R(17) = R(6);
-    R(4) = R(29) + 16;
-    R(5) = R(2);
-    R(2) = width;
-    c->budget -= 5;
-    MEM_W16(R(29) + 20, R(2));
-    R(2) = 1;
-    c->budget -= 2;
-    MEM_W32(R(29) + 32, R(31));
-    c->budget--;
-    MEM_W16(R(29) + 16, R(16));
-    c->budget--;
-    MEM_W16(R(29) + 18, R(17));
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
+    set_reg(c, 2, R(4));
+    store_word(c, R(29) + 24, R(16));
+    set_reg(c, 16, R(5));
+    store_word(c, R(29) + 28, R(17));
+    set_reg(c, 17, R(6));
+    set_reg(c, 4, R(29) + 16);
+    set_reg(c, 5, R(2));
+    set_reg(c, 2, width);
+    store_half(c, R(29) + 20, R(2));
+    set_reg(c, 2, 1);
+    store_word(c, R(29) + 32, R(31));
+    store_half(c, R(29) + 16, R(16));
+    store_half(c, R(29) + 18, R(17));
     R(31) = entry + 0x40;
-    MEM_W16(R(29) + 22, R(2));
-    c->budget -= 2;
+    MEM_W16(R(29) + 22, (u16)R(2));
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001c5a4); /* LoadImage */
 
     set_reg(c, 4, R(16));
@@ -1255,27 +1303,20 @@ bool nc_credits_clear_otag_reverse(CPUState *c) {
 
 /* DrawPrim saves the packet length before synchronizing, then submits its payload. */
 bool nc_credits_draw_primitive(CPUState *c) {
-    if (c->budget <= 17)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    R(2) = 0x80020000;
-    c->budget -= 3;
-    R(2) = MEM_R32(0x80024550);
-    c->budget -= NC_LOAD_CYCLES;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    c->budget--;
-    R(2) = MEM_R32(R(2) + 0x3c);
-    c->budget -= NC_LOAD_CYCLES;
-    R(17) = MEM_R8(R(16) + 3);
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(4));
+    load_word_hi(c, 2, 0x80024550);
+    store_word(c, R(29) + 24, R(31));
+    store_word(c, R(29) + 20, R(17));
+    load_word(c, 2, R(2) + 0x3c);
+    load_byte(c, 17, R(16) + 3);
     u32 sync = R(2);
     R(31) = 0x8001c8ac;
     R(4) = 0;
-    c->budget -= NC_LOAD_CYCLES + 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, sync);
 
     set_reg(c, 2, 0x80020000);
@@ -1305,35 +1346,28 @@ bool nc_credits_set_graph_queue(CPUState *c) {
 }
 
 bool nc_credits_set_graph_debug(CPUState *c) {
-    if (c->budget <= 31)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    R(3) = 0x8002455a;
-    c->budget -= 3;
-    MEM_W32(R(29) + 20, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    R(16) = MEM_R8(R(3));
-    c->budget -= NC_LOAD_CYCLES;
-    MEM_W8(R(3), (u8)R(4));
-    R(4) &= 0xff;
+    set_reg(c, 29, R(29) - 24);
+    set_address(c, 3, 0x8002455a);
+    store_word(c, R(29) + 20, R(31));
+    store_word(c, R(29) + 16, R(16));
+    load_byte(c, 16, R(3));
+    store_byte(c, R(3), R(4));
+    set_reg(c, 4, R(4) & 0xff);
+    const bool report = R(4) != 0;
     R(2) = R(16);
-    c->budget -= 4;
-    if (R(4)) {
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (report) {
         /* Report the new level, graphics type, and reverse-display flag. */
-        c->budget--;
-        R(2) = MEM_R32(0x80024554);
-        c->budget -= NC_LOAD_CYCLES;
-        R(5) = MEM_R8(R(3));
-        c->budget -= NC_LOAD_CYCLES + 1;
-        R(6) = MEM_R8(0x80024558);
-        c->budget -= NC_LOAD_CYCLES + 1;
-        R(7) = MEM_R8(0x8002455b);
-        R(4) = 0x800184f8;
-        R(31) = 0x8001c104;
-        c->budget -= NC_LOAD_CYCLES + 4;
-        nc_call(c, R(2));
+        load_word_hi(c, 2, 0x80024554);
+        load_byte(c, 5, R(3));
+        set_reg(c, 6, guest_hi(0x80024558));
+        load_byte(c, 6, 0x80024558);
+        set_reg(c, 7, guest_hi(0x8002455b));
+        load_byte(c, 7, 0x8002455b);
+        set_address(c, 4, 0x800184f8);
+        guest_call(c, R(2), 0x8001c104);
         set_reg(c, 2, R(16));
     }
     load_word(c, 31, R(29) + 20);
@@ -1343,49 +1377,71 @@ bool nc_credits_set_graph_debug(CPUState *c) {
     return true;
 }
 
-/* Copy the VRAM rectangle and point the descriptor at the following TIM data.
- * The original stores the pointer before the height, including for aliased buffers. */
-static u32 tim_rectangle(CPUState *c, u32 source, u32 dest) {
-    for (unsigned offset = 0; offset < 6; offset += 2) {
-        u16 field = MEM_R16(source + offset);
-        c->budget -= NC_LOAD_CYCLES + 1;
-        MEM_W16(dest + offset, field);
-        c->budget--;
-    }
-    u16 height = MEM_R16(source + 6);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(dest + 8, source + 8);
-    c->budget--;
-    MEM_W16(dest + 6, height);
-    c->budget--;
-    return height;
-}
-
+/* The VRAM rectangles are copied field by field, and each descriptor points at the data
+ * after its rectangle. The original stores the pointer before the height, including for
+ * aliased buffers. */
 bool nc_credits_tim_info(CPUState *c) {
-    if (c->budget <= 63)
+    if (c->budget <= 0)
         return false;
-    u32 flags = MEM_R32(R(4));
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(5), flags);
-    c->budget -= 5;
-    if (flags & 8) {
-        u32 palette = R(4) + 4;
-        c->budget--;
-        u32 length = MEM_R32(palette);
-        u32 pixels = palette + (length & ~3u) + 4;
-        c->budget -= NC_LOAD_CYCLES + 5;
-        tim_rectangle(c, palette + 4, R(5) + 16);
-        R(4) = palette + 12;
-        R(3) = tim_rectangle(c, pixels, R(5) + 4);
-        R(2) = pixels + 8;
-        c->budget--; /* jump with the height store in its delay slot */
+    load_word(c, 2, R(4));
+    guest_nop(c);
+    store_word(c, R(5), R(2)); /* flags */
+    set_reg(c, 2, R(2) >> 3);
+    set_reg(c, 2, R(2) & 1);
+    const bool has_palette = R(2) != 0;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (has_palette) {
+        set_reg(c, 4, R(4) + 4);
+        load_word(c, 2, R(4)); /* palette block length */
+        guest_nop(c);
+        set_reg(c, 2, R(2) >> 2);
+        set_reg(c, 2, R(2) << 2);
+        set_reg(c, 2, R(4) + R(2));
+        set_reg(c, 4, R(4) + 4);
+        load_half(c, 3, R(4));
+        guest_nop(c);
+        store_half(c, R(5) + 0x10, R(3));
+        load_half(c, 3, R(4) + 2);
+        set_reg(c, 4, R(4) + 4);
+        store_half(c, R(5) + 0x12, R(3));
+        load_half(c, 3, R(4));
+        set_reg(c, 2, R(2) + 4);
+        store_half(c, R(5) + 0x14, R(3));
+        load_half(c, 3, R(4) + 2);
+        set_reg(c, 4, R(4) + 4);
+        store_word(c, R(5) + 0x18, R(4));
+        store_half(c, R(5) + 0x16, R(3));
+        load_half(c, 3, R(2));
+        guest_nop(c);
+        store_half(c, R(5) + 4, R(3));
+        load_half(c, 3, R(2) + 2);
+        set_reg(c, 2, R(2) + 4);
+        store_half(c, R(5) + 6, R(3));
+        load_half(c, 3, R(2));
+        guest_nop(c);
+        store_half(c, R(5) + 8, R(3));
+        load_half(c, 3, R(2) + 2);
+        set_reg(c, 2, R(2) + 4);
+        store_word(c, R(5) + 0xc, R(2));
+        MEM_W16(R(5) + 0xa, (u16)R(3));
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     } else {
-        u32 pixels = R(4) + 8;
-        c->budget--;
-        R(2) = tim_rectangle(c, pixels, R(5) + 4);
-        R(4) = pixels + 8;
+        set_reg(c, 4, R(4) + 8);
+        load_half(c, 2, R(4));
+        guest_nop(c);
+        store_half(c, R(5) + 4, R(2));
+        load_half(c, 2, R(4) + 2);
+        set_reg(c, 4, R(4) + 4);
+        store_half(c, R(5) + 6, R(2));
+        load_half(c, 2, R(4));
+        guest_nop(c);
+        store_half(c, R(5) + 8, R(2));
+        load_half(c, 2, R(4) + 2);
+        set_reg(c, 4, R(4) + 4);
+        store_word(c, R(5) + 0xc, R(4));
+        store_half(c, R(5) + 0xa, R(2));
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
@@ -1440,15 +1496,14 @@ static void read_spu_dma_mode(CPUState *c) {
 }
 
 bool nc_credits_spu_dma_complete(CPUState *c) {
-    if (c->budget <= 4 * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(0x800246c8);
-    R(29) -= 24;
-    c->budget -= NC_LOAD_CYCLES + 1;
+    load_word_hi(c, 2, 0x800246c8);
+    set_reg(c, 29, R(29) - 24);
+    const bool reading = R(2) != 0;
     MEM_W32(R(29) + 16, R(31));
-    c->budget -= 2;
-    if (!R(2)) {
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!reading) {
         /* A write transfer needs three settling delays before clearing SPUCNT. */
         for (u32 resume = 0x8001f5a8; resume <= 0x8001f5b8; resume += 8) {
             R(31) = resume;
@@ -1516,23 +1571,18 @@ bool nc_credits_spu_dma_complete(CPUState *c) {
 
 /* _spu_r_ starts a DMA read using an SPU address and a count of 16-word blocks. */
 bool nc_credits_spu_read_blocks(CPUState *c) {
-    if (c->budget <= 9 * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(0x80024678);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(4); /* RAM destination */
-    c->budget -= 2;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(31));
-    c->budget--;
-    MEM_W16(R(2) + 0x1a6, (u16)R(5));
+    load_word_hi(c, 2, 0x80024678);
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, R(4)); /* RAM destination */
+    store_word(c, R(29) + 16, R(16));
+    store_word(c, R(29) + 24, R(31));
+    store_half(c, R(2) + 0x1a6, R(5));
     R(31) = 0x8001f684;
     R(16) = R(6); /* DMA block count */
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001fc78); /* _spu_FwaitFs */
     R(31) = 0x8001f68c;
     NC_POLL(c, 2 * NC_INSN_CYCLES);
@@ -1596,21 +1646,18 @@ bool nc_credits_spu_transfer_command(CPUState *c) {
 }
 
 bool nc_credits_spu_write(CPUState *c) {
-    if (c->budget <= 8 * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(0x80024694);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(4); /* source */
-    c->budget -= 2;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(5); /* byte count */
-    c->budget -= 2;
+    load_word_hi(c, 2, 0x80024694);
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, R(4)); /* source */
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(5)); /* byte count */
+    const bool by_io = R(2) != 0;
     MEM_W32(R(29) + 24, R(31));
-    c->budget -= 2;
-    if (R(2)) {
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (by_io) {
         set_reg(c, 4, R(17));
         R(31) = 0x8001fa14;
         R(5) = R(16);
@@ -1653,25 +1700,21 @@ bool nc_credits_spu_write(CPUState *c) {
 
 /* Start an SPU-to-RAM DMA transfer and return the requested byte count. */
 bool nc_credits_spu_read(CPUState *c) {
-    if (c->budget <= 11 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(4); /* destination */
-    c->budget -= 2;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(5); /* byte count */
-    c->budget -= 3;
-    R(2) = MEM_R16(0x80024690);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(5) = MEM_R32(0x800246a0);
-    R(4) = 2; /* set transfer address */
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 24, R(31));
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, R(4)); /* destination */
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(5)); /* byte count */
+    set_reg(c, 2, guest_hi(0x80024690));
+    load_half(c, 2, 0x80024690);
+    load_word_hi(c, 5, 0x800246a0);
+    set_reg(c, 4, 2); /* set transfer address */
+    store_word(c, R(29) + 24, R(31));
     R(31) = 0x8001fa64;
     R(5) = R(2) << (R(5) & 31);
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001f718);
 
     R(31) = 0x8001fa6c;
@@ -1697,143 +1740,146 @@ bool nc_credits_spu_read(CPUState *c) {
 
 /* _spu_FsetRXX writes an indexed halfword, optionally in SPU address units. */
 bool nc_credits_spu_write_register(CPUState *c) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
-    R(2) = R(4) * 2;
-    c->budget -= 3; /* branch, delay slot and base-address lui */
-    u32 base = MEM_R32(0x80024678);
-    if (R(6) == 0) {
-        R(3) = base;
-        R(2) += base;
-        c->budget -= NC_LOAD_CYCLES + 2;
-        MEM_W16(R(2), (u16)R(5));
-        c->budget -= 3; /* store and jump to the return */
+    const bool in_address_units = R(6) != 0;
+    R(2) = R(4) << 1;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (!in_address_units) {
+        load_word_hi(c, 3, 0x80024678);
+        guest_nop(c);
+        set_reg(c, 2, R(2) + R(3));
+        store_half(c, R(2), R(5));
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     } else {
-        R(4) = base;
-        c->budget -= NC_LOAD_CYCLES + 1;
-        u32 shift = MEM_R32(0x800246a0);
-        R(2) += base;
-        R(3) = R(5) >> (shift & 31);
-        c->budget -= NC_LOAD_CYCLES + 2;
-        MEM_W16(R(2), (u16)R(3));
-        c->budget--;
+        load_word_hi(c, 4, 0x80024678);
+        load_word_hi(c, 3, 0x800246a0);
+        set_reg(c, 2, R(2) + R(4));
+        set_reg(c, 3, R(5) >> (R(3) & 31));
+        store_half(c, R(2), R(3));
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 /* _spu_FsetRXXa can also return either address representation without a store. */
 bool nc_credits_spu_set_address(CPUState *c) {
-    if (c->budget <= 47)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    u32 align = MEM_R32(0x8002469c);
+    load_word_hi(c, 2, 0x8002469c);
+    guest_nop(c);
+    const bool align = R(2) != 0;
     R(6) = R(4); /* register index, or -1/-2 for conversion only */
-    c->budget -= NC_LOAD_CYCLES + 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (align) {
-        c->budget--;
-        R(4) = MEM_R32(0x800246a4);
+        load_word_hi(c, 4, 0x800246a4);
+        guest_nop(c);
         nc_divu(c, R(5), R(4));
-        c->budget -= NC_LOAD_CYCLES + 4;
-        if (R(4) == 0) {
+        NC_POLL(c, NC_INSN_CYCLES);
+        const bool divisor = R(4) != 0;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!divisor) {
             nc_break(c, 0x8001fb0c, 0x1c00);
-            c->budget--;
+            NC_POLL(c, NC_INSN_CYCLES);
         }
-        c->budget -= 4; /* test the remainder in HI */
-        if (c->hi != 0) {
-            c->budget--;
-            u32 mask = MEM_R32(0x800246a8);
-            R(5) = (R(5) + R(4)) & ~mask;
-            c->budget -= NC_LOAD_CYCLES + 3;
+        set_reg(c, 2, c->hi); /* the remainder */
+        guest_nop(c);
+        const bool remainder = R(2) != 0;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (remainder) {
+            load_word_hi(c, 2, 0x800246a8);
+            set_reg(c, 5, R(5) + R(4));
+            set_reg(c, 2, ~R(2));
+            set_reg(c, 5, R(5) & R(2));
         }
     }
-    c->budget--;
-    u32 shift = MEM_R32(0x800246a0);
-    R(7) = R(5) >> (shift & 31);
-    R(2) = R(5);
-    c->budget -= NC_LOAD_CYCLES + 5;
-    if (R(6) == (u32)-2) {
-        c->budget -= 2;
+    load_word_hi(c, 2, 0x800246a0);
+    guest_nop(c);
+    set_reg(c, 7, R(5) >> (R(2) & 31));
+    set_reg(c, 2, (u32)-2);
+    const bool byte_address = R(6) == R(2);
+    R(2) = (u32)-1;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (byte_address) {
+        R(2) = R(5);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     } else {
-        c->budget -= 2;
-        if (R(6) == (u32)-1) {
-            R(2) = (u16)R(7);
-            c->budget -= 2;
+        const bool store = R(6) != R(2);
+        R(2) = R(5);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+        if (!store) {
+            R(2) = R(7) & 0xffff;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
         } else {
-            c->budget--;
-            R(4) = MEM_R32(0x80024678);
-            R(3) = R(4) + R(6) * 2;
-            c->budget -= NC_LOAD_CYCLES + 2;
-            MEM_W16(R(3), (u16)R(7));
-            c->budget--;
+            load_word_hi(c, 4, 0x80024678);
+            set_reg(c, 3, R(6) << 1);
+            set_reg(c, 3, R(3) + R(4));
+            store_half(c, R(3), R(7));
         }
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 /* _spu_FgetRXXa reads a raw SPU register or expands it to a byte address. */
 bool nc_credits_spu_read_address(CPUState *c) {
-    if (c->budget <= 20)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    u32 base = MEM_R32(0x80024678);
-    R(4) = base + R(4) * 2;
-    R(2) = UINT32_MAX;
-    c->budget -= NC_LOAD_CYCLES + 3;
-    R(4) = MEM_R16(R(4));
-    c->budget -= NC_LOAD_CYCLES + 2;
-    if (R(5) == UINT32_MAX) {
-        R(2) = R(4);
-        c->budget--;
+    load_word_hi(c, 2, 0x80024678);
+    set_reg(c, 4, R(4) << 1);
+    set_reg(c, 4, R(4) + R(2));
+    set_reg(c, 2, UINT32_MAX);
+    load_half(c, 4, R(4));
+    const bool raw = R(5) == R(2);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    if (raw) {
+        set_reg(c, 2, R(4));
     } else {
-        c->budget--;
-        u32 shift = MEM_R32(0x800246a0);
-        R(2) = R(4) << (shift & 31);
-        c->budget -= NC_LOAD_CYCLES + 2;
+        load_word_hi(c, 2, 0x800246a0);
+        R(2) = R(4) << (R(2) & 31);
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
     }
-    c->budget -= 2;
+    guest_return(c);
     return true;
 }
 
 /* _spu_FsetPCR selects the SPU DMA channel priority in DPCR bits 16..18. */
 bool nc_credits_spu_set_dma_priority(CPUState *c) {
-    if (c->budget <= 27)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(5) = MEM_R32(0x80024688);
-    R(3) = 0xfff80000;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(2) = MEM_R32(R(5)) & 0xfff8ffff;
-    R(3) = 0xfff8ffff;
-    c->budget -= NC_LOAD_CYCLES + 2;
-    MEM_W32(R(5), R(2));
-
-    bool priority_three = R(4) != 0;
-    c->budget -= 4; /* store, branch with delay slot, then lui */
-    R(2) = MEM_R32(0x80024688);
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(3) = MEM_R32(R(2));
-    R(4) = priority_three ? 0x30000 : 0x50000;
-    R(3) |= R(4);
-    c->budget -= NC_LOAD_CYCLES + 2 + priority_three;
-    MEM_W32(R(2), R(3));
-    c->budget -= 3;
+    load_word_hi(c, 5, 0x80024688);
+    set_reg(c, 3, 0xfff80000);
+    load_word(c, 2, R(5));
+    set_reg(c, 3, R(3) | 0xffff);
+    set_reg(c, 2, R(2) & R(3));
+    store_word(c, R(5), R(2));
+    const bool priority_three = R(4) != 0;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
+    load_word_hi(c, 2, 0x80024688);
+    guest_nop(c);
+    load_word(c, 3, R(2));
+    if (priority_three) {
+        R(4) = 0x30000;
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+    } else {
+        set_reg(c, 4, 0x50000);
+    }
+    set_reg(c, 3, R(3) | R(4));
+    store_word(c, R(2), R(3));
+    guest_return(c);
     return true;
 }
 
 /* SPU initialization and PIO use this 240-iteration delay. The two stack
  * words remain visible to the guest throughout the wait. */
 bool nc_credits_spu_wait(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 8;
-    R(2) = 13;
-    c->budget -= 2;
-    MEM_W32(R(29) + 4, R(2));
-    c->budget--;
-    MEM_W32(R(29), 0);
-    c->budget -= 3;
+    set_reg(c, 29, R(29) - 8);
+    set_reg(c, 2, 13);
+    store_word(c, R(29) + 4, R(2));
+    store_word(c, R(29), 0);
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
 
     for (;;) {
         load_word(c, 2, R(29));
@@ -1864,18 +1910,17 @@ bool nc_credits_spu_wait(CPUState *c) {
 
 /* _spu_FsetDelayW and _spu_FsetDelayR update the SPU bus delay register. */
 bool nc_credits_spu_set_delay(CPUState *c, bool reading) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(4) = MEM_R32(0x8002468c);
-    R(3) = 0xf0ff0000;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    R(2) = MEM_R32(R(4));
-    R(3) = reading ? 0x22000000 : 0x20000000;
-    R(2) = (R(2) & 0xf0ffffff) | R(3);
-    c->budget -= NC_LOAD_CYCLES + 4;
-    MEM_W32(R(4), R(2));
-    c->budget -= 3;
+    load_word_hi(c, 4, 0x8002468c);
+    set_reg(c, 3, 0xf0ff0000);
+    load_word(c, 2, R(4));
+    set_reg(c, 3, R(3) | 0xffff);
+    set_reg(c, 2, R(2) & R(3));
+    set_reg(c, 3, reading ? 0x22000000 : 0x20000000);
+    set_reg(c, 2, R(2) | R(3));
+    store_word(c, R(4), R(2));
+    guest_return(c);
     return true;
 }
 
@@ -1890,36 +1935,35 @@ bool nc_credits_flush_cache(CPUState *c) {
 
 /* Replace eleven words in the BIOS pad handler with NOPs while IRQs are disabled. */
 bool nc_credits_patch_pad(CPUState *c) {
-    if (c->budget <= 71)
+    if (c->budget <= 0)
         return false;
-    R(1) = 0x80020000;
-    c->budget--;
-    MEM_W32(0x80024c80, R(31));
+    store_word_at(c, 0x80024c80, R(31));
     R(31) = 0x8001a3f4;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001a444); /* EnterCriticalSection */
-    R(10) = 0xb0;
+    set_reg(c, 10, 0xb0);
     R(31) = 0x8001a400;
     R(9) = 0x57;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, R(10)); /* GetB0Table */
 
-    R(2) = MEM_R32(R(2) + 0x16c);
-    R(9) = 11;
-    c->budget -= NC_LOAD_CYCLES + 1;
+    load_word(c, 2, R(2) + 0x16c);
+    set_reg(c, 9, 11);
+    bool more;
     do {
-        R(9)--;
-        c->budget--;
-        MEM_W32(R(2) + 0x594, 0);
+        set_reg(c, 9, R(9) - 1);
+        store_word(c, R(2) + 0x594, 0);
+        more = R(9) != 0;
         R(2) += 4;
-        c->budget -= 3;
-    } while (R(9));
+        NC_POLL(c, 2 * NC_INSN_CYCLES);
+    } while (more);
     R(31) = 0x8001a420;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001a434); /* FlushCache */
-    c->budget--;
-    R(31) = MEM_R32(0x80024c80);
-    c->budget -= NC_LOAD_CYCLES + 3;
+    set_reg(c, 31, guest_hi(0x80024c80));
+    load_word(c, 31, 0x80024c80);
+    guest_nop(c);
+    guest_return(c);
     return true;
 }
 
@@ -1958,13 +2002,12 @@ bool nc_credits_bios_start_pad(CPUState *c) {
 
 /* Start the BIOS pad driver, then turn off automatic pad interrupt clearing. */
 bool nc_credits_start_pad(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
     R(31) = 0x8001a39c;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x8001a3c4); /* BIOS StartPAD */
     R(31) = 0x8001a3a4;
     R(4) = 0;
@@ -2340,15 +2383,14 @@ bool nc_credits_read_track_positions(CPUState *c) {
 
 /* CdGetToc forwards the caller's track-position buffer to CdGetToc2(1, buffer). */
 bool nc_credits_cd_get_toc(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
-    R(5) = R(4);
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    set_reg(c, 5, R(4));
     R(31) = 0x800230c0;
     R(4) = 1;
-    c->budget -= 4;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x800230d0);
     load_word(c, 31, R(29) + 16);
     set_reg(c, 29, R(29) + 24);
@@ -2506,21 +2548,18 @@ bool nc_credits_cd_read_sync(CPUState *c) {
 
 /* Seek to a sector, request a read, then wait for it to finish. */
 bool nc_credits_cd_read_sectors(CPUState *c) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
-    MEM_W32(R(29) + 28, R(17));
-    R(17) = R(4); /* sector count */
-    R(4) = R(5);  /* starting sector */
-    R(5) = R(29) + 16;
-    c->budget -= 4;
-    MEM_W32(R(29) + 24, R(16));
-    c->budget--;
-    MEM_W32(R(29) + 32, R(31));
+    set_reg(c, 29, R(29) - 40);
+    store_word(c, R(29) + 28, R(17));
+    set_reg(c, 17, R(4)); /* sector count */
+    set_reg(c, 4, R(5));  /* starting sector */
+    set_reg(c, 5, R(29) + 16);
+    store_word(c, R(29) + 24, R(16));
+    store_word(c, R(29) + 32, R(31));
     R(31) = 0x80022584;
     R(16) = R(6); /* destination */
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x800203e0); /* CdIntToPos */
 
     set_reg(c, 4, 2); /* CdlSetloc */
@@ -2610,12 +2649,12 @@ bool nc_credits_cd_search_directory(CPUState *c) {
 
 /* The CD directory readers copy exactly the identifier length from the record. */
 bool nc_credits_cd_copy_identifier(CPUState *c) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 8;
+    set_reg(c, 29, R(29) - 8);
     bool copying = R(6) != 0;
     R(3) = R(6) - 1;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (copying) {
         set_reg(c, 6, UINT32_MAX);
         do {
@@ -2636,10 +2675,10 @@ bool nc_credits_cd_copy_identifier(CPUState *c) {
 }
 
 bool nc_credits_strcmp(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool both_present = R(4) != 0;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (both_present) {
         both_present = R(5) != 0;
         NC_POLL(c, 2);
@@ -2695,10 +2734,10 @@ done:
 
 /* The credits strncmp orders null pointers before checking the byte limit. */
 bool nc_credits_strncmp(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool left = R(4) != 0;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     bool right = false;
     if (left) {
         right = R(5) != 0;
@@ -2770,14 +2809,13 @@ done:
 
 /* CdSearchFile uses _cmp to compare the first twelve bytes of two names. */
 bool nc_credits_cd_names_equal(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
     R(31) = 0x80021f24;
     R(6) = 12;
-    c->budget -= 3;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     nc_call(c, 0x80022664); /* strncmp */
     set_reg(c, 2, R(2) == 0);
     load_word(c, 31, R(29) + 16);

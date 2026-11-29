@@ -226,6 +226,7 @@ static void area_of(CPUState *c, unsigned reg, unsigned index, unsigned frames) 
 bool nc_stream_start(CPUState *c, NcStream s) {
     const StreamLayout *l = &layouts[s];
     const StartLayout layout = {
+        .bss_start = at(l, 0x8003ab58),
         .memory_size = at(l, 0x8003aaf0),
         .stack_size = at(l, 0x8003aaec),
         .heap_start = at(l, 0x8003ea70),

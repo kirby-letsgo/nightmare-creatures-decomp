@@ -45,8 +45,8 @@ static u32 psx2_address(u32 address) {
 #define GPU_LEAF(name) ((bool (*)(CPUState *))NULL)
 #include "sdk_gpu.h"
 
-/* Every handwritten routine leaves the machine untouched when the budget cannot reach its
- * first call or the end of a leaf; none runs on one cycle. */
+/* Every handwritten routine runs at any positive budget and leaves the machine untouched
+ * without one. */
 static bool (*const routines[])(CPUState *) = {
     nc_psx2_default_draw,      nc_psx2_texture_page,      nc_psx2_dump_texture_page,
     nc_psx2_draw_tpage,        nc_psx2_dump_draw,         nc_psx2_dump_display,
@@ -65,7 +65,7 @@ static bool (*const routines[])(CPUState *) = {
 static bool check_declines(void) {
     bool ok = true;
     for (unsigned i = 0; ok && i < sizeof routines / sizeof routines[0]; i++)
-        for (int budget = -1; ok && budget <= 1; budget++) {
+        for (int budget = -1; ok && budget <= 0; budget++) {
             StateIO before = {0}, after = {0};
             nc_cpu = arguments(0x80060000, 0x80060100, 0x80060200, budget);
             cpu_serialize(&before);

@@ -1,7 +1,7 @@
 #ifndef NC_DECOMP_CD_READ_H
 #define NC_DECOMP_CD_READ_H
 
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 entry, state, set_sync, set_ready;
@@ -13,21 +13,18 @@ static inline bool cd_read(CPUState *c, const CdReadLayout *layout) {
     const u32 state = layout->state;
     const u32 mode = state + 12, sector_words = state + 16;
     const u32 upper = (state + 0x8000u) & 0xffff0000u;
-    if (c->budget <= 9 * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    R(2) = mode;
-    c->budget -= 3;
-    MEM_W32(R(29) + 16, R(31));
-    c->budget--;
-    MEM_W32(R(2), R(6));
-    c->budget--;
-    R(2) = MEM_R32(R(2));
-    R(3) = R(2) & 0x30;
-    R(7) = R(4); /* sector count */
-    c->budget -= NC_LOAD_CYCLES + 4;
-
+    set_reg(c, 29, R(29) - 24);
+    set_address(c, 2, mode);
+    store_word(c, R(29) + 16, R(31));
+    store_word(c, R(2), R(6));
+    load_word(c, 2, R(2));
+    guest_nop(c);
+    set_reg(c, 3, R(2) & 0x30);
     const bool normal_size = R(3) == 0;
+    R(7) = R(4); /* sector count */
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     bool full_sector = false;
     if (!normal_size) {
         set_reg(c, 2, 0x20);

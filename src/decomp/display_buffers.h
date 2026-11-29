@@ -29,24 +29,27 @@ typedef struct {
 static inline bool display_init_buffers(CPUState *c, const DisplayLayout *l) {
     const u32 entry = l->init_buffers;
     const u32 first = l->buffer, second = l->buffer + DB_SECOND;
-    if (c->budget <= 19)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x30;
-    MEM_W32(R(29) + 0x24, R(19));
-    R(19) = R(4);
-    MEM_W32(R(29) + 0x18, R(16));
-    R(16) = R(5);
-    MEM_W32(R(29) + 0x20, R(18));
-    R(18) = R(6);
-    R(4) = (u32)((s32)(R(19) + (R(19) >> 31)) >> 1);
-    R(5) = (u32)((s32)(R(16) + (R(16) >> 31)) >> 1);
-    MEM_W32(R(29) + 0x1c, R(17));
-    R(17) = (R(16) ^ 0x1e0) != 0;
-    MEM_W32(R(29) + 0x28, R(31));
+    set_reg(c, 29, R(29) - 0x30);
+    store_word(c, R(29) + 0x24, R(19));
+    set_reg(c, 19, R(4));
+    store_word(c, R(29) + 0x18, R(16));
+    set_reg(c, 16, R(5));
+    store_word(c, R(29) + 0x20, R(18));
+    set_reg(c, 18, R(6));
+    set_reg(c, 4, R(19) >> 31);
+    set_reg(c, 4, R(19) + R(4));
+    set_reg(c, 4, (u32)((s32)R(4) >> 1));
+    set_reg(c, 5, R(16) >> 31);
+    set_reg(c, 5, R(16) + R(5));
+    set_reg(c, 5, (u32)((s32)R(5) >> 1));
+    store_word(c, R(29) + 0x1c, R(17));
+    set_reg(c, 17, R(16) ^ 0x1e0);
+    set_reg(c, 17, R(17) != 0);
+    store_word(c, R(29) + 0x28, R(31));
     R(17) <<= 8;
-    R(31) = entry + 0x4c;
-    c->budget -= 19;
-    nc_call(c, l->set_geom_offset);
+    guest_call(c, l->set_geom_offset, entry + 0x4c);
     R(4) = R(18);
     guest_call(c, l->set_geom_screen, entry + 0x54);
     set_address(c, 18, first);
@@ -87,32 +90,30 @@ static inline bool display_init_buffers(CPUState *c, const DisplayLayout *l) {
  * buffers and apply the player's screen offset. */
 static inline bool display_setup(CPUState *c, const DisplayLayout *l) {
     const u32 entry = l->setup;
-    if (c->budget <= 33) /* the prologue, with the shift for an interlaced mode */
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R32(R(28) + l->settings_slot);
-    R(29) -= 0x28;
-    MEM_W32(R(29) + 0x18, R(18));
-    R(18) = MEM_R32(R(29) + 0x38);
-    MEM_W32(R(29) + 0x1c, R(19));
-    R(19) = MEM_R32(R(29) + 0x3c);
-    MEM_W32(R(29) + 0x20, R(20));
-    R(20) = MEM_R32(R(29) + 0x40);
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(5);
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = MEM_R32(R(29) + 0x44);
-    MEM_W32(R(29) + 0x24, R(31));
-    R(3) = MEM_R32(R(2));
-    R(2) = 0x20000000;
-    R(3) &= R(2);
-    R(6) = R(7);
+    load_word(c, 2, R(28) + l->settings_slot);
+    set_reg(c, 29, R(29) - 0x28);
+    store_word(c, R(29) + 0x18, R(18));
+    load_word(c, 18, R(29) + 0x38);
+    store_word(c, R(29) + 0x1c, R(19));
+    load_word(c, 19, R(29) + 0x3c);
+    store_word(c, R(29) + 0x20, R(20));
+    load_word(c, 20, R(29) + 0x40);
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(5));
+    store_word(c, R(29) + 0x10, R(16));
+    load_word(c, 16, R(29) + 0x44);
+    store_word(c, R(29) + 0x24, R(31));
+    load_word(c, 3, R(2));
+    set_reg(c, 2, 0x20000000);
+    set_reg(c, 3, R(3) & R(2));
     const bool interlaced = R(3) != 0;
-    if (interlaced)
-        R(4) <<= 1;
-    R(31) = entry + 0x54;
+    R(6) = R(7);
+    if (guest_branch(c, interlaced))
+        set_reg(c, 4, R(4) << 1);
     R(5) = R(17);
-    c->budget -= 32 + interlaced;
-    nc_call(c, l->init_buffers);
+    guest_call(c, l->init_buffers, entry + 0x54);
 
     set_reg(c, 2, R(17));
     store_half(c, R(16) + DB_DISPENV + 0xe, R(2));
@@ -136,7 +137,7 @@ static inline bool display_setup(CPUState *c, const DisplayLayout *l) {
  * at 10 and 5). */
 static inline bool display_apply_offset(CPUState *c, const DisplayLayout *l) {
     const u32 first = l->buffer + DB_DISPENV + 8, second = first + DB_SECOND;
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     load_word(c, 2, R(28) + l->settings_slot);
     guest_nop(c);
@@ -157,14 +158,12 @@ static inline bool display_apply_offset(CPUState *c, const DisplayLayout *l) {
 /* Clear both ordering tables and all of the 1024 x 512 frame buffer to black. */
 static inline bool display_clear(CPUState *c, const DisplayLayout *l) {
     const u32 entry = l->clear;
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x38;
-    MEM_W32(R(29) + 0x30, R(31));
-    R(31) = entry + 0x10;
+    set_reg(c, 29, R(29) - 0x38);
+    store_word(c, R(29) + 0x30, R(31));
     R(4) = 0;
-    c->budget -= 4;
-    nc_call(c, l->draw_sync);
+    guest_call(c, l->draw_sync, entry + 0x10);
     for (unsigned i = 0; i < 2; i++) {
         set_address(c, 4, l->buffer + DB_SECOND * i + DB_OT);
         R(5) = DB_OT_LENGTH;
@@ -207,15 +206,13 @@ static inline bool display_clear(CPUState *c, const DisplayLayout *l) {
 /* Clear the frame buffer and upload the pixels of the TIM at a0. */
 static inline bool display_load_screen_tim(CPUState *c, const DisplayLayout *l) {
     const u32 entry = l->load_screen_tim;
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x30;
-    MEM_W32(R(29) + 0x28, R(16));
-    MEM_W32(R(29) + 0x2c, R(31));
-    R(31) = entry + 0x14;
+    set_reg(c, 29, R(29) - 0x30);
+    store_word(c, R(29) + 0x28, R(16));
+    store_word(c, R(29) + 0x2c, R(31));
     R(16) = R(4);
-    c->budget -= 5;
-    nc_call(c, l->clear);
+    guest_call(c, l->clear, entry + 0x14);
     R(4) = R(16);
     guest_call(c, l->open_tim, entry + 0x1c);
     R(4) = R(29) + 0x10;

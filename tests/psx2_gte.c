@@ -70,7 +70,7 @@ typedef struct {
     const char *name;
     u32 entry;
     bool (*routine)(CPUState *);
-    int threshold; /* the largest budget it declines */
+    int cost; /* the cycles of its longest path */
 } Routine;
 
 static const Routine leaves[] = {
@@ -131,12 +131,13 @@ static CPUState leaf_state(const Routine *r, unsigned round, int budget) {
 static bool check_leaves(void) {
     for (unsigned i = 0; i < sizeof leaves / sizeof leaves[0]; i++)
         for (unsigned round = 0; round < 12; round++) {
-            const int budgets[] = {leaves[i].threshold + 1, 4096};
-            for (unsigned b = 0; b < 2; b++) {
+            /* Every budget up to past the longest path, a third of them each round. */
+            for (int budget = 1 + (int)round % 3; budget <= leaves[i].cost + 4096;
+                 budget += budget > leaves[i].cost ? 4096 : 3) {
                 seed = 77 * i + round;
-                CPUState s = leaf_state(&leaves[i], round, budgets[b]);
-                if (!compare(s, leaves[i].entry, leaves[i].routine, leaves[i].threshold)) {
-                    fprintf(stderr, "%s round %u budget %d\n", leaves[i].name, round, budgets[b]);
+                CPUState s = leaf_state(&leaves[i], round, budget);
+                if (!compare(s, leaves[i].entry, leaves[i].routine, 0)) {
+                    fprintf(stderr, "%s round %u budget %d\n", leaves[i].name, round, budget);
                     return false;
                 }
             }
@@ -147,20 +148,19 @@ static bool check_leaves(void) {
 static bool check_stacked(void) {
     for (unsigned i = 0; i < sizeof stacked / sizeof stacked[0]; i++)
         for (unsigned round = 0; round < 16; round++) {
-            const int budgets[] = {stacked[i].threshold + 1, 4096};
-            for (unsigned b = 0; b < 2; b++) {
+            for (int budget = 1 + (int)round % 4; budget <= stacked[i].cost + 4096;
+                 budget += budget > stacked[i].cost ? 4096 : 4) {
                 seed = 31 * i + round;
                 fill_vectors(BUFFER, 4, round & 2 ? 2000 : 300);
                 fill_random(OUTPUT, 64);
-                CPUState s =
-                    state_with(BUFFER, BUFFER + 8, BUFFER + 16,
-                               round & 4 ? BUFFER + 24 : OUTPUT + 0x80, budgets[b], round & 1);
+                CPUState s = state_with(BUFFER, BUFFER + 8, BUFFER + 16,
+                                        round & 4 ? BUFFER + 24 : OUTPUT + 0x80, budget, round & 1);
                 for (unsigned k = 0; k < 7; k++)
                     MEM_W32(s.r[29] + 0x10 + 4 * k, OUTPUT + 4 * k);
                 if (round & 8) /* back-facing: mirror the camera */
                     s.gte.ctrl[0] ^= 0x80000000;
-                if (!compare(s, stacked[i].entry, stacked[i].routine, stacked[i].threshold)) {
-                    fprintf(stderr, "%s round %u budget %d\n", stacked[i].name, round, budgets[b]);
+                if (!compare(s, stacked[i].entry, stacked[i].routine, 0)) {
+                    fprintf(stderr, "%s round %u budget %d\n", stacked[i].name, round, budget);
                     return false;
                 }
             }
@@ -170,12 +170,14 @@ static bool check_stacked(void) {
 
 /* _patch_gte copies fourteen words over the handler the BIOS C0 table points at. */
 static bool check_patch_gte(void) {
-    const int budgets[] = {5, 9, 30, 64, 4096};
-    for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++)
-        if (!compare(arguments(1, 2, 3, budgets[i]), 0x8007b944, nc_psx2_patch_gte, 4)) {
-            fprintf(stderr, "_patch_gte budget %d\n", budgets[i]);
+    /* Every budget through the prologue, the copy loop and the calls, then one far away. */
+    for (int i = 1; i <= 81; i++) {
+        const int budget = i == 81 ? 4096 : i;
+        if (!compare(arguments(1, 2, 3, budget), 0x8007b944, nc_psx2_patch_gte, 0)) {
+            fprintf(stderr, "_patch_gte budget %d\n", budget);
             return false;
         }
+    }
     return true;
 }
 
@@ -213,13 +215,13 @@ static CPUState divide_state(bool quad, unsigned round, int budget) {
 }
 
 static bool check_divide(void) {
-    const int budgets[] = {2, 7, 40, 333, 100000};
+    const int budgets[] = {1, 2, 3, 7, 40, 333, 100000};
     for (unsigned quad = 0; quad < 2; quad++)
         for (unsigned round = 0; round < 8; round++)
             for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
                 CPUState s = divide_state(quad, round, budgets[b]);
                 if (!compare(s, quad ? 0x8007ac28 : 0x8007aa30,
-                             quad ? nc_psx2_divide_gt4 : nc_psx2_divide_gt3, 1)) {
+                             quad ? nc_psx2_divide_gt4 : nc_psx2_divide_gt3, 0)) {
                     fprintf(stderr, "DivideGT%u round %u budget %d\n", quad ? 4 : 3, round,
                             budgets[b]);
                     return false;
@@ -229,17 +231,17 @@ static bool check_divide(void) {
 }
 
 static bool check_rc_poly(void) {
-    const int budgets[] = {3, 50, 100000};
+    const int budgets[] = {1, 2, 3, 50, 100000};
     for (unsigned quad = 0; quad < 2; quad++)
         for (unsigned round = 0; round < 4; round++)
-            for (unsigned b = 0; b < 3; b++) {
+            for (unsigned b = 0; b < sizeof budgets / sizeof budgets[0]; b++) {
                 /* Run DivideGT natively first to build a realistic work area. */
                 nc_cpu = divide_state(quad, round, 100000);
                 quad ? nc_psx2_divide_gt4(&nc_cpu) : nc_psx2_divide_gt3(&nc_cpu);
                 CPUState s = arguments(PACKETS, WORK, 0x1234, budgets[b]);
                 s.gte = nc_cpu.gte;
                 if (!compare(s, quad ? 0x8007b324 : 0x8007ae84,
-                             quad ? nc_psx2_rc_poly_gt4 : nc_psx2_rc_poly_gt3, 2)) {
+                             quad ? nc_psx2_rc_poly_gt4 : nc_psx2_rc_poly_gt3, 0)) {
                     fprintf(stderr, "RCpolyGT%u round %u budget %d\n", quad ? 4 : 3, round,
                             budgets[b]);
                     return false;
@@ -265,14 +267,14 @@ static bool declines(bool (*routine)(CPUState *), int threshold) {
 
 static bool rules(void) {
     for (unsigned i = 0; i < sizeof leaves / sizeof leaves[0]; i++)
-        if (!declines(leaves[i].routine, leaves[i].threshold))
+        if (!declines(leaves[i].routine, 0))
             return false;
     for (unsigned i = 0; i < sizeof stacked / sizeof stacked[0]; i++)
-        if (!declines(stacked[i].routine, stacked[i].threshold))
+        if (!declines(stacked[i].routine, 0))
             return false;
-    if (!declines(nc_psx2_divide_gt3, 1) || !declines(nc_psx2_divide_gt4, 1) ||
-        !declines(nc_psx2_rc_poly_gt3, 2) || !declines(nc_psx2_rc_poly_gt4, 2) ||
-        !declines(nc_psx2_patch_gte, 4))
+    if (!declines(nc_psx2_divide_gt3, 0) || !declines(nc_psx2_divide_gt4, 0) ||
+        !declines(nc_psx2_rc_poly_gt3, 0) || !declines(nc_psx2_rc_poly_gt4, 0) ||
+        !declines(nc_psx2_patch_gte, 0))
         return false;
     /* TransMatrix copies the vector and returns the matrix. */
     for (unsigned i = 0; i < 3; i++)

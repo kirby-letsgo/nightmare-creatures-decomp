@@ -210,22 +210,17 @@ static void cd_file_report_media_failure(CPUState *c, const CdFileLayout *layout
 }
 
 static bool cd_load_paths(CPUState *c, const CdFileLayout *layout) {
-    if (c->budget <= 12)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 64;
-    R(4) = 1;
-    R(5) = 16; /* primary volume descriptor */
-    c->budget -= 3;
-    MEM_W32(R(29) + 32, R(16));
-    R(16) = layout->sector;
-    R(6) = R(16);
-    c->budget -= 4;
-    MEM_W32(R(29) + 56, R(31));
-    c->budget--;
-    for (unsigned reg = 21; reg >= 18; reg--) {
-        MEM_W32(R(29) + 32 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
+    set_reg(c, 29, R(29) - 64);
+    set_reg(c, 4, 1);
+    set_reg(c, 5, 16); /* primary volume descriptor */
+    store_word(c, R(29) + 32, R(16));
+    set_address(c, 16, layout->sector);
+    set_reg(c, 6, R(16));
+    store_word(c, R(29) + 56, R(31));
+    for (unsigned reg = 21; reg >= 18; reg--)
+        store_word(c, R(29) + 32 + 4 * (reg - 16), R(reg));
     R(31) = layout->load_paths + 0x38;
     MEM_W32(R(29) + 36, R(17));
     NC_POLL(c, 2);
@@ -494,7 +489,7 @@ static void cd_file_find_cached_file(CPUState *c, const CdFileLayout *layout) {
 }
 
 static bool cd_search_file(CPUState *c, const CdFileLayout *layout) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     load_cd_port(c, 3, layout->loaded_media);
     load_cd_port(c, 2, layout->media_count);
@@ -697,25 +692,18 @@ static void cd_file_cache_directory_records(CPUState *c, const CdFileLayout *lay
 }
 
 static bool cd_cache_directory(CPUState *c, const CdFileLayout *layout) {
-    if (c->budget <= 12 + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(layout->cached_directory);
-    c->budget -= NC_LOAD_CYCLES;
-    R(29) -= 64;
-    c->budget--;
-    MEM_W32(R(29) + 56, R(22));
-    R(22) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 60, R(31));
-    c->budget--;
-    for (unsigned reg = 21; reg >= 17; reg--) {
-        MEM_W32(R(29) + 32 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
+    load_word_hi(c, 2, layout->cached_directory);
+    set_reg(c, 29, R(29) - 64);
+    store_word(c, R(29) + 56, R(22));
+    set_reg(c, 22, R(4));
+    store_word(c, R(29) + 60, R(31));
+    for (unsigned reg = 21; reg >= 17; reg--)
+        store_word(c, R(29) + 32 + 4 * (reg - 16), R(reg));
     bool cached = R(22) == R(2);
     MEM_W32(R(29) + 32, R(16));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     if (cached) {
         set_reg(c, 2, 1);
     } else {
@@ -763,27 +751,20 @@ static bool cd_cache_directory(CPUState *c, const CdFileLayout *layout) {
 
 /* Find a named child of the requested parent in the cached CD path table. */
 static bool cd_search_directory(CPUState *c, const CdFileLayout *layout) {
-    if (c->budget <= 13)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
-    MEM_W32(R(29) + 28, R(19));
-    R(19) = R(4); /* parent directory number */
-    c->budget -= 2;
-    MEM_W32(R(29) + 32, R(20));
-    R(20) = R(5); /* name to find */
-    c->budget -= 2;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = 0;
-    c->budget -= 2;
-    MEM_W32(R(29) + 24, R(18));
-    R(18) = layout->paths + 12; /* name in the first record */
-    c->budget -= 3;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = 0;
-    c->budget -= 2;
-    MEM_W32(R(29) + 36, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
+    store_word(c, R(29) + 28, R(19));
+    set_reg(c, 19, R(4)); /* parent directory number */
+    store_word(c, R(29) + 32, R(20));
+    set_reg(c, 20, R(5)); /* name to find */
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, 0);
+    store_word(c, R(29) + 24, R(18));
+    set_address(c, 18, layout->paths + 12); /* name in the first record */
+    store_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, 0);
+    store_word(c, R(29) + 36, R(31));
 
     for (;;) {
         cd_file_index(c, layout->paths + 4, 17);

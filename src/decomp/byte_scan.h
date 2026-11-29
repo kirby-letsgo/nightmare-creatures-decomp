@@ -4,11 +4,11 @@
 #include "port/recomp.h"
 
 static inline bool sdk_string_length(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     const bool has_string = R(4) != 0;
     R(3) = 0;
-    c->budget -= 2;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (has_string) {
         for (;;) {
             R(2) = MEM_R8(R(4));
@@ -34,16 +34,22 @@ static inline bool sdk_string_length(CPUState *c) {
 
 /* The SDK takes a signed count and advances a0 even on a match. */
 static inline bool sdk_find_byte(CPUState *c) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
+    const bool has_bytes = R(4) != 0;
     R(2) = 0;
-    c->budget -= 2;
-    if (R(4)) {
-        c->budget -= 2;
-        if ((s32)R(6) > 0) {
+    NC_POLL(c, 2);
+    if (has_bytes) {
+        const bool positive = (s32)R(6) > 0;
+        NC_POLL(c, 2);
+        if (positive) {
             R(6)--;
+            NC_POLL(c, 2);
+            /* bltz a2 cannot be taken: the count was positive. */
+            R(2) = 0;
+            NC_POLL(c, 2);
             R(5) &= 0xff;
-            c->budget -= 5;
+            NC_POLL(c, 1);
             bool remaining;
             do {
                 R(2) = MEM_R8(R(4));

@@ -77,16 +77,22 @@ static bool compare_bios(CPUState start, u32 entry, bool (*routine)(CPUState *),
 static bool check_case(void) {
     for (unsigned byte = 0; byte < 256; byte++) {
         CPUState state = arguments(0xabcdef00 | byte, 0, 0, byte & 1 ? 15 : 4096);
-        if (!compare(state, 0x8001ad08, upper, 14) || !compare(state, 0x8001ad38, lower, 14))
+        if (!compare(state, 0x8001ad08, upper, 0) || !compare(state, 0x8001ad38, lower, 0))
             return false;
     }
+    for (int budget = 1; budget <= 16; budget++)
+        for (unsigned byte = 'Z'; byte <= 'a'; byte += 'a' - 'Z') {
+            CPUState state = arguments(0xabcdef00 | byte, 0, 0, budget);
+            if (!compare(state, 0x8001ad08, upper, 0) || !compare(state, 0x8001ad38, lower, 0))
+                return false;
+        }
     const u32 table_byte = CHAR_CLASS + '!';
     const u8 original = MEM_R8(table_byte);
     bool ok = true;
     for (unsigned flags = 0; flags < 4 && ok; flags++) {
         MEM_W8(table_byte, (u8)flags);
         CPUState state = arguments('!', 0, 0, 100);
-        ok = compare(state, 0x8001ad08, upper, 14) && compare(state, 0x8001ad38, lower, 14);
+        ok = compare(state, 0x8001ad08, upper, 0) && compare(state, 0x8001ad38, lower, 0);
     }
     MEM_W8(table_byte, original);
     return ok;
@@ -204,12 +210,16 @@ static bool stub(CPUState *c) {
 
 static bool call_stub(const Stub *s, u32 a0, u32 a1, u32 a2, u32 a3, int budget) {
     current_stub = s;
-    CPUState state = arguments(a0, a1, a2, budget);
-    state.r[7] = a3;
-    if (!compare_bios(state, s->entry, stub, 3) || nc_cpu.r[9] != s->service ||
-        nc_cpu.r[10] != s->table) {
-        fprintf(stderr, "BIOS stub %08x (%02x:%02x)\n", s->entry, s->table, s->service);
-        return false;
+    /* The three-cycle stub at each budget it can poll at, then the requested one. */
+    const int budgets[] = {1, 2, 3, budget};
+    for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++) {
+        CPUState state = arguments(a0, a1, a2, budgets[i]);
+        state.r[7] = a3;
+        if (!compare_bios(state, s->entry, stub, 0) || nc_cpu.r[9] != s->service ||
+            nc_cpu.r[10] != s->table) {
+            fprintf(stderr, "BIOS stub %08x (%02x:%02x)\n", s->entry, s->table, s->service);
+            return false;
+        }
     }
     return true;
 }
@@ -285,12 +295,11 @@ static bool check_card_library(void) {
     const struct {
         u32 entry;
         bool (*routine)(CPUState *);
-        int threshold;
     } cases[] = {
-        {0x80025aa8, nc_psx_patch_card, 2}, {0x80025b60, nc_psx_patch_card2, 2},
-        {0x80025bf0, nc_psx_exit_card, 2},  {0x80025964, nc_psx_init_card, 4},
-        {0x800259b8, nc_psx_start_card, 2}, {0x800259f0, nc_psx_stop_card, 2},
-        {0x8002591c, nc_psx_card_clear, 3},
+        {0x80025aa8, nc_psx_patch_card}, {0x80025b60, nc_psx_patch_card2},
+        {0x80025bf0, nc_psx_exit_card},  {0x80025964, nc_psx_init_card},
+        {0x800259b8, nc_psx_start_card}, {0x800259f0, nc_psx_stop_card},
+        {0x8002591c, nc_psx_card_clear},
     };
     StateIO saved = {0};
     serialize_all(&saved);
@@ -303,15 +312,15 @@ static bool check_card_library(void) {
             MEM_W32(c0_entry + 0x74, 0x375a0000 | 0x2340);
         }
         for (unsigned i = 0; i < sizeof cases / sizeof cases[0] && ok; i++)
-            for (unsigned sr = 0; sr < 2 && ok; sr++) {
-                const int budgets[] = {4096, cases[i].threshold + 1, 17};
-                CPUState state =
-                    arguments(round == 2 ? 0x10 : 1, 2, 3, budgets[(i + sr + round) % 3]);
-                state.cop0[12] = sr ? 0x40000401 : 0x40000000;
-                ok = compare_bios(state, cases[i].entry, cases[i].routine, cases[i].threshold);
-                if (!ok)
-                    fprintf(stderr, "card routine %08x round %u\n", cases[i].entry, round);
-            }
+            for (unsigned sr = 0; sr < 2 && ok; sr++)
+                /* Every budget through the prologue and first calls, then one far away. */
+                for (int budget = 1; budget <= 24 && ok; budget = budget < 16 ? budget + 1 : 4096) {
+                    CPUState state = arguments(round == 2 ? 0x10 : 1, 2, 3, budget);
+                    state.cop0[12] = sr ? 0x40000401 : 0x40000000;
+                    ok = compare_bios(state, cases[i].entry, cases[i].routine, 0);
+                    if (!ok)
+                        fprintf(stderr, "card routine %08x round %u\n", cases[i].entry, round);
+                }
     }
     load_all(&saved);
     free(saved.buf);
@@ -331,12 +340,13 @@ static bool check_pad_init(void) {
     serialize_all(&saved);
     bool ok = true;
     for (unsigned i = 0; i < 2 && ok; i++)
-        for (unsigned sr = 0; sr < 2 && ok; sr++) {
-            CPUState state = arguments(0x80061000, 34, 0x80061040, sr ? 12 : 4096);
-            state.r[7] = 34;
-            state.cop0[12] = sr ? 0x401 : 0;
-            ok = compare_bios(state, cases[i].entry, cases[i].routine, 11);
-        }
+        for (unsigned sr = 0; sr < 2 && ok; sr++)
+            for (int budget = 1; budget <= 28 && ok; budget = budget < 24 ? budget + 1 : 4096) {
+                CPUState state = arguments(0x80061000, 34, 0x80061040, sr ? budget : 4096);
+                state.r[7] = 34;
+                state.cop0[12] = sr ? 0x401 : 0;
+                ok = compare_bios(state, cases[i].entry, cases[i].routine, 0);
+            }
     load_all(&saved);
     free(saved.buf);
     return ok;
@@ -386,7 +396,7 @@ static bool rules_case(void) {
             nc_cpu.r[2] != (cases[i].lower_v1 & 0xff))
             return false;
     }
-    nc_cpu = arguments('a', 0, 0, 14);
+    nc_cpu = arguments('a', 0, 0, 0);
     return !upper(&nc_cpu) && nc_cpu.r[3] != 'a';
 }
 

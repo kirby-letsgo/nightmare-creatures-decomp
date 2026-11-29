@@ -126,7 +126,7 @@ bool nc_psx2_strchr(CPUState *c) {
 /* strncpy(dst, src, n): copies up to n bytes and pads with zeros after the terminator. A null
  * dst or src returns zero; otherwise dst. The routine allocates an unused 8-byte frame. */
 bool nc_psx2_strncpy(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool fail = R(4) == 0;
     R(29) -= 8;

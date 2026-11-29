@@ -14,13 +14,10 @@ typedef struct {
 /* Patch the BIOS exception handler for the GTE, enable COP2 and set the default GTE screen:
  * offsets 0, projection distance 1000, depth queue and Z scaling. */
 static inline bool sdk_init_geom(CPUState *c, const GeomLayout *l) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(1) = guest_hi(l->saved_ra);
-    MEM_W32(l->saved_ra, R(31));
-    R(31) = l->entry + 0x10;
-    c->budget -= 4;
-    nc_call(c, l->patch_gte);
+    store_word_at(c, l->saved_ra, R(31));
+    guest_call(c, l->patch_gte, l->entry + 0x10);
     load_word_hi(c, 31, l->saved_ra);
     guest_nop(c);
     R(2) = nc_mfc0(c, 12);
@@ -57,10 +54,11 @@ static inline bool sdk_init_geom(CPUState *c, const GeomLayout *l) {
 
 /* SetGeomScreen(h): the projection distance. */
 static inline bool sdk_set_geom_screen(CPUState *c) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
     gte_write_ctrl(c, 26, R(4));
-    c->budget -= 3;
+    NC_POLL(c, NC_INSN_CYCLES);
+    guest_return(c);
     return true;
 }
 

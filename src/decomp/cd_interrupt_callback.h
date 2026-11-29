@@ -1,7 +1,7 @@
 #ifndef NC_DECOMP_CD_INTERRUPT_CALLBACK_H
 #define NC_DECOMP_CD_INTERRUPT_CALLBACK_H
 
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 entry, getintr, ports, callbacks, results;
@@ -10,24 +10,17 @@ typedef struct {
 /* Drain CD interrupts and dispatch ready before sync when both flags are set. */
 static inline bool cd_interrupt_callback(CPUState *c, const CdCallbackLayout *layout) {
     const u32 upper = (layout->ports + 0x8000u) & 0xffff0000u;
-    if (c->budget <= 9 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(layout->ports);
-    R(29) -= 32;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 28, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 24, R(18));
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
-    R(2) = MEM_R8(R(2));
-    R(18) = layout->ports + 25;
-    R(17) = R(2) & 3; /* original CD register bank */
-    c->budget -= NC_LOAD_CYCLES + 3;
+    load_word_hi(c, 2, layout->ports);
+    set_reg(c, 29, R(29) - 32);
+    store_word(c, R(29) + 28, R(31));
+    store_word(c, R(29) + 24, R(18));
+    store_word(c, R(29) + 20, R(17));
+    store_word(c, R(29) + 16, R(16));
+    load_byte(c, 2, R(2));
+    set_address(c, 18, layout->ports + 25);
+    set_reg(c, 17, R(2) & 3); /* original CD register bank */
 
     for (;;) {
         R(31) = layout->entry + 0x34;

@@ -145,12 +145,12 @@ static void initialize_spu_voices(CPUState *c, const SpuDriverLayout *layout) {
 }
 
 static inline bool spu_init(CPUState *c, const SpuDriverLayout *layout) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
+    set_reg(c, 29, R(29) - 32);
     MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    c->budget -= 3;
+    NC_POLL(c, 1);
+    set_reg(c, 16, R(4));
     spu_load_global(c, 4, layout->dma_priority);
     MEM_W32(R(29) + 24, R(31));
     NC_POLL(c, 1);
@@ -501,20 +501,22 @@ static void start_spu_transfer(CPUState *c, const SpuDriverLayout *layout) {
 
 /* _spu_t selects DMA direction, sets the SPU address, or starts the transfer. */
 static inline bool spu_transfer_command(CPUState *c, const SpuDriverLayout *layout) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 4; i++) {
         MEM_W32(R(29) + 4 * i, R(4 + i));
-        c->budget--;
+        NC_POLL(c, 1);
     }
-    R(29) -= 24;
+    set_reg(c, 29, R(29) - 24);
     MEM_W32(R(29) + 16, R(16));
-    R(16) = R(29) + 28;
-    R(6) = 1;
+    NC_POLL(c, 1);
+    set_reg(c, 16, R(29) + 28);
+    set_reg(c, 6, 1);
     MEM_W32(R(29) + 20, R(31));
+    NC_POLL(c, 1);
     bool write_mode = R(4) == R(6);
     MEM_W32(R(29) + 24, R(4));
-    c->budget -= 7;
+    NC_POLL(c, 2);
     if (write_mode) {
         select_spu_transfer_mode(c, layout, false);
     } else {

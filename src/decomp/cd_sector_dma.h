@@ -11,14 +11,12 @@ static inline void load_cd_port(CPUState *c, unsigned reg, u32 slot) {
 
 /* Request the CD data FIFO, then transfer the requested words through DMA 3. */
 static inline bool cd_sector_dma(CPUState *c, u32 ports) {
-    if (c->budget <= 3 * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(ports);
-    R(6) = 0x20000;
-    c->budget -= NC_LOAD_CYCLES + 1;
+    load_cd_port(c, 2, ports);
+    set_reg(c, 6, 0x20000);
     MEM_W8(R(2), 0); /* CD register bank zero */
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     load_cd_port(c, 3, ports + 0xc);
     set_reg(c, 2, 0x80);
     MEM_W8(R(3), (u8)R(2)); /* request sector data */

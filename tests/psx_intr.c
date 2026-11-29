@@ -35,10 +35,8 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* the largest budget the routine declines */
 } routines[] = {
-    {START, nc_psx_start_interrupts, 8 * NC_INSN_CYCLES + NC_LOAD_CYCLES},
-    {SET_HANDLER, nc_psx_set_interrupt_handler, 16 * NC_INSN_CYCLES + NC_LOAD_CYCLES},
-    {STOP, nc_psx_stop_interrupts, 11},
-    {RESTART, nc_psx_restart_interrupts, 11},
+    {START, nc_psx_start_interrupts, 0},   {SET_HANDLER, nc_psx_set_interrupt_handler, 0},
+    {STOP, nc_psx_stop_interrupts, 0},     {RESTART, nc_psx_restart_interrupts, 0},
     {GETINTR, nc_psx_get_cd_interrupt, 1},
 };
 

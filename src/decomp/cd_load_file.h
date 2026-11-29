@@ -16,19 +16,17 @@ typedef struct {
  * sector-aligned allocation. The result is the allocation even if the
  * lower-level read fails. */
 static inline bool cd_load_file(CPUState *c, const FileLoadLayout *l) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x68;
-    R(5) = R(4);
-    MEM_W32(R(29) + 0x60, R(16));
-    R(16) = R(29) + 0x38;
-    R(2) = MEM_R16(R(28) + l->prefix); /* root-directory prefix and terminator */
-    R(4) = R(16);
-    MEM_W32(R(29) + 0x64, R(31));
-    R(31) = l->entry + 0x24;
+    set_reg(c, 29, R(29) - 0x68);
+    set_reg(c, 5, R(4));
+    store_word(c, R(29) + 0x60, R(16));
+    set_reg(c, 16, R(29) + 0x38);
+    load_half(c, 2, R(28) + l->prefix); /* root-directory prefix and terminator */
+    set_reg(c, 4, R(16));
+    store_word(c, R(29) + 0x64, R(31));
     MEM_W16(R(29) + 0x38, (u16)R(2));
-    c->budget -= 11;
-    nc_call(c, l->strcat); /* strcat(filename) */
+    guest_call(c, l->strcat, l->entry + 0x24); /* strcat(filename) */
     set_address(c, 5, l->suffix);
     R(4) = R(16);
     guest_call(c, l->strcat, l->entry + 0x34);

@@ -53,8 +53,8 @@ static bool check_restore_jump_context(u32 entry, void (*restore)(CPUState *)) {
         cpu_serialize(&guest);
         ok = !initial.error && !native.error && !guest.error && native.len == guest.len &&
              !memcmp(native.buf, guest.buf, native.len) && nc_cpu.r[2] == values[i] &&
-             nc_cpu.r[31] == resume && nc_cpu.r[28] == 0x8123400b &&
-             nc_cpu.r[30] == 0x81234002 && MEM_R32(trace) == (jump ? resume : 0xcccccccc) &&
+             nc_cpu.r[31] == resume && nc_cpu.r[28] == 0x8123400b && nc_cpu.r[30] == 0x81234002 &&
+             MEM_R32(trace) == (jump ? resume : 0xcccccccc) &&
              MEM_R32(trace + 4) == (jump ? stack : 0xcccccccc) &&
              MEM_R32(trace + 8) == (jump ? values[i] : 0xcccccccc);
         for (unsigned reg = 16; ok && reg <= 23; reg++)
@@ -72,13 +72,14 @@ static bool check_restore_jump_context(u32 entry, void (*restore)(CPUState *)) {
 static bool check_save_irq_context(u32 entry, bool (*save)(CPUState *)) {
     const u32 buffers[] = {0x80061004, 0xa0061004, SCRATCH_BASE + 4};
     const unsigned registers[] = {31, 29, 30, 16, 17, 18, 19, 20, 21, 22, 23, 28};
-    for (unsigned i = 0; i < sizeof buffers / sizeof buffers[0]; i++) {
+    /* Every budget through the 15-cycle routine for each buffer, then one far away. */
+    for (unsigned k = 0; k < 3 * 18; k++) {
+        const unsigned i = k / 18;
         u32 buffer = buffers[i];
         memset(nc_fast_ptr(buffer - 4), 0xa5, 56);
-        CPUState state = arguments(buffer, 0, 0, i == 0 ? 16 : 4096);
-        if (!compare(state, entry, save, 15) ||
-            nc_cpu.r[2] != 0 || MEM_R32(buffer - 4) != 0xa5a5a5a5 ||
-            MEM_R32(buffer + 48) != 0xa5a5a5a5)
+        CPUState state = arguments(buffer, 0, 0, k % 18 == 17 ? 4096 : (int)(k % 18) + 1);
+        if (!compare(state, entry, save, 0) || nc_cpu.r[2] != 0 ||
+            MEM_R32(buffer - 4) != 0xa5a5a5a5 || MEM_R32(buffer + 48) != 0xa5a5a5a5)
             return false;
         for (unsigned word = 0; word < sizeof registers / sizeof registers[0]; word++)
             if (MEM_R32(buffer + 4 * word) != state.r[registers[word]])

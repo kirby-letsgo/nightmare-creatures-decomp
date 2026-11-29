@@ -48,9 +48,15 @@ static bool check_case(void) {
     const StreamEntries *e = &entries[stream];
     for (unsigned byte = 0; byte < 256; byte++) {
         CPUState state = arguments(0xabcdef00 | byte, 0, 0, byte & 1 ? 15 : 4096);
-        if (!compare(state, e->upper, upper, 14) || !compare(state, e->lower, lower, 14))
+        if (!compare(state, e->upper, upper, 0) || !compare(state, e->lower, lower, 0))
             return false;
     }
+    for (int budget = 1; budget <= 16; budget++)
+        for (unsigned byte = 'Z'; byte <= 'a'; byte += 'a' - 'Z') {
+            CPUState state = arguments(0xabcdef00 | byte, 0, 0, budget);
+            if (!compare(state, e->upper, upper, 0) || !compare(state, e->lower, lower, 0))
+                return false;
+        }
     /* Every combination of the two class bits on one character. */
     const u32 table_byte = e->char_class + '!';
     const u8 original = MEM_R8(table_byte);
@@ -58,7 +64,7 @@ static bool check_case(void) {
     for (unsigned flags = 0; flags < 4 && ok; flags++) {
         MEM_W8(table_byte, (u8)flags);
         CPUState state = arguments('!', 0, 0, 100);
-        ok = compare(state, e->upper, upper, 14) && compare(state, e->lower, lower, 14);
+        ok = compare(state, e->upper, upper, 0) && compare(state, e->lower, lower, 0);
     }
     MEM_W8(table_byte, original);
     return ok;
@@ -71,12 +77,12 @@ static bool check_copy(void) {
     const char *sources[] = {"", "x", "xyzw"};
     for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
         for (unsigned s = 0; s < sizeof sources / sizeof sources[0]; s++)
-            for (int budget = 3; budget <= 60; budget += 2) {
+            for (int budget = 1; budget <= 60; budget += budget < 16 ? 1 : 2) {
                 memcpy(nc_fast_ptr(base), "abcdefgh", 9);
                 memset(nc_fast_ptr(other), 0x77, 16);
                 strcpy((char *)nc_fast_ptr(other), sources[s]);
                 if (!compare(arguments(pairs[i][0], pairs[i][1], 0, budget), entries[stream].copy,
-                             nc_stream_copy_string, 2)) {
+                             nc_stream_copy_string, 0)) {
                     fprintf(stderr, "strcpy pair %u source %u budget %d\n", i, s, budget);
                     return false;
                 }
@@ -90,11 +96,11 @@ static bool check_append(void) {
         {0, other},        {base, 0},         {base, base}, {base, base + 1}, {base + 3, other + 4},
         {base, other + 4}, {base + 3, other}, {base, other}};
     for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
-        for (int budget = 9; budget <= 140; budget += 3) {
+        for (int budget = 1; budget <= 140; budget += budget < 24 ? 1 : 3) {
             memcpy(nc_fast_ptr(base), "abc", 4);
             memcpy(nc_fast_ptr(other), "xyzw", 5);
             if (!compare(arguments(pairs[i][0], pairs[i][1], 0, budget), entries[stream].append,
-                         append, 8)) {
+                         append, 0)) {
                 fprintf(stderr, "strcat pair %u budget %d\n", i, budget);
                 return false;
             }
@@ -104,10 +110,10 @@ static bool check_append(void) {
 
 /* InitHeap selects BIOS A0:39 in its tail jump's delay slot. */
 static bool check_init_heap(void) {
-    const int budgets[] = {4, 4096};
+    const int budgets[] = {1, 2, 3, 4, 4096};
     for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++) {
         CPUState state = arguments(0x80062000, 0x1000, 3, budgets[i]);
-        if (!compare(state, entries[stream].init_heap, nc_stream_bios_init_heap, 3) ||
+        if (!compare(state, entries[stream].init_heap, nc_stream_bios_init_heap, 0) ||
             nc_cpu.r[10] != 0xa0 || nc_cpu.r[9] != 0x39 || nc_cpu.r[4] != state.r[4] ||
             nc_cpu.r[5] != state.r[5] || nc_cpu.r[31] != state.r[31])
             return false;
@@ -131,7 +137,7 @@ static bool rules_case(void) {
         ok = ok && lower(&nc_cpu) && nc_cpu.r[3] == 'z' && nc_cpu.r[2] == 'z';
         nc_cpu = arguments('5', 0, 0, 100);
         ok = ok && upper(&nc_cpu) && nc_cpu.r[2] == '5' && nc_cpu.budget == 87;
-        nc_cpu = arguments('a', 0, 0, 14);
+        nc_cpu = arguments('a', 0, 0, 0);
         ok = ok && !upper(&nc_cpu) && nc_cpu.r[3] != 'a';
         memset(nc_fast_ptr(table), 0, 256);
     }
@@ -152,12 +158,12 @@ static bool rules_copy(void) {
     ok = ok && nc_stream_copy_string(&nc_cpu) && nc_cpu.r[2] == 0 && nc_cpu.budget == 4092;
     nc_cpu = arguments(destination, 0, 0, 4096);
     ok = ok && nc_stream_copy_string(&nc_cpu) && nc_cpu.r[2] == 0 && nc_cpu.budget == 4090;
-    nc_cpu = arguments(destination, source, 0, 2);
+    nc_cpu = arguments(destination, source, 0, 0);
     return ok && !nc_stream_copy_string(&nc_cpu) && nc_cpu.r[2] == 0x468b7u * 2;
 }
 
 static bool rules_init_heap(void) {
-    nc_cpu = arguments(1, 2, 3, 3);
+    nc_cpu = arguments(1, 2, 3, 0);
     return !nc_stream_bios_init_heap(&nc_cpu) && nc_cpu.r[9] == 0x468b7u * 9 &&
            nc_cpu.r[10] == 0x468b7u * 10;
 }

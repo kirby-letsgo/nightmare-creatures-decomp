@@ -91,16 +91,22 @@ static bool compare_bios(CPUState start, u32 entry, bool (*routine)(CPUState *),
 static bool check_case(void) {
     for (unsigned byte = 0; byte < 256; byte++) {
         CPUState state = arguments(0xabcdef00 | byte, 0, 0, byte & 1 ? 15 : 4096);
-        if (!compare(state, TOUPPER, upper, 14) || !compare(state, TOLOWER, lower, 14))
+        if (!compare(state, TOUPPER, upper, 0) || !compare(state, TOLOWER, lower, 0))
             return false;
     }
+    for (int budget = 1; budget <= 16; budget++)
+        for (unsigned byte = 'Z'; byte <= 'a'; byte += 'a' - 'Z') {
+            CPUState state = arguments(0xabcdef00 | byte, 0, 0, budget);
+            if (!compare(state, TOUPPER, upper, 0) || !compare(state, TOLOWER, lower, 0))
+                return false;
+        }
     const u32 table_byte = CHAR_CLASS + '!';
     const u8 original = MEM_R8(table_byte);
     bool ok = true;
     for (unsigned flags = 0; flags < 4 && ok; flags++) {
         MEM_W8(table_byte, (u8)flags);
         CPUState state = arguments('!', 0, 0, 100);
-        ok = compare(state, TOUPPER, upper, 14) && compare(state, TOLOWER, lower, 14);
+        ok = compare(state, TOUPPER, upper, 0) && compare(state, TOLOWER, lower, 0);
     }
     MEM_W8(table_byte, original);
     return ok;
@@ -147,12 +153,12 @@ static bool check_strncpy(void) {
     for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
         for (unsigned s = 0; s < sizeof sources / sizeof sources[0]; s++)
             for (unsigned n = 0; n < sizeof counts / sizeof counts[0]; n++)
-                for (int budget = 3; budget <= 90; budget += 7) {
+                for (int budget = 1; budget <= 90; budget += budget < 16 ? 1 : 7) {
                     memcpy(nc_fast_ptr(base), "abcdefghijklmnop", 17);
                     memset(nc_fast_ptr(other), 0x77, 16);
                     strcpy((char *)nc_fast_ptr(other), sources[s]);
                     if (!compare(arguments(pairs[i][0], pairs[i][1], counts[n], budget), STRNCPY,
-                                 nc_psx2_strncpy, 2)) {
+                                 nc_psx2_strncpy, 0)) {
                         fprintf(stderr, "strncpy pair %u source %u count %u budget %d\n", i, s,
                                 counts[n], budget);
                         return false;
@@ -168,12 +174,12 @@ static bool check_strcpy(void) {
     const char *sources[] = {"", "x", "xyzw"};
     for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
         for (unsigned s = 0; s < sizeof sources / sizeof sources[0]; s++)
-            for (int budget = 3; budget <= 60; budget += 2) {
+            for (int budget = 1; budget <= 60; budget += budget < 16 ? 1 : 2) {
                 memcpy(nc_fast_ptr(base), "abcdefgh", 9);
                 memset(nc_fast_ptr(other), 0x77, 16);
                 strcpy((char *)nc_fast_ptr(other), sources[s]);
                 if (!compare(arguments(pairs[i][0], pairs[i][1], 0, budget), STRCPY, nc_psx2_strcpy,
-                             2)) {
+                             0)) {
                     fprintf(stderr, "strcpy pair %u source %u budget %d\n", i, s, budget);
                     return false;
                 }
@@ -187,11 +193,11 @@ static bool check_strcat(void) {
         {0, other},        {base, 0},         {base, base}, {base, base + 1}, {base + 3, other + 4},
         {base, other + 4}, {base + 3, other}, {base, other}};
     for (unsigned i = 0; i < sizeof pairs / sizeof pairs[0]; i++)
-        for (int budget = 9; budget <= 140; budget += 3) {
+        for (int budget = 1; budget <= 140; budget += budget < 24 ? 1 : 3) {
             memcpy(nc_fast_ptr(base), "abc", 4);
             memcpy(nc_fast_ptr(other), "xyzw", 5);
             if (!compare(arguments(pairs[i][0], pairs[i][1], 0, budget), STRCAT, nc_psx2_strcat,
-                         8)) {
+                         0)) {
                 fprintf(stderr, "strcat pair %u budget %d\n", i, budget);
                 return false;
             }
@@ -297,10 +303,10 @@ static bool check_card_stubs(void) {
     };
     bool ok = true;
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0] && ok; i++)
-        for (unsigned tight = 0; tight < 2 && ok; tight++) {
+        for (int budget = 1; budget <= 5 && ok; budget = budget < 4 ? budget + 1 : 4096) {
             stub_service = cases[i].service;
-            CPUState state = arguments(cases[i].name, 0, 0, tight ? 4 : 4096);
-            ok = compare_bios(state, cases[i].entry, stub, 3) && nc_cpu.r[9] == cases[i].service &&
+            CPUState state = arguments(cases[i].name, 0, 0, budget);
+            ok = compare_bios(state, cases[i].entry, stub, 0) && nc_cpu.r[9] == cases[i].service &&
                  nc_cpu.r[10] == 0xb0;
             if (!ok)
                 fprintf(stderr, "BIOS stub %08x\n", cases[i].entry);
@@ -316,12 +322,11 @@ static bool check_card_library(void) {
     const struct {
         u32 entry;
         bool (*routine)(CPUState *);
-        int threshold;
     } cases[] = {
-        {0x80081608, nc_psx2_patch_card, 2}, {0x800816c0, nc_psx2_patch_card2, 2},
-        {0x80081750, nc_psx2_exit_card, 2},  {0x800814c4, nc_psx2_init_card, 4},
-        {0x80081518, nc_psx2_start_card, 2}, {0x80081550, nc_psx2_stop_card, 2},
-        {0x8008147c, nc_psx2_card_clear, 3},
+        {0x80081608, nc_psx2_patch_card}, {0x800816c0, nc_psx2_patch_card2},
+        {0x80081750, nc_psx2_exit_card},  {0x800814c4, nc_psx2_init_card},
+        {0x80081518, nc_psx2_start_card}, {0x80081550, nc_psx2_stop_card},
+        {0x8008147c, nc_psx2_card_clear},
     };
     StateIO saved = {0};
     serialize_all(&saved);
@@ -334,15 +339,15 @@ static bool check_card_library(void) {
             MEM_W32(c0_entry + 0x74, 0x375a0000 | 0x2340);
         }
         for (unsigned i = 0; i < sizeof cases / sizeof cases[0] && ok; i++)
-            for (unsigned sr = 0; sr < 2 && ok; sr++) {
-                const int budgets[] = {4096, cases[i].threshold + 1, 17};
-                CPUState state =
-                    arguments(round == 2 ? 0x10 : 1, 2, 3, budgets[(i + sr + round) % 3]);
-                state.cop0[12] = sr ? 0x40000401 : 0x40000000;
-                ok = compare_bios(state, cases[i].entry, cases[i].routine, cases[i].threshold);
-                if (!ok)
-                    fprintf(stderr, "card routine %08x round %u\n", cases[i].entry, round);
-            }
+            for (unsigned sr = 0; sr < 2 && ok; sr++)
+                /* Every budget through the prologue and first calls, then one far away. */
+                for (int budget = 1; budget <= 24 && ok; budget = budget < 16 ? budget + 1 : 4096) {
+                    CPUState state = arguments(round == 2 ? 0x10 : 1, 2, 3, budget);
+                    state.cop0[12] = sr ? 0x40000401 : 0x40000000;
+                    ok = compare_bios(state, cases[i].entry, cases[i].routine, 0);
+                    if (!ok)
+                        fprintf(stderr, "card routine %08x round %u\n", cases[i].entry, round);
+                }
     }
     load_all(&saved);
     free(saved.buf);
@@ -395,7 +400,7 @@ static bool rules_strings(void) {
     nc_cpu = arguments(0, BUFFER, 8, 1000);
     if (!nc_psx2_strncpy(&nc_cpu) || nc_cpu.r[2] != 0)
         return false;
-    nc_cpu = arguments(BUFFER, BUFFER, 8, 2);
+    nc_cpu = arguments(BUFFER, BUFFER, 8, 0);
     return !nc_psx2_strncpy(&nc_cpu) && !nc_psx2_strchr(&(CPUState){.budget = 1});
 }
 
@@ -410,7 +415,7 @@ static bool rules_case(void) {
     nc_cpu = arguments('Z', 0, 0, 100);
     if (!lower(&nc_cpu) || nc_cpu.r[2] != 'z')
         return false;
-    nc_cpu = arguments('a', 0, 0, 14);
+    nc_cpu = arguments('a', 0, 0, 0);
     return !upper(&nc_cpu);
 }
 

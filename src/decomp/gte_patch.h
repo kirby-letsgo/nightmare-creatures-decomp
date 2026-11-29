@@ -16,7 +16,7 @@ typedef struct {
 } GtePatchLayout;
 
 static inline bool gte_patch(CPUState *c, const GtePatchLayout *L) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 1, guest_hi(L->saved_ra));
     MEM_W32(L->saved_ra, R(31));

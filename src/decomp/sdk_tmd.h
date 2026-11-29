@@ -20,28 +20,25 @@ typedef struct {
 
 /* OpenTIM: remember where the TIM file starts. */
 static inline bool sdk_open_tim(CPUState *c, const TmdLayout *l) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(1) = guest_hi(l->tim_cursor);
-    MEM_W32(l->tim_cursor, R(4));
+    store_word_at(c, l->tim_cursor, R(4));
     R(2) = 0;
-    c->budget -= 4;
+    guest_return(c);
     return true;
 }
 
 /* ReadTIM: describe the next TIM in a0 and advance past it. Returns a0, or 0 at the end. */
 static inline bool sdk_read_tim(CPUState *c, const TmdLayout *l) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
-    R(4) = MEM_R32(l->tim_cursor);
-    MEM_W32(R(29) + 0x14, R(31));
-    R(31) = l->read_tim + 0x20;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(16));
+    set_reg(c, 16, R(4));
+    load_word_hi(c, 4, l->tim_cursor);
+    store_word(c, R(29) + 0x14, R(31));
     R(5) = R(16);
-    c->budget -= 10;
-    nc_call(c, l->tim_info);
+    guest_call(c, l->tim_info, l->read_tim + 0x20);
     set_reg(c, 3, R(2));
     set_reg(c, 2, UINT32_MAX);
     const bool invalid = R(3) == R(2);
@@ -70,21 +67,20 @@ static inline bool sdk_trace_enabled(CPUState *c, const TmdLayout *l, u32 resume
  * its size in words, or -1 when a0 is not a TIM. */
 static inline bool sdk_tim_info(CPUState *c, const TmdLayout *l) {
     const u32 entry = l->tim_info;
-    if (c->budget <= 13)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x20;
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(5);
-    MEM_W32(R(29) + 0x1c, R(31));
-    MEM_W32(R(29) + 0x18, R(18));
-    R(3) = MEM_R32(R(16));
-    R(2) = 0x10;
+    set_reg(c, 29, R(29) - 0x20);
+    store_word(c, R(29) + 0x10, R(16));
+    set_reg(c, 16, R(4));
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(5));
+    store_word(c, R(29) + 0x1c, R(31));
+    store_word(c, R(29) + 0x18, R(18));
+    load_word(c, 3, R(16));
+    set_reg(c, 2, 0x10);
     const bool tim = R(3) == R(2);
     R(16) += 4;
-    c->budget -= 13;
-    if (!tim) {
+    if (!guest_branch(c, tim)) {
         R(2) = UINT32_MAX;
         guest_branch(c, true);
     } else {
@@ -144,17 +140,15 @@ static inline bool sdk_tim_info(CPUState *c, const TmdLayout *l) {
 
 /* OpenTMD(tmd a0, object a1): set the cursors of one object and return its primitive count. */
 static inline bool sdk_open_tmd(CPUState *c, const TmdLayout *l) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x20;
-    R(2) = l->normals;
-    R(6) = l->primitives;
-    R(7) = l->vertices;
-    MEM_W32(R(29) + 0x18, R(31));
-    R(31) = l->open_tmd + 0x28;
+    set_reg(c, 29, R(29) - 0x20);
+    set_address(c, 2, l->normals);
+    set_address(c, 6, l->primitives);
+    set_address(c, 7, l->vertices);
+    store_word(c, R(29) + 0x18, R(31));
     MEM_W32(R(29) + 0x10, R(2));
-    c->budget -= 10;
-    nc_call(c, l->tmd_info);
+    guest_call(c, l->tmd_info, l->open_tmd + 0x28);
     store_word_at(c, l->count, R(2));
     guest_leave_ra(c, 0x20, 0x18);
     return true;
@@ -171,25 +165,23 @@ static inline void sdk_object_entry(CPUState *c, unsigned reg) {
  * offsets to addresses and return its primitive count. */
 static inline bool sdk_tmd_info(CPUState *c, const TmdLayout *l) {
     const u32 entry = l->tmd_info;
-    if (c->budget <= 17)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x38;
-    MEM_W32(R(29) + 0x30, R(22));
-    R(22) = MEM_R32(R(29) + 0x48);
-    MEM_W32(R(29) + 0x18, R(16));
-    R(16) = R(4);
-    MEM_W32(R(29) + 0x1c, R(17));
-    R(17) = R(5);
-    MEM_W32(R(29) + 0x2c, R(21));
-    R(21) = R(6);
-    MEM_W32(R(29) + 0x28, R(20));
-    R(20) = R(7);
-    MEM_W32(R(29) + 0x34, R(31));
-    MEM_W32(R(29) + 0x24, R(19));
-    R(31) = entry + 0x3c;
+    set_reg(c, 29, R(29) - 0x38);
+    store_word(c, R(29) + 0x30, R(22));
+    load_word(c, 22, R(29) + 0x48);
+    store_word(c, R(29) + 0x18, R(16));
+    set_reg(c, 16, R(4));
+    store_word(c, R(29) + 0x1c, R(17));
+    set_reg(c, 17, R(5));
+    store_word(c, R(29) + 0x2c, R(21));
+    set_reg(c, 21, R(6));
+    store_word(c, R(29) + 0x28, R(20));
+    set_reg(c, 20, R(7));
+    store_word(c, R(29) + 0x34, R(31));
+    store_word(c, R(29) + 0x24, R(19));
     MEM_W32(R(29) + 0x20, R(18));
-    c->budget -= 17;
-    nc_call(c, l->graph_debug);
+    guest_call(c, l->graph_debug, entry + 0x3c);
     set_reg(c, 19, 2);
     bool skip = R(2) != R(19);
     R(18) = R(16) + 0xc; /* object table */
@@ -269,17 +261,15 @@ static inline void sdk_tmd_copy(CPUState *c, u32 index, unsigned base, u32 out, 
  * into the packet. Returns a0, or 0 when unpack_packet fails. */
 static inline bool sdk_read_tmd(CPUState *c, const TmdLayout *l) {
     enum { VERTICES = 5, NORMALS = 4 };
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
-    R(4) = MEM_R32(l->primitives);
-    MEM_W32(R(29) + 0x14, R(31));
-    R(31) = l->read_tmd + 0x20;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(16));
+    set_reg(c, 16, R(4));
+    load_word_hi(c, 4, l->primitives);
+    store_word(c, R(29) + 0x14, R(31));
     R(5) = R(16);
-    c->budget -= 10;
-    nc_call(c, l->unpack_packet);
+    guest_call(c, l->unpack_packet, l->read_tmd + 0x20);
     set_reg(c, 6, R(2)); /* primitive size in words */
     const bool failed = (s32)R(6) < 0;
     R(2) = 0;

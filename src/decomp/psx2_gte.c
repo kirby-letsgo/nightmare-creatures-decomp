@@ -1,7 +1,6 @@
-/* PSX2.EXE (the game): Psy-Q libgte. Most routines are short leaves without loops or calls:
- * each checks that its longest path fits in the budget, so no poll can fire inside it, then
- * runs the original instructions in order and charges what the path taken costs (one cycle an
- * instruction, NC_LOAD_CYCLES a load). */
+/* PSX2.EXE (the game): Psy-Q libgte. Every routine runs the original instructions in order,
+ * each charging its cycles (one an instruction, NC_LOAD_CYCLES a load or lwc2, two a branch or
+ * jump with its delay slot) and polling where the interpreter does, so it runs at any budget. */
 
 #include "decomp/psx2_gte.h"
 #include "decomp/gte_patch.h"
@@ -35,23 +34,53 @@ static inline u32 sra(u32 value, unsigned shift) {
     return (u32)((s32)value >> shift);
 }
 
-/* Charge a leaf's cost once the budget check has ruled out any poll. */
-static inline bool leaf_done(CPUState *c, int cost) {
-    c->budget -= cost;
-    return true;
+/* --- single COP2 and multiply instructions ----------------------------------------------- */
+
+static inline void ctc2(CPUState *c, unsigned reg, int gte) {
+    gte_write_ctrl(c, gte, R(reg));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void cfc2(CPUState *c, unsigned reg, int gte) {
+    R(reg) = gte_read_ctrl(c, gte);
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void mtc2(CPUState *c, unsigned reg, int gte) {
+    gte_write_data(c, gte, R(reg));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void mfc2(CPUState *c, unsigned reg, int gte) {
+    R(reg) = gte_read_data(c, gte);
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void lwc2(CPUState *c, int gte, u32 address) {
+    gte_write_data(c, gte, MEM_R32(address));
+    NC_POLL(c, NC_LOAD_CYCLES);
+}
+static inline void swc2(CPUState *c, int gte, u32 address) {
+    MEM_W32(address, gte_read_data(c, gte));
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void cop2(CPUState *c, u32 command) {
+    gte_command(c, command);
+    NC_POLL(c, NC_INSN_CYCLES);
+}
+static inline void multu(CPUState *c, unsigned a, unsigned b) {
+    nc_multu(c, R(a), R(b));
+    NC_POLL(c, NC_INSN_CYCLES);
 }
 
 /* --- matrix and vector registers --------------------------------------------------------- */
 
 /* Five words from a0 into five consecutive GTE control registers (SetRotMatrix and friends). */
 static bool load_matrix(CPUState *c, int first) {
-    if (c->budget <= 22)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 5; i++)
-        R(8 + i) = MEM_R32(R(4) + 4 * i);
+        load_word(c, 8 + i, R(4) + 4 * i);
     for (unsigned i = 0; i < 5; i++)
-        gte_write_ctrl(c, first + (int)i, R(8 + i));
-    return leaf_done(c, 5 * NC_LOAD_CYCLES + 5 + 2);
+        ctc2(c, 8 + i, first + (int)i);
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_set_rot_matrix(CPUState *c) {
@@ -67,502 +96,566 @@ bool nc_psx2_set_color_matrix(CPUState *c) {
 }
 
 bool nc_psx2_set_trans_matrix(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(4) + 0x14 + 4 * i);
+        load_word(c, 8 + i, R(4) + 0x14 + 4 * i);
     for (unsigned i = 0; i < 3; i++)
-        gte_write_ctrl(c, 5 + (int)i, R(8 + i));
-    return leaf_done(c, 14);
+        ctc2(c, 8 + i, 5 + (int)i);
+    guest_return(c);
+    return true;
 }
 
 /* SetFarColor(r, g, b): the far color in 12.4 fixed point. */
 bool nc_psx2_set_far_color(CPUState *c) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 3; i++)
-        R(4 + i) <<= 4;
+        set_reg(c, 4 + i, R(4 + i) << 4);
     for (unsigned i = 0; i < 3; i++)
-        gte_write_ctrl(c, 21 + (int)i, R(4 + i));
-    return leaf_done(c, 8);
+        ctc2(c, 4 + i, 21 + (int)i);
+    guest_return(c);
+    return true;
 }
 
 /* TransMatrix(m, v): copy the translation vector into the matrix; returns m. */
 bool nc_psx2_trans_matrix(CPUState *c) {
-    if (c->budget <= 15)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(5) + 4 * i);
+        load_word(c, 8 + i, R(5) + 4 * i);
     for (unsigned i = 0; i < 3; i++)
-        MEM_W32(R(4) + 0x14 + 4 * i, R(8 + i));
-    R(2) = R(4);
-    return leaf_done(c, 15);
+        store_word(c, R(4) + 0x14 + 4 * i, R(8 + i));
+    set_reg(c, 2, R(4));
+    guest_return(c);
+    return true;
 }
 
 /* ApplyMatrix(m, v, r): r = m * v (no translation); returns r. */
 bool nc_psx2_apply_matrix(CPUState *c) {
-    if (c->budget <= 34)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 5; i++)
-        R(8 + i) = MEM_R32(R(4) + 4 * i);
+        load_word(c, 8 + i, R(4) + 4 * i);
     for (unsigned i = 0; i < 5; i++)
-        gte_write_ctrl(c, (int)i, R(8 + i));
-    gte_write_data(c, 0, MEM_R32(R(5)));
-    gte_write_data(c, 1, MEM_R32(R(5) + 4));
-    gte_command(c, GTE_MVMVA_RT_V0_NO_TR);
+        ctc2(c, 8 + i, (int)i);
+    lwc2(c, 0, R(5));
+    lwc2(c, 1, R(5) + 4);
+    guest_nop(c);
+    cop2(c, GTE_MVMVA_RT_V0_NO_TR);
     for (unsigned i = 0; i < 3; i++)
-        MEM_W32(R(6) + 4 * i, gte_read_data(c, 25 + (int)i));
-    R(2) = R(6);
-    return leaf_done(c, 34);
+        swc2(c, 25 + (int)i, R(6) + 4 * i);
+    set_reg(c, 2, R(6));
+    guest_return(c);
+    return true;
 }
 
 /* MulMatrix0(m0, m1, m2): m2 = m0 * m1, one column of m1 at a time; returns m2. */
 bool nc_psx2_mul_matrix0(CPUState *c) {
-    if (c->budget <= 95)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 5; i++)
-        R(8 + i) = MEM_R32(R(4) + 4 * i);
+        load_word(c, 8 + i, R(4) + 4 * i);
     for (unsigned i = 0; i < 5; i++)
-        gte_write_ctrl(c, (int)i, R(8 + i));
-    const u32 m1 = R(5);
+        ctc2(c, 8 + i, (int)i);
     /* Column 0. */
-    R(8) = MEM_R16(m1);
-    R(9) = MEM_R32(m1 + 4);
-    R(10) = MEM_R32(m1 + 0xc);
-    R(1) = 0xffff0000;
-    R(9) &= R(1);
-    R(8) |= R(9);
-    gte_write_data(c, 0, R(8));
-    gte_write_data(c, 1, R(10));
-    gte_command(c, GTE_MVMVA_RT_V0_NO_TR);
+    load_half(c, 8, R(5));
+    load_word(c, 9, R(5) + 4);
+    load_word(c, 10, R(5) + 0xc);
+    set_reg(c, 1, 0xffff0000);
+    set_reg(c, 9, R(9) & R(1));
+    set_reg(c, 8, R(8) | R(9));
+    mtc2(c, 8, 0);
+    mtc2(c, 10, 1);
+    guest_nop(c);
+    cop2(c, GTE_MVMVA_RT_V0_NO_TR);
     /* Column 1. */
-    R(8) = MEM_R16(m1 + 2);
-    R(9) = MEM_R32(m1 + 8);
-    R(10) = (u32)(s32)(s16)MEM_R16(m1 + 0xe);
-    R(9) <<= 16;
-    R(8) |= R(9);
-    R(11) = gte_read_data(c, 9);
-    R(12) = gte_read_data(c, 10);
-    R(13) = gte_read_data(c, 11);
-    gte_write_data(c, 0, R(8));
-    gte_write_data(c, 1, R(10));
-    gte_command(c, GTE_MVMVA_RT_V0_NO_TR);
+    load_half(c, 8, R(5) + 2);
+    load_word(c, 9, R(5) + 8);
+    load_signed_half(c, 10, R(5) + 0xe);
+    set_reg(c, 9, R(9) << 16);
+    set_reg(c, 8, R(8) | R(9));
+    mfc2(c, 11, 9);
+    mfc2(c, 12, 10);
+    mfc2(c, 13, 11);
+    mtc2(c, 8, 0);
+    mtc2(c, 10, 1);
+    guest_nop(c);
+    cop2(c, GTE_MVMVA_RT_V0_NO_TR);
     /* Column 2. */
-    R(8) = MEM_R16(m1 + 4);
-    R(9) = MEM_R32(m1 + 8);
-    R(10) = MEM_R32(m1 + 0x10);
-    R(1) = 0xffff0000;
-    R(9) &= R(1);
-    R(8) |= R(9);
-    R(14) = gte_read_data(c, 9);
-    R(15) = gte_read_data(c, 10);
-    R(24) = gte_read_data(c, 11);
-    gte_write_data(c, 0, R(8));
-    gte_write_data(c, 1, R(10));
-    gte_command(c, GTE_MVMVA_RT_V0_NO_TR);
+    load_half(c, 8, R(5) + 4);
+    load_word(c, 9, R(5) + 8);
+    load_word(c, 10, R(5) + 0x10);
+    set_reg(c, 1, 0xffff0000);
+    set_reg(c, 9, R(9) & R(1));
+    set_reg(c, 8, R(8) | R(9));
+    mfc2(c, 14, 9);
+    mfc2(c, 15, 10);
+    mfc2(c, 24, 11);
+    mtc2(c, 8, 0);
+    mtc2(c, 10, 1);
+    guest_nop(c);
+    cop2(c, GTE_MVMVA_RT_V0_NO_TR);
     /* Pack the 3x3 result. */
-    const u32 m2 = R(6);
-    R(11) &= 0xffff;
-    R(14) = R(14) << 16 | R(11);
-    MEM_W32(m2, R(14));
-    R(13) &= 0xffff;
-    R(24) = R(24) << 16 | R(13);
-    MEM_W32(m2 + 0xc, R(24));
-    R(8) = gte_read_data(c, 9);
-    R(9) = gte_read_data(c, 10);
-    R(8) &= 0xffff;
-    R(12) <<= 16;
-    R(8) |= R(12);
-    MEM_W32(m2 + 4, R(8));
-    R(15) &= 0xffff;
-    R(9) = R(9) << 16 | R(15);
-    MEM_W32(m2 + 8, R(9));
-    MEM_W32(m2 + 0x10, gte_read_data(c, 11));
-    R(2) = m2;
-    return leaf_done(c, 95);
+    set_reg(c, 11, R(11) & 0xffff);
+    set_reg(c, 14, R(14) << 16);
+    set_reg(c, 14, R(14) | R(11));
+    store_word(c, R(6), R(14));
+    set_reg(c, 13, R(13) & 0xffff);
+    set_reg(c, 24, R(24) << 16);
+    set_reg(c, 24, R(24) | R(13));
+    store_word(c, R(6) + 0xc, R(24));
+    mfc2(c, 8, 9);
+    mfc2(c, 9, 10);
+    set_reg(c, 8, R(8) & 0xffff);
+    set_reg(c, 12, R(12) << 16);
+    set_reg(c, 8, R(8) | R(12));
+    store_word(c, R(6) + 4, R(8));
+    set_reg(c, 15, R(15) & 0xffff);
+    set_reg(c, 9, R(9) << 16);
+    set_reg(c, 9, R(9) | R(15));
+    store_word(c, R(6) + 8, R(9));
+    swc2(c, 11, R(6) + 0x10);
+    set_reg(c, 2, R(6));
+    guest_return(c);
+    return true;
 }
 
 /* ScaleMatrixL(m, v): scale each column of m by v (4.12 fixed point); returns m. */
+
+/* t1 = the low element of t0 sign-extended, times `scale` (andi, sll, sra, multu). */
+static void scale_low(CPUState *c, unsigned scale) {
+    set_reg(c, 9, R(8) & 0xffff);
+    set_reg(c, 9, R(9) << 16);
+    set_reg(c, 9, sra(R(9), 16));
+    multu(c, 9, scale);
+}
+
+/* t1 = the scaled low element; then the high element (in t2) times `scale`, packed with it
+ * into the word at m + offset. */
+static void scale_pack(CPUState *c, unsigned scale, u32 offset) {
+    set_reg(c, 9, c->lo);
+    set_reg(c, 9, sra(R(9), 12));
+    set_reg(c, 9, R(9) & 0xffff);
+    multu(c, 10, scale);
+    set_reg(c, 10, c->lo);
+    set_reg(c, 10, sra(R(10), 12));
+    set_reg(c, 10, R(10) << 16);
+    set_reg(c, 9, R(9) | R(10));
+    store_word(c, R(4) + offset, R(9));
+}
+
 bool nc_psx2_scale_matrix_l(CPUState *c) {
-    if (c->budget <= 89)
+    if (c->budget <= 0)
         return false;
-    const u32 m = R(4), v = R(5);
-    /* One halfword pair of m: t1 = low element * scale, t2 = high element * scale. */
-    R(8) = MEM_R32(m);
-    R(11) = MEM_R32(v);
-    R(9) = sra((R(8) & 0xffff) << 16, 16);
-    nc_multu(c, R(9), R(11));
-    R(10) = sra(R(8), 16);
-    R(12) = MEM_R32(v + 4);
-    R(13) = MEM_R32(v + 8);
-    R(8) = MEM_R32(m + 4);
-    R(2) = m;
-    R(9) = sra(c->lo, 12) & 0xffff;
-    nc_multu(c, R(10), R(11));
-    R(10) = sra(c->lo, 12) << 16;
-    R(9) |= R(10);
-    MEM_W32(m, R(9));
+    load_word(c, 8, R(4));
+    load_word(c, 11, R(5));
+    scale_low(c, 11);
+    set_reg(c, 10, sra(R(8), 16));
+    load_word(c, 12, R(5) + 4);
+    load_word(c, 13, R(5) + 8);
+    load_word(c, 8, R(4) + 4);
+    set_reg(c, 2, R(4));
+    scale_pack(c, 11, 0);
     /* Words 1-3: element pairs scaled by (v0, v1), (v1, v1), (v2, v2). */
     static const struct {
         u8 low, high, offset;
     } pairs[] = {{11, 12, 4}, {12, 12, 8}, {13, 13, 0xc}};
     for (unsigned i = 0; i < 3; i++) {
-        R(9) = sra((R(8) & 0xffff) << 16, 16);
-        nc_multu(c, R(9), R(pairs[i].low));
-        R(10) = sra(R(8), 16);
-        R(8) = MEM_R32(m + pairs[i].offset + 4);
-        R(9) = sra(c->lo, 12) & 0xffff;
-        nc_multu(c, R(10), R(pairs[i].high));
-        R(10) = sra(c->lo, 12) << 16;
-        R(9) |= R(10);
-        MEM_W32(m + pairs[i].offset, R(9));
+        scale_low(c, pairs[i].low);
+        set_reg(c, 10, sra(R(8), 16));
+        load_word(c, 8, R(4) + pairs[i].offset + 4);
+        scale_pack(c, pairs[i].high, pairs[i].offset);
     }
     /* The last element, scaled by v2. */
-    R(9) = sra((R(8) & 0xffff) << 16, 16);
-    nc_multu(c, R(9), R(13));
-    R(9) = sra(c->lo, 12);
-    MEM_W32(m + 0x10, R(9));
-    return leaf_done(c, 89);
+    scale_low(c, 13);
+    set_reg(c, 9, c->lo);
+    set_reg(c, 9, sra(R(9), 12));
+    MEM_W32(R(4) + 0x10, R(9)); /* the return's delay slot */
+    guest_return(c);
+    return true;
 }
 
 /* TransposeMatrix(m0, m1): m1 = the transpose of m0's 3x3 part; returns m1. */
 bool nc_psx2_transpose_matrix(CPUState *c) {
-    if (c->budget <= 38)
+    if (c->budget <= 0)
         return false;
-    const u32 m0 = R(4), m1 = R(5);
     /* (source offset, register) in load order; each store follows the next load. */
     static const u8 order[9] = {0x0, 0x6, 0xc, 0x2, 0x8, 0xe, 0x4, 0xa, 0x10};
     static const u8 regs[9] = {9, 10, 9, 11, 10, 9, 11, 10, 9};
-    R(2) = m1;
     for (unsigned i = 0; i < 9; i++) {
-        R(regs[i]) = (u32)(s32)(s16)MEM_R16(m0 + order[i]);
-        if (i == 0)
-            MEM_W16(m1, (u16)R(9));
-        else if (i >= 2)
-            MEM_W16(m1 + 2 * (i - 1), (u16)R(regs[i - 1]));
+        load_signed_half(c, regs[i], R(4) + order[i]);
+        if (i == 0) {
+            set_reg(c, 2, R(5));
+            store_half(c, R(5), R(9));
+        } else if (i >= 2) {
+            store_half(c, R(5) + 2 * (i - 1), R(regs[i - 1]));
+        }
     }
-    MEM_W16(m1 + 0x10, (u16)R(9));
-    return leaf_done(c, 38);
+    MEM_W16(R(5) + 0x10, (u16)R(9)); /* the return's delay slot */
+    guest_return(c);
+    return true;
 }
 
 /* --- RotMatrix --------------------------------------------------------------------------- */
 
-/* The rcossin_tbl entry for the angle in t7, as RotMatrix looks it up: the packed sin (low)
- * and cos (high) halves, left in t9. `negative` reports the sign of the angle and `cost`
- * accumulates the instructions. */
-static u32 rcossin_entry(CPUState *c, bool *negative, int *cost) {
-    *negative = (s32)R(15) < 0;
-    R(25) = R(15) & 0xfff; /* bgez delay slot */
-    *cost += 2;
-    if (*negative) {
-        R(15) = (u32) - (s32)R(15);
-        R(15) &= 0xfff;
-        R(24) = R(15) << 2;
-        *cost += 3 + 1;
+/* t9 = the rcossin_tbl entry at index reg: the packed sin (low) and cos (high) halves. */
+static void rcossin_load(CPUState *c, unsigned reg) {
+    set_reg(c, 24, R(reg) << 2);
+    set_reg(c, 25, guest_hi(RCOSSIN_TABLE));
+    set_reg(c, 25, R(25) + R(24));
+    load_word(c, 25, R(25) + (u32)(s32)(s16)(RCOSSIN_TABLE & 0xffff));
+    guest_nop(c);
+}
+
+/* bgez t7 (andi t9, t7, 0xfff in its delay slot) and the negative path's negu t7 and second
+ * bgez (andi t7, t7, 0xfff), which reaches the next instruction either way. */
+static bool angle_is_negative(CPUState *c) {
+    const bool positive = (s32)R(15) >= 0;
+    R(25) = R(15) & 0xfff;
+    return !guest_branch(c, positive);
+}
+
+static void negate_angle(CPUState *c) {
+    set_reg(c, 15, -R(15));
+    R(15) &= 0xfff;
+    guest_branch(c, true);
+}
+
+/* The table entry's sin, negated for a negative angle, into sin_reg (by way of tmp) and its
+ * cos into cos_reg; a negative angle also stores the negation in neg_reg instead. Each path
+ * ends where the original's does: the negative one by a jump with the cos in its delay slot. */
+static void angle_entry(CPUState *c, bool negative, unsigned sin_reg, unsigned neg_reg,
+                        unsigned cos_reg) {
+    if (negative) {
+        negate_angle(c);
+        rcossin_load(c, 15);
+        set_reg(c, sin_reg, R(25) << 16);
+        set_reg(c, sin_reg, sra(R(sin_reg), 16));
+        set_reg(c, neg_reg, -R(sin_reg));
+        R(cos_reg) = sra(R(25), 16);
+        guest_branch(c, true);
     } else {
-        R(24) = R(25) << 2;
-        *cost += 1;
+        rcossin_load(c, 25);
     }
-    R(25) = 0x80090000 + R(24);
-    R(25) = MEM_R32(R(25) + (u32)(s32)(s16)(RCOSSIN_TABLE & 0xffff));
-    *cost += 2 + NC_LOAD_CYCLES + 1;
-    return R(25);
 }
 
 bool nc_psx2_rot_matrix(CPUState *c) {
-    if (c->budget <= 147)
+    if (c->budget <= 0)
         return false;
-    int k = 0;
-    const u32 r = R(4), m = R(5);
-    bool negative;
     /* X: t3 = sin, t0 = cos. */
-    R(15) = (u32)(s32)(s16)MEM_R16(r);
-    R(2) = m;
-    k += NC_LOAD_CYCLES + 1;
-    u32 e = rcossin_entry(c, &negative, &k);
-    R(24) = e << 16;
-    if (negative) {
-        R(24) = sra(R(24), 16);
-        R(11) = (u32) - (s32)R(24);
-        k += 5; /* sll, sra, negu, j, sra */
-    } else {
-        R(11) = sra(R(24), 16);
-        k += 3;
+    load_signed_half(c, 15, R(4));
+    set_reg(c, 2, R(5));
+    bool negative = angle_is_negative(c);
+    angle_entry(c, negative, 24, 11, 8);
+    if (!negative) {
+        set_reg(c, 24, R(25) << 16);
+        set_reg(c, 11, sra(R(24), 16));
+        set_reg(c, 8, sra(R(25), 16));
     }
-    R(8) = sra(e, 16);
     /* Y: t6 = sin, t4 = -sin, t1 = cos. */
-    R(15) = (u32)(s32)(s16)MEM_R16(r + 2);
-    k += NC_LOAD_CYCLES + 1;
-    e = rcossin_entry(c, &negative, &k);
-    if (negative) {
-        R(12) = sra(e << 16, 16);
-        R(14) = (u32) - (s32)R(12);
-    } else {
-        R(14) = sra(e << 16, 16);
-        R(12) = (u32) - (s32)R(14);
+    load_signed_half(c, 15, R(4) + 2);
+    guest_nop(c);
+    negative = angle_is_negative(c);
+    angle_entry(c, negative, 12, 14, 9);
+    if (!negative) {
+        set_reg(c, 14, R(25) << 16);
+        set_reg(c, 14, sra(R(14), 16));
+        set_reg(c, 12, -R(14));
+        set_reg(c, 9, sra(R(25), 16));
     }
-    R(9) = sra(e, 16);
-    k += negative ? 5 : 4;
-    /* Z, interleaved with the first products. */
-    nc_multu(c, R(9), R(11));
-    R(15) = (u32)(s32)(s16)MEM_R16(r + 4);
-    MEM_W16(m + 4, (u16)R(14));
-    R(24) = c->lo;
-    R(25) = (u32) - (s32)R(24);
-    R(14) = sra(R(25), 12);
-    nc_multu(c, R(9), R(8));
-    MEM_W16(m + 0xa, (u16)R(14));
-    k += 7 + NC_LOAD_CYCLES;
-    negative = (s32)R(15) < 0;
-    R(25) = R(15) & 0xfff;
-    k += 2;
-    if (negative) {
-        R(24) = c->lo;
-        R(14) = sra(R(24), 12);
-        MEM_W16(m + 0x10, (u16)R(14));
-        R(15) = (u32) - (s32)R(15);
-        R(15) &= 0xfff;
-        R(24) = R(15) << 2;
-        R(25) = 0x80090000 + R(24);
-        R(25) = MEM_R32(R(25) + (u32)(s32)(s16)(RCOSSIN_TABLE & 0xffff));
-        R(24) = R(25) << 16;
-        R(24) = sra(R(24), 16);
-        R(13) = (u32) - (s32)R(24);
-        R(10) = sra(R(25), 16);
-        k += 6 + 3 + NC_LOAD_CYCLES + 1 + 5;
-    } else {
-        R(15) = c->lo;
-        R(14) = sra(R(15), 12);
-        MEM_W16(m + 0x10, (u16)R(14));
-        R(24) = R(25) << 2;
-        R(25) = 0x80090000 + R(24);
-        R(25) = MEM_R32(R(25) + (u32)(s32)(s16)(RCOSSIN_TABLE & 0xffff));
-        R(24) = R(25) << 16;
-        R(13) = sra(R(24), 16);
-        R(10) = sra(R(25), 16);
-        k += 6 + NC_LOAD_CYCLES + 1 + 3;
+    /* Z, interleaved with the first products: t5 = sin, t2 = cos. */
+    multu(c, 9, 11);
+    load_signed_half(c, 15, R(4) + 4);
+    store_half(c, R(5) + 4, R(14));
+    set_reg(c, 24, c->lo);
+    set_reg(c, 25, -R(24));
+    set_reg(c, 14, sra(R(25), 12));
+    multu(c, 9, 8);
+    store_half(c, R(5) + 0xa, R(14));
+    negative = angle_is_negative(c);
+    set_reg(c, negative ? 24 : 15, c->lo);
+    set_reg(c, 14, sra(R(negative ? 24 : 15), 12));
+    store_half(c, R(5) + 0x10, R(14));
+    angle_entry(c, negative, 24, 13, 10);
+    if (!negative) {
+        set_reg(c, 24, R(25) << 16);
+        set_reg(c, 13, sra(R(24), 16));
+        set_reg(c, 10, sra(R(25), 16));
     }
-    /* t2 = cos z, t5 = sin z; the remaining elements. */
-    nc_multu(c, R(10), R(9));
-    R(15) = c->lo;
-    R(14) = sra(R(15), 12);
-    MEM_W16(m, (u16)R(14));
-    nc_multu(c, R(13), R(9));
-    R(15) = c->lo;
-    R(14) = (u32) - (s32)R(15);
-    R(15) = sra(R(14), 12);
-    nc_multu(c, R(10), R(12));
-    MEM_W16(m + 2, (u16)R(15));
-    R(15) = c->lo;
-    R(24) = sra(R(15), 12);
-    nc_multu(c, R(24), R(11));
-    R(15) = c->lo;
-    R(14) = sra(R(15), 12);
-    nc_multu(c, R(13), R(8));
-    R(15) = c->lo;
-    R(25) = sra(R(15), 12);
-    R(15) = R(25) - R(14);
-    nc_multu(c, R(24), R(8));
-    MEM_W16(m + 6, (u16)R(15));
-    R(14) = c->lo;
-    R(15) = sra(R(14), 12);
-    nc_multu(c, R(13), R(11));
-    R(14) = c->lo;
-    R(25) = sra(R(14), 12);
-    R(14) = R(25) + R(15);
-    nc_multu(c, R(13), R(12));
-    MEM_W16(m + 0xc, (u16)R(14));
-    R(15) = c->lo;
-    R(24) = sra(R(15), 12);
-    nc_multu(c, R(24), R(11));
-    R(15) = c->lo;
-    R(14) = sra(R(15), 12);
-    nc_multu(c, R(10), R(8));
-    R(15) = c->lo;
-    R(25) = sra(R(15), 12);
-    R(15) = R(25) + R(14);
-    nc_multu(c, R(24), R(8));
-    MEM_W16(m + 8, (u16)R(15));
-    R(14) = c->lo;
-    R(15) = sra(R(14), 12);
-    nc_multu(c, R(10), R(11));
-    R(14) = c->lo;
-    R(25) = sra(R(14), 12);
-    R(14) = R(25) - R(15);
-    MEM_W16(m + 0xe, (u16)R(14));
-    k += 75; /* 8007A900 through the return */
-    return leaf_done(c, k);
+    /* The remaining elements. */
+    multu(c, 10, 9);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 14, sra(R(15), 12));
+    store_half(c, R(5), R(14));
+    multu(c, 13, 9);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 14, -R(15));
+    set_reg(c, 15, sra(R(14), 12));
+    multu(c, 10, 12);
+    store_half(c, R(5) + 2, R(15));
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 24, sra(R(15), 12));
+    guest_nop(c);
+    /* (t8 * a, t5 * b) summed or subtracted into m + offset, with the t8 product's partner
+     * starting the next pair. */
+    multu(c, 24, 11);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 14, sra(R(15), 12));
+    guest_nop(c);
+    multu(c, 13, 8);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 25, sra(R(15), 12));
+    set_reg(c, 15, R(25) - R(14));
+    multu(c, 24, 8);
+    store_half(c, R(5) + 6, R(15));
+    guest_nop(c);
+    set_reg(c, 14, c->lo);
+    set_reg(c, 15, sra(R(14), 12));
+    guest_nop(c);
+    multu(c, 13, 11);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 14, c->lo);
+    set_reg(c, 25, sra(R(14), 12));
+    set_reg(c, 14, R(25) + R(15));
+    multu(c, 13, 12);
+    store_half(c, R(5) + 0xc, R(14));
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 24, sra(R(15), 12));
+    guest_nop(c);
+    multu(c, 24, 11);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 14, sra(R(15), 12));
+    guest_nop(c);
+    multu(c, 10, 8);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 15, c->lo);
+    set_reg(c, 25, sra(R(15), 12));
+    set_reg(c, 15, R(25) + R(14));
+    multu(c, 24, 8);
+    store_half(c, R(5) + 8, R(15));
+    guest_nop(c);
+    set_reg(c, 14, c->lo);
+    set_reg(c, 15, sra(R(14), 12));
+    guest_nop(c);
+    multu(c, 10, 11);
+    guest_nop(c);
+    guest_nop(c);
+    set_reg(c, 14, c->lo);
+    set_reg(c, 25, sra(R(14), 12));
+    set_reg(c, 14, R(25) - R(15));
+    store_half(c, R(5) + 0xe, R(14));
+    guest_return(c);
+    return true;
 }
 
 /* --- perspective and clipping ------------------------------------------------------------ */
 
-/* RotTransPers(v, sxy, p, flag): returns OTZ (SZ3 / 4). */
-bool nc_psx2_rot_trans_pers(CPUState *c) {
-    if (c->budget <= 15)
-        return false;
-    gte_write_data(c, 0, MEM_R32(R(4)));
-    gte_write_data(c, 1, MEM_R32(R(4) + 4));
-    gte_command(c, GTE_RTPS);
-    MEM_W32(R(5), gte_read_data(c, 14));
-    MEM_W32(R(6), gte_read_data(c, 8));
-    R(3) = gte_read_ctrl(c, 31);
-    R(2) = gte_read_data(c, 19);
-    MEM_W32(R(7), R(3));
-    R(2) = sra(R(2), 2);
-    return leaf_done(c, 15);
-}
-
 /* Load three vectors and run rtpt (RotTransPers3, RotTransPers4, RotAverageNclip3/4). */
 static void transform_three(CPUState *c) {
     for (unsigned i = 0; i < 3; i++) {
-        gte_write_data(c, 2 * (int)i, MEM_R32(R(4 + i)));
-        gte_write_data(c, 2 * (int)i + 1, MEM_R32(R(4 + i) + 4));
+        lwc2(c, 2 * (int)i, R(4 + i));
+        lwc2(c, 2 * (int)i + 1, R(4 + i) + 4);
     }
-    gte_command(c, GTE_RTPT);
+    guest_nop(c);
+    cop2(c, GTE_RTPT);
+}
+
+/* RotTransPers(v, sxy, p, flag): returns OTZ (SZ3 / 4). */
+bool nc_psx2_rot_trans_pers(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    lwc2(c, 0, R(4));
+    lwc2(c, 1, R(4) + 4);
+    guest_nop(c);
+    cop2(c, GTE_RTPS);
+    swc2(c, 14, R(5));
+    swc2(c, 8, R(6));
+    cfc2(c, 3, 31);
+    mfc2(c, 2, 19);
+    store_word(c, R(7), R(3));
+    R(2) = sra(R(2), 2); /* the return's delay slot */
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_rot_trans_pers3(CPUState *c) {
-    if (c->budget <= 41)
+    if (c->budget <= 0)
         return false;
     transform_three(c);
     for (unsigned i = 0; i < 4; i++)
-        R(8 + i) = MEM_R32(R(29) + 0x10 + 4 * i);
-    MEM_W32(R(7), gte_read_data(c, 12));
-    MEM_W32(R(8), gte_read_data(c, 13));
-    MEM_W32(R(9), gte_read_data(c, 14));
-    MEM_W32(R(10), gte_read_data(c, 8));
-    R(3) = gte_read_ctrl(c, 31);
-    R(2) = gte_read_data(c, 19);
-    MEM_W32(R(11), R(3));
+        load_word(c, 8 + i, R(29) + 0x10 + 4 * i);
+    swc2(c, 12, R(7));
+    swc2(c, 13, R(8));
+    swc2(c, 14, R(9));
+    swc2(c, 8, R(10));
+    cfc2(c, 3, 31);
+    mfc2(c, 2, 19);
+    store_word(c, R(11), R(3));
     R(2) = sra(R(2), 2);
-    return leaf_done(c, 41);
+    guest_return(c);
+    return true;
 }
 
 /* RotTrans(v0, v1, flag): v1 = rotation * v0 + translation. */
 bool nc_psx2_rot_trans(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-    gte_write_data(c, 0, MEM_R32(R(4)));
-    gte_write_data(c, 1, MEM_R32(R(4) + 4));
-    gte_command(c, GTE_MVMVA_RT_V0);
+    lwc2(c, 0, R(4));
+    lwc2(c, 1, R(4) + 4);
+    guest_nop(c);
+    cop2(c, GTE_MVMVA_RT_V0);
     for (unsigned i = 0; i < 3; i++)
-        MEM_W32(R(5) + 4 * i, gte_read_data(c, 25 + (int)i));
-    R(2) = gte_read_ctrl(c, 31);
-    MEM_W32(R(6), R(2));
-    return leaf_done(c, 14);
+        swc2(c, 25 + (int)i, R(5) + 4 * i);
+    cfc2(c, 2, 31);
+    MEM_W32(R(6), R(2)); /* the return's delay slot */
+    guest_return(c);
+    return true;
 }
 
 /* NormalClip(sxy0, sxy1, sxy2): the outer product of the three screen points. */
 bool nc_psx2_normal_clip(CPUState *c) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    gte_write_data(c, 12, R(4));
-    gte_write_data(c, 14, R(6));
-    gte_write_data(c, 13, R(5));
-    gte_command(c, GTE_NCLIP);
-    R(2) = gte_read_data(c, 24);
-    return leaf_done(c, 9);
+    mtc2(c, 4, 12);
+    mtc2(c, 6, 14);
+    mtc2(c, 5, 13);
+    guest_nop(c);
+    guest_nop(c);
+    cop2(c, GTE_NCLIP);
+    mfc2(c, 2, 24);
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_rot_trans_pers4(CPUState *c) {
-    if (c->budget <= 58)
+    if (c->budget <= 0)
         return false;
     transform_three(c);
     for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(29) + 0x10 + 4 * i);
-    MEM_W32(R(8), gte_read_data(c, 12));
-    MEM_W32(R(9), gte_read_data(c, 13));
-    MEM_W32(R(10), gte_read_data(c, 14));
-    R(3) = gte_read_ctrl(c, 31);
-    gte_write_data(c, 0, MEM_R32(R(7)));
-    gte_write_data(c, 1, MEM_R32(R(7) + 4));
-    gte_command(c, GTE_RTPS);
+        load_word(c, 8 + i, R(29) + 0x10 + 4 * i);
+    swc2(c, 12, R(8));
+    swc2(c, 13, R(9));
+    swc2(c, 14, R(10));
+    cfc2(c, 3, 31);
+    lwc2(c, 0, R(7));
+    lwc2(c, 1, R(7) + 4);
+    guest_nop(c);
+    cop2(c, GTE_RTPS);
     for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(29) + 0x1c + 4 * i);
-    MEM_W32(R(8), gte_read_data(c, 14));
-    MEM_W32(R(9), gte_read_data(c, 8));
-    R(8) = gte_read_ctrl(c, 31);
-    R(2) = gte_read_data(c, 19);
-    R(8) |= R(3);
-    MEM_W32(R(10), R(8));
+        load_word(c, 8 + i, R(29) + 0x1c + 4 * i);
+    swc2(c, 14, R(8));
+    swc2(c, 8, R(9));
+    cfc2(c, 8, 31);
+    mfc2(c, 2, 19);
+    set_reg(c, 8, R(8) | R(3));
+    store_word(c, R(10), R(8));
     R(2) = sra(R(2), 2);
-    return leaf_done(c, 58);
+    guest_return(c);
+    return true;
+}
+
+/* The flag (read into flag_reg) stored through the stack argument at flag_offset, then the
+ * outer product; v0 is it, and the next three stack arguments are in t0-t2. Returns whether
+ * the face is front-facing; a culled face has already returned. */
+static bool average_nclip_front(CPUState *c, unsigned flag_reg, u32 flag_offset) {
+    transform_three(c);
+    load_word(c, 8, R(29) + flag_offset);
+    cfc2(c, flag_reg, 31);
+    guest_nop(c);
+    store_word(c, R(8), R(flag_reg));
+    cop2(c, GTE_NCLIP);
+    for (unsigned i = 0; i < 3; i++)
+        load_word(c, 8 + i, R(29) + 0x10 + 4 * i);
+    mfc2(c, 2, 24);
+    guest_nop(c);
+    if (guest_branch(c, (s32)R(2) > 0))
+        return true;
+    guest_branch(c, true);
+    guest_return(c);
+    return false;
 }
 
 /* RotAverageNclip3(v0, v1, v2, sxy0, sxy1, sxy2, p, otz, flag): the outer product; when the
  * face is front-facing, also the screen points, depth cue and average Z. */
 bool nc_psx2_rot_average_nclip3(CPUState *c) {
-    if (c->budget <= 54)
+    if (c->budget <= 0)
         return false;
-    transform_three(c);
-    R(8) = MEM_R32(R(29) + 0x20);
-    R(9) = gte_read_ctrl(c, 31);
-    MEM_W32(R(8), R(9));
-    gte_command(c, GTE_NCLIP);
-    for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(29) + 0x10 + 4 * i);
-    R(2) = gte_read_data(c, 24);
-    if ((s32)R(2) <= 0)
-        return leaf_done(c, 44);
-    MEM_W32(R(7), gte_read_data(c, 12));
-    MEM_W32(R(8), gte_read_data(c, 13));
-    MEM_W32(R(9), gte_read_data(c, 14));
-    MEM_W32(R(10), gte_read_data(c, 8));
-    gte_command(c, GTE_AVSZ3);
-    R(9) = MEM_R32(R(29) + 0x1c);
-    R(8) = gte_read_data(c, 7);
-    MEM_W32(R(9), R(8));
-    return leaf_done(c, 54);
+    if (!average_nclip_front(c, 9, 0x20))
+        return true;
+    swc2(c, 12, R(7));
+    swc2(c, 13, R(8));
+    swc2(c, 14, R(9));
+    swc2(c, 8, R(10));
+    guest_nop(c);
+    cop2(c, GTE_AVSZ3);
+    load_word(c, 9, R(29) + 0x1c);
+    mfc2(c, 8, 7);
+    guest_nop(c);
+    store_word(c, R(9), R(8));
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_rot_average_nclip4(CPUState *c) {
-    if (c->budget <= 74)
+    if (c->budget <= 0)
         return false;
-    transform_three(c);
-    R(8) = MEM_R32(R(29) + 0x28);
-    R(3) = gte_read_ctrl(c, 31);
-    MEM_W32(R(8), R(3));
-    gte_command(c, GTE_NCLIP);
-    for (unsigned i = 0; i < 3; i++)
-        R(8 + i) = MEM_R32(R(29) + 0x10 + 4 * i);
-    R(2) = gte_read_data(c, 24);
-    if ((s32)R(2) <= 0)
-        return leaf_done(c, 44);
-    MEM_W32(R(8), gte_read_data(c, 12));
-    MEM_W32(R(9), gte_read_data(c, 13));
-    MEM_W32(R(10), gte_read_data(c, 14));
-    gte_write_data(c, 0, MEM_R32(R(7)));
-    gte_write_data(c, 1, MEM_R32(R(7) + 4));
-    gte_command(c, GTE_RTPS);
-    R(8) = MEM_R32(R(29) + 0x1c);
-    R(9) = MEM_R32(R(29) + 0x20);
-    R(10) = MEM_R32(R(29) + 0x28);
-    MEM_W32(R(8), gte_read_data(c, 14));
-    R(11) = gte_read_ctrl(c, 31);
-    MEM_W32(R(9), gte_read_data(c, 8));
-    R(11) |= R(3);
-    MEM_W32(R(10), R(11));
-    gte_command(c, GTE_AVSZ4);
-    R(9) = MEM_R32(R(29) + 0x24);
-    R(8) = gte_read_data(c, 7);
-    MEM_W32(R(9), R(8));
-    return leaf_done(c, 74);
+    if (!average_nclip_front(c, 3, 0x28))
+        return true;
+    swc2(c, 12, R(8));
+    swc2(c, 13, R(9));
+    swc2(c, 14, R(10));
+    lwc2(c, 0, R(7));
+    lwc2(c, 1, R(7) + 4);
+    guest_nop(c);
+    cop2(c, GTE_RTPS);
+    load_word(c, 8, R(29) + 0x1c);
+    load_word(c, 9, R(29) + 0x20);
+    load_word(c, 10, R(29) + 0x28);
+    swc2(c, 14, R(8));
+    cfc2(c, 11, 31);
+    swc2(c, 8, R(9));
+    set_reg(c, 11, R(11) | R(3));
+    store_word(c, R(10), R(11));
+    cop2(c, GTE_AVSZ4);
+    load_word(c, 9, R(29) + 0x24);
+    mfc2(c, 8, 7);
+    guest_nop(c);
+    store_word(c, R(9), R(8));
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_read_sz_fifo3(CPUState *c) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 3; i++)
-        MEM_W32(R(4 + i), gte_read_data(c, 17 + (int)i));
-    return leaf_done(c, 5);
+        swc2(c, 17 + (int)i, R(4 + i));
+    guest_return(c);
+    return true;
 }
 
 bool nc_psx2_read_sz_fifo4(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
     for (unsigned i = 0; i < 4; i++)
-        MEM_W32(R(4 + i), gte_read_data(c, 16 + (int)i));
-    return leaf_done(c, 6);
+        swc2(c, 16 + (int)i, R(4 + i));
+    guest_return(c);
+    return true;
 }
 
 /* --- SquareRoot0 ------------------------------------------------------------------------- */
@@ -570,34 +663,44 @@ bool nc_psx2_read_sz_fifo4(CPUState *c) {
 /* SquareRoot0(a): the integer square root through the leading-zero counter and a table of
  * mantissa roots. */
 bool nc_psx2_square_root0(CPUState *c) {
-    if (c->budget <= 31)
+    if (c->budget <= 0)
         return false;
-    gte_write_data(c, 30, R(4));
-    R(2) = gte_read_data(c, 31);
-    R(1) = 0x20;
-    if (R(2) == R(1)) {
-        R(2) = 0;
-        return leaf_done(c, 9);
+    mtc2(c, 4, 30);
+    guest_nop(c);
+    guest_nop(c);
+    mfc2(c, 2, 31);
+    set_reg(c, 1, 0x20);
+    if (guest_branch(c, R(2) == R(1))) {
+        R(2) = 0; /* the return's delay slot */
+        guest_return(c);
+        return true;
     }
-    R(8) = R(2) & 1;
-    R(10) = R(2) & 0xfffffffe;
-    R(9) = 0x1f - R(10);
-    R(9) = sra(R(9), 1);
-    R(11) = R(10) - 0x18;
-    if ((s32)R(11) >= 0) {
-        R(12) = R(4) << (R(11) & 31);
-        R(11) = 0x18; /* the branch's delay slot */
+    set_reg(c, 8, R(2) & 1);
+    set_reg(c, 10, 0xfffffffe);
+    set_reg(c, 10, R(2) & R(10));
+    set_reg(c, 9, 0x1f);
+    set_reg(c, 9, R(9) - R(10));
+    set_reg(c, 9, sra(R(9), 1));
+    set_reg(c, 11, R(10) - 0x18);
+    if (!guest_branch(c, (s32)R(11) < 0)) {
+        set_reg(c, 12, R(4) << (R(11) & 31));
+        R(11) = 0x18; /* the jump's delay slot */
+        guest_branch(c, true);
     } else {
-        R(11) = 0x18 - R(10);
-        R(12) = sra(R(4), R(11) & 31);
+        set_reg(c, 11, 0x18);
+        set_reg(c, 11, R(11) - R(10));
+        set_reg(c, 12, sra(R(4), R(11) & 31));
     }
-    R(12) -= 0x40;
-    R(12) <<= 1;
-    R(13) = 0x80090000 + R(12);
-    R(13) = (u32)(s32)(s16)MEM_R16(R(13) + (u32)(s32)(s16)(SQRT_TABLE & 0xffff));
-    R(13) <<= R(9) & 31;
-    R(2) = R(13) >> 12;
-    return leaf_done(c, 31);
+    set_reg(c, 12, R(12) - 0x40);
+    set_reg(c, 12, R(12) << 1);
+    set_reg(c, 13, guest_hi(SQRT_TABLE));
+    set_reg(c, 13, R(13) + R(12));
+    load_signed_half(c, 13, R(13) + (u32)(s32)(s16)(SQRT_TABLE & 0xffff));
+    guest_nop(c);
+    set_reg(c, 13, R(13) << (R(9) & 31));
+    set_reg(c, 2, R(13) >> 12);
+    guest_return(c);
+    return true;
 }
 
 /* --- subdivision ------------------------------------------------------------------------- */
@@ -605,21 +708,19 @@ bool nc_psx2_square_root0(CPUState *c) {
 /* RCpolyGT3 and RCpolyGT4 set up the recursion depth and work area, then fall through into
  * RCpolyGT3A / RCpolyGT4A. */
 bool nc_psx2_rc_poly_gt3(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(7) = R(5) + 0x60;
-    R(6) = 0;
-    c->budget -= 2;
+    set_reg(c, 7, R(5) + 0x60);
+    set_reg(c, 6, 0);
     nc_call(c, RC_POLY_GT3A);
     return true;
 }
 
 bool nc_psx2_rc_poly_gt4(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(7) = R(5) + 0x78;
-    R(6) = 0;
-    c->budget -= 2;
+    set_reg(c, 7, R(5) + 0x78);
+    set_reg(c, 6, 0);
     nc_call(c, RC_POLY_GT4A);
     return true;
 }
@@ -716,7 +817,7 @@ static void divide_copy_attributes(CPUState *c) {
 /* DivideGT3(v0, v1, v2, uv0, uv1, uv2, rgb0, rgb1, rgb2, ot, s, ndiv?, ...): transform and
  * clip a textured, gouraud-shaded triangle and hand the front-facing ones to RCpolyGT3A. */
 bool nc_psx2_divide_gt3(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x60);
     store_word(c, R(29) + 0x38, R(16));
@@ -784,7 +885,7 @@ bool nc_psx2_divide_gt3(CPUState *c) {
 }
 
 bool nc_psx2_divide_gt4(CPUState *c) {
-    if (c->budget <= 1)
+    if (c->budget <= 0)
         return false;
     set_reg(c, 29, R(29) - 0x68);
     store_word(c, R(29) + 0x40, R(16));

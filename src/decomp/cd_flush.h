@@ -25,14 +25,13 @@ static inline bool cd_flush_pending(CPUState *c, u32 ports, bool first) {
 
 static inline bool cd_flush_controller(CPUState *c, u32 ports) {
     const u32 upper = (ports + 0x8000u) & 0xffff0000u;
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(3) = MEM_R32(ports);
-    R(2) = 1;
-    c->budget -= NC_LOAD_CYCLES + 1;
+    set_reg(c, 3, upper);
+    load_word(c, 3, ports);
+    set_reg(c, 2, 1);
     MEM_W8(R(3), 1); /* select the interrupt bank */
-    c->budget--;
+    NC_POLL(c, 1);
     if (cd_flush_pending(c, ports, true)) {
         set_reg(c, 4, 1);
         do {

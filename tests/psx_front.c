@@ -109,9 +109,10 @@ static bool check_budgets(u32 entry, bool (*native)(CPUState *), int low, const 
 }
 
 /* Budgets that move the next event through the routine, plus one far away. */
-static const int sweep[] = {1,  2,  3,  4,  5,  6,  7,   8,   9,    10,   11,
-                            12, 13, 14, 15, 16, 17, 18,  19,  20,   23,   29,
-                            31, 37, 41, 53, 67, 97, 131, 257, 1000, 4096, 100000};
+static const int sweep[] = {1,  2,  3,  4,  5,  6,   7,   8,    9,    10,    11, 12, 13,
+                            14, 15, 16, 17, 18, 19,  20,  21,   22,   23,    24, 25, 26,
+                            27, 28, 29, 30, 31, 32,  33,  34,   35,   36,    37, 38, 39,
+                            40, 41, 53, 67, 97, 131, 257, 1000, 4096, 100000};
 #define SWEEP sweep, sizeof sweep / sizeof sweep[0]
 
 static bool check(const char *name, u32 entry, bool (*native)(CPUState *), int low) {
@@ -280,7 +281,7 @@ static bool card_events(void) {
     for (unsigned i = 0; i < 8; i++)
         MEM_W32(GP + 0x84 + 4 * i, 0);
     fresh_cpu();
-    if (!check("open events", 0x80018de4, nc_psx_card_open_events, 4))
+    if (!check("open events", 0x80018de4, nc_psx_card_open_events, 0))
         return false;
     for (unsigned i = 0; i < 3; i++) {
         static const struct {
@@ -291,7 +292,7 @@ static bool card_events(void) {
                      {"test sw events", 0x800190d4, nc_psx_card_test_sw_events},
                      {"test hw events", 0x8001911c, nc_psx_card_test_hw_events}};
         fresh_cpu();
-        if (!check(tests[i].name, tests[i].entry, tests[i].native, 7))
+        if (!check(tests[i].name, tests[i].entry, tests[i].native, 0))
             return false;
     }
 
@@ -304,7 +305,7 @@ static bool card_events(void) {
             stub(0x8001b764, values, 16, STUB_PLAIN);
             fresh_cpu();
             if (!check(hw ? "wait hw event" : "wait sw event", hw ? 0x800191cc : 0x80019164,
-                       hw ? nc_psx_card_wait_hw_event : nc_psx_card_wait_sw_event, 2))
+                       hw ? nc_psx_card_wait_hw_event : nc_psx_card_wait_sw_event, 0))
                 return false;
         }
     }
@@ -312,10 +313,10 @@ static bool card_events(void) {
     /* The real BIOS: no card is inserted, so the probe times out. */
     unstub_all();
     args(0, 0, 0, 0);
-    if (!check("probe (no card)", 0x80019234, nc_psx_card_probe, 8))
+    if (!check("probe (no card)", 0x80019234, nc_psx_card_probe, 0))
         return false;
     fresh_cpu();
-    if (!check("close events", 0x80018f64, nc_psx_card_close_events, 4))
+    if (!check("close events", 0x80018f64, nc_psx_card_close_events, 0))
         return false;
     return true;
 }
@@ -340,7 +341,7 @@ static bool card_probe_paths(void) {
                 stub_const(0x8002591c, 1);
                 stub_const(0x800258ec, 1);
                 args(0x10, 0, 0, 0);
-                if (!check("probe", 0x80019234, nc_psx_card_probe, 8))
+                if (!check("probe", 0x80019234, nc_psx_card_probe, 0))
                     return false;
             }
     return true;
@@ -356,7 +357,7 @@ static bool card_formatted_paths(void) {
             stub(0x800258fc, &headers[h], 1, STUB_HALF_A2);
             stub_const(0x800191cc, wait);
             args(0, 0, 0, 0);
-            if (!check("card formatted", 0x80019354, nc_psx_card_formatted, 8))
+            if (!check("card formatted", 0x80019354, nc_psx_card_formatted, 0))
                 return false;
         }
     return true;
@@ -369,7 +370,7 @@ static bool card_file_checks(void) {
         stub_const(0x8001b7c4, found ? 3 : UINT32_MAX);
         stub_const(0x8001b7f4, 1);
         args(0x10, DATA, 0, 0);
-        if (!check("file exists", 0x800193e4, nc_psx_card_file_exists, 8))
+        if (!check("file exists", 0x800193e4, nc_psx_card_file_exists, 0))
             return false;
     }
 
@@ -409,7 +410,7 @@ static bool display_paths(void) {
     static const u32 sizes[][3] = {{640, 256, 250}, {320, 480, 512}, {0xfffffffd, 0x1e1, 1}};
     for (unsigned i = 0; i < 3; i++) {
         args(sizes[i][0], sizes[i][1], sizes[i][2], 0);
-        if (!check("init display buffers", 0x80019a18, nc_psx_init_display_buffers, 19))
+        if (!check("init display buffers", 0x80019a18, nc_psx_init_display_buffers, 0))
             return false;
     }
     for (unsigned interlaced = 0; interlaced < 2; interlaced++) {
@@ -421,7 +422,7 @@ static bool display_paths(void) {
         MEM_W32(STACK + 0x14, 0x22);
         MEM_W32(STACK + 0x18, 0x133);
         MEM_W32(STACK + 0x1c, 0x8002a25c);
-        if (!check("setup display", 0x80019b40, nc_psx_setup_display, 33))
+        if (!check("setup display", 0x80019b40, nc_psx_setup_display, 0))
             return false;
     }
     static const u8 offsets[][2] = {{10, 5}, {0, 0}, {255, 200}};
@@ -429,11 +430,11 @@ static bool display_paths(void) {
         MEM_W8(settings + 0x18, offsets[i][0]);
         MEM_W8(settings + 0x19, offsets[i][1]);
         fresh_cpu();
-        if (!check("apply screen offset", 0x80019c04, nc_psx_apply_screen_offset, 2))
+        if (!check("apply screen offset", 0x80019c04, nc_psx_apply_screen_offset, 0))
             return false;
     }
     fresh_cpu();
-    if (!check("clear display", 0x80019c4c, nc_psx_clear_display, 4))
+    if (!check("clear display", 0x80019c4c, nc_psx_clear_display, 0))
         return false;
 
     /* Again with every callee replaced by a stub that logs its return address. */
@@ -442,29 +443,29 @@ static bool display_paths(void) {
     for (unsigned i = 0; i < sizeof callees / sizeof callees[0]; i++)
         stub_const(callees[i], i);
     args(640, 480, 300, 0);
-    if (!check("clear display (stubs)", 0x80019c4c, nc_psx_clear_display, 4))
+    if (!check("clear display (stubs)", 0x80019c4c, nc_psx_clear_display, 0))
         return false;
     for (unsigned i = 0; i < 2; i++) {
         MEM_W32(settings, i ? 0x20000000 : 0);
         args(256, 240, 0, 300);
         MEM_W32(STACK + 0x1c, 0x8002a25c);
-        if (!check("setup display (stubs)", 0x80019b40, nc_psx_setup_display, 33))
+        if (!check("setup display (stubs)", 0x80019b40, nc_psx_setup_display, 0))
             return false;
     }
     unstub_all();
     for (unsigned i = 0; i < 7; i++)
         stub_const(callees[i], i);
     args(640, 480, 300, 0);
-    if (!check("init display buffers (stubs)", 0x80019a18, nc_psx_init_display_buffers, 19))
+    if (!check("init display buffers (stubs)", 0x80019a18, nc_psx_init_display_buffers, 0))
         return false;
     unstub_all();
     fresh_cpu();
     nc_cpu.r[4] = 0x155;
-    if (!check("set geom screen", 0x80021a58, nc_psx_set_geom_screen, 3))
+    if (!check("set geom screen", 0x80021a58, nc_psx_set_geom_screen, 0))
         return false;
     stub_const(0x80021a68, 0);
     fresh_cpu();
-    if (!check("init geom", 0x800219b0, nc_psx_init_geom, 4))
+    if (!check("init geom", 0x800219b0, nc_psx_init_geom, 0))
         return false;
     unstub_all();
     return true;
@@ -486,31 +487,31 @@ static bool heap_call(const char *name, u32 entry, bool (*native)(CPUState *), i
 static bool heap_paths(void) {
     unstub_all();
     for (unsigned misalign = 0; misalign < 4; misalign += 3)
-        if (!heap_call("init heap", 0x80019edc, nc_psx_init_heap, 18, HEAP + misalign, 0x3000))
+        if (!heap_call("init heap", 0x80019edc, nc_psx_init_heap, 0, HEAP + misalign, 0x3000))
             return false;
     const u32 sizes[] = {0x10, 0x200, 1, 0x7f, 0};
     u32 blocks[5];
     for (unsigned i = 0; i < 5; i++) {
-        if (!heap_call("allocate", 0x8001a108, nc_psx_allocate, 4, sizes[i], 0))
+        if (!heap_call("allocate", 0x8001a108, nc_psx_allocate, 0, sizes[i], 0))
             return false;
         blocks[i] = nc_cpu.r[2];
     }
-    if (!heap_call("allocate (no room)", 0x8001a108, nc_psx_allocate, 4, 0x10000, 0) ||
-        !heap_call("allocation size", 0x8001a374, nc_psx_allocation_size, 3, blocks[1], 0) ||
-        !heap_call("allocation size (null)", 0x8001a374, nc_psx_allocation_size, 3, 0, 0) ||
-        !heap_call("allocation size (unknown)", 0x8001a374, nc_psx_allocation_size, 3, 4, 0) ||
-        !heap_call("find allocation", 0x8001a338, nc_psx_find_allocation, 20, blocks[2], 0) ||
-        !heap_call("free", 0x8001a268, nc_psx_free, 3, blocks[1], 0) ||
-        !heap_call("free (null)", 0x8001a268, nc_psx_free, 3, 0, 0) ||
-        !heap_call("free (unknown)", 0x8001a268, nc_psx_free, 3, 8, 0) ||
-        !heap_call("resize (grow in place)", 0x80019f24, nc_psx_resize, 10, blocks[0], 0x40) ||
-        !heap_call("resize (shrink)", 0x80019f24, nc_psx_resize, 10, blocks[0], 0x8) ||
-        !heap_call("resize (same)", 0x80019f24, nc_psx_resize, 10, blocks[0], 0x8) ||
-        !heap_call("resize (move)", 0x80019f24, nc_psx_resize, 10, blocks[2], 0x400) ||
-        !heap_call("resize (new)", 0x80019f24, nc_psx_resize, 10, 0, 0x20) ||
-        !heap_call("resize (to zero)", 0x80019f24, nc_psx_resize, 10, blocks[3], 0) ||
-        !heap_call("resize (unknown)", 0x80019f24, nc_psx_resize, 10, 12, 0x20) ||
-        !heap_call("resize (no room)", 0x80019f24, nc_psx_resize, 10, blocks[0], 0x100000))
+    if (!heap_call("allocate (no room)", 0x8001a108, nc_psx_allocate, 0, 0x10000, 0) ||
+        !heap_call("allocation size", 0x8001a374, nc_psx_allocation_size, 0, blocks[1], 0) ||
+        !heap_call("allocation size (null)", 0x8001a374, nc_psx_allocation_size, 0, 0, 0) ||
+        !heap_call("allocation size (unknown)", 0x8001a374, nc_psx_allocation_size, 0, 4, 0) ||
+        !heap_call("find allocation", 0x8001a338, nc_psx_find_allocation, 0, blocks[2], 0) ||
+        !heap_call("free", 0x8001a268, nc_psx_free, 0, blocks[1], 0) ||
+        !heap_call("free (null)", 0x8001a268, nc_psx_free, 0, 0, 0) ||
+        !heap_call("free (unknown)", 0x8001a268, nc_psx_free, 0, 8, 0) ||
+        !heap_call("resize (grow in place)", 0x80019f24, nc_psx_resize, 0, blocks[0], 0x40) ||
+        !heap_call("resize (shrink)", 0x80019f24, nc_psx_resize, 0, blocks[0], 0x8) ||
+        !heap_call("resize (same)", 0x80019f24, nc_psx_resize, 0, blocks[0], 0x8) ||
+        !heap_call("resize (move)", 0x80019f24, nc_psx_resize, 0, blocks[2], 0x400) ||
+        !heap_call("resize (new)", 0x80019f24, nc_psx_resize, 0, 0, 0x20) ||
+        !heap_call("resize (to zero)", 0x80019f24, nc_psx_resize, 0, blocks[3], 0) ||
+        !heap_call("resize (unknown)", 0x80019f24, nc_psx_resize, 0, 12, 0x20) ||
+        !heap_call("resize (no room)", 0x80019f24, nc_psx_resize, 0, blocks[0], 0x100000))
         return false;
     static const u32 entries[] = {0x80019e3c, 0x80019e64, 0x80019e8c, 0x80019eb4};
     for (unsigned w = 0; w < 4; w++) {
@@ -556,15 +557,15 @@ static bool tim_paths(void) {
             const u32 second = build_tim(tim, palette, 0x10);
             build_tim(second, !palette, 0x11); /* not a TIM */
             args(tim, 0, 0, 0);
-            if (!check("open tim", 0x8002020c, nc_psx_open_tim, 4))
+            if (!check("open tim", 0x8002020c, nc_psx_open_tim, 0))
                 return false;
             for (unsigned i = 0; i < 2; i++) {
                 args(info, 0, 0, 0);
-                if (!check("read tim", 0x8002021c, nc_psx_read_tim, 10))
+                if (!check("read tim", 0x8002021c, nc_psx_read_tim, 0))
                     return false;
             }
             args(second, info, 0, 0);
-            if (!check("tim info (not a tim)", 0x80020570, nc_psx_tim_info, 13))
+            if (!check("tim info (not a tim)", 0x80020570, nc_psx_tim_info, 0))
                 return false;
         }
     }
@@ -578,7 +579,7 @@ static bool tim_paths(void) {
         stub_const(0x8001a640, 0);
         build_tim(tim, mask & 1, 0x10);
         args(tim, info, 0, 0);
-        if (!check("tim info (stubs)", 0x80020570, nc_psx_tim_info, 13))
+        if (!check("tim info (stubs)", 0x80020570, nc_psx_tim_info, 0))
             return false;
     }
     for (unsigned result = 0; result < 3; result++) {
@@ -586,7 +587,7 @@ static bool tim_paths(void) {
         stub_const(0x80020570, result == 2 ? UINT32_MAX : 5 * result);
         MEM_W32(0x80027e10, tim);
         args(info, 0, 0, 0);
-        if (!check("read tim (stubs)", 0x8002021c, nc_psx_read_tim, 10))
+        if (!check("read tim (stubs)", 0x8002021c, nc_psx_read_tim, 0))
             return false;
     }
     unstub_all();
@@ -616,11 +617,11 @@ static bool tmd_paths(void) {
         MEM_W8(graph_debug, (u8)debug);
         for (unsigned o = 0; o < 2; o++) {
             args(tmd, o, 0, 0);
-            if (!check("open tmd", 0x80020284, nc_psx_open_tmd, 10))
+            if (!check("open tmd", 0x80020284, nc_psx_open_tmd, 0))
                 return false;
             args(tmd, o, DATA + 0x4000, DATA + 0x4004);
             MEM_W32(STACK + 0x10, DATA + 0x4008);
-            if (!check("tmd info", 0x80020690, nc_psx_tmd_info, 17))
+            if (!check("tmd info", 0x80020690, nc_psx_tmd_info, 0))
                 return false;
         }
     }
@@ -634,13 +635,13 @@ static bool tmd_paths(void) {
         stub_const(0x8001a640, 0);
         args(tmd, mask & 1, DATA + 0x4000, DATA + 0x4004);
         MEM_W32(STACK + 0x10, DATA + 0x4008);
-        if (!check("tmd info (stubs)", 0x80020690, nc_psx_tmd_info, 17))
+        if (!check("tmd info (stubs)", 0x80020690, nc_psx_tmd_info, 0))
             return false;
     }
     unstub_all();
     stub_const(0x80020690, 7);
     args(tmd, 1, 0, 0);
-    if (!check("open tmd (stubs)", 0x80020284, nc_psx_open_tmd, 10))
+    if (!check("open tmd (stubs)", 0x80020284, nc_psx_open_tmd, 0))
         return false;
     unstub_all();
 
@@ -652,7 +653,7 @@ static bool tmd_paths(void) {
         for (unsigned j = 0; j < 8; j++)
             MEM_W16(packet + 0x68 + 2 * j, (u16)(3 * j + i));
         args(packet, 0, 0, 0);
-        if (!check("read tmd", 0x800202c4, nc_psx_read_tmd, 10))
+        if (!check("read tmd", 0x800202c4, nc_psx_read_tmd, 0))
             return false;
     }
     unstub_all();
@@ -726,7 +727,7 @@ static bool front_end_paths(void) {
         {"load screen tim",
          0x80019d4c,
          nc_psx_load_screen_tim,
-         5,
+         0,
          {0x80019c4c, 0x8002020c, 0x8002021c, 0x8001dafc, 0x8001d838}},
         {"restart display",
          0x80019d9c,
@@ -767,7 +768,7 @@ static bool load_file_paths(void) {
         stub_const(0x8001a108, HEAP + 0x40 * i);
         stub_const(0x800196f4, lengths[i]);
         args(DATA + 0x100, 0, 0, 0);
-        if (!check("load file", 0x800197b0, nc_psx_load_file, 11))
+        if (!check("load file", 0x800197b0, nc_psx_load_file, 0))
             return false;
     }
     unstub_all();
@@ -780,7 +781,7 @@ static bool small_paths(void) {
         MEM_W32(GP + 0x28, 0xfffffffe + i);
         MEM_W32(GP + 0x20, 7 * i);
         fresh_cpu();
-        if (!check("count vblank", 0x8001a3b0, nc_psx_count_vblank, 12))
+        if (!check("count vblank", 0x8001a3b0, nc_psx_count_vblank, 0))
             return false;
     }
     for (unsigned mode = 0; mode < 8; mode++) {
@@ -788,12 +789,19 @@ static bool small_paths(void) {
         MEM_W32(GP + 0x24, 900);
         MEM_W32(GP + 0x78, 33);
         args(mode & 1, mode & 2, mode & 4, 0);
-        if (!check("frame timer", 0x8001a3d0, nc_psx_frame_timer, 2))
+        if (!check("frame timer", 0x8001a3d0, nc_psx_frame_timer, 0))
             return false;
     }
     MEM_W32(GP + 0x30, settings);
     fresh_cpu();
-    if (!check("init shared record", 0x8001a444, nc_psx_init_shared_record, 49 + 26))
+    /* Every budget through the 75-cycle routine, so the event lands on each instruction. */
+    int record_budgets[82];
+    for (int i = 0; i < 80; i++)
+        record_budgets[i] = i + 1;
+    record_budgets[80] = 4096;
+    record_budgets[81] = 100000;
+    current = "init shared record";
+    if (!check_budgets(0x8001a444, nc_psx_init_shared_record, 0, record_budgets, 82))
         return false;
 
     /* The card driver's wait: interrupt disabled, or enabled with the line idle. */
@@ -817,7 +825,7 @@ static bool small_paths(void) {
     MEM_W32(0x80027bbc, 0x200000);
     MEM_W32(0x80027bb8, 0x8000);
     fresh_cpu();
-    if (!check("start", 0x80025c70, nc_psx_start, 30))
+    if (!check("start", 0x80025c70, nc_psx_start, 0))
         return false;
     unstub_all();
     return true;
@@ -841,34 +849,34 @@ static bool rules(void) {
         bool (*native)(CPUState *);
         int low;
     } declines[] = {
-        {nc_psx_card_open_events, 4},
-        {nc_psx_card_close_events, 4},
-        {nc_psx_card_test_events, 7},
-        {nc_psx_card_wait_sw_event, 2},
-        {nc_psx_card_probe, 8},
-        {nc_psx_card_formatted, 8},
-        {nc_psx_card_file_exists, 8},
+        {nc_psx_card_open_events, 0},
+        {nc_psx_card_close_events, 0},
+        {nc_psx_card_test_events, 0},
+        {nc_psx_card_wait_sw_event, 0},
+        {nc_psx_card_probe, 0},
+        {nc_psx_card_formatted, 0},
+        {nc_psx_card_file_exists, 0},
         {nc_psx_card_free_blocks, 0},
         {nc_psx_front_end, 0},
         {nc_psx_main, 4},
         {nc_psx_show_tim_screen, 0},
-        {nc_psx_load_screen_tim, 5},
-        {nc_psx_init_display_buffers, 19},
-        {nc_psx_setup_display, 33},
-        {nc_psx_clear_display, 4},
-        {nc_psx_init_heap, 18},
-        {nc_psx_allocate, 4},
-        {nc_psx_resize, 10},
-        {nc_psx_open_tim, 4},
-        {nc_psx_read_tim, 10},
-        {nc_psx_tim_info, 13},
-        {nc_psx_open_tmd, 10},
-        {nc_psx_tmd_info, 17},
-        {nc_psx_read_tmd, 10},
-        {nc_psx_start, 30},
-        {nc_psx_count_vblank, 12},
-        {nc_psx_init_geom, 4},
-        {nc_psx_set_geom_screen, 3},
+        {nc_psx_load_screen_tim, 0},
+        {nc_psx_init_display_buffers, 0},
+        {nc_psx_setup_display, 0},
+        {nc_psx_clear_display, 0},
+        {nc_psx_init_heap, 0},
+        {nc_psx_allocate, 0},
+        {nc_psx_resize, 0},
+        {nc_psx_open_tim, 0},
+        {nc_psx_read_tim, 0},
+        {nc_psx_tim_info, 0},
+        {nc_psx_open_tmd, 0},
+        {nc_psx_tmd_info, 0},
+        {nc_psx_read_tmd, 0},
+        {nc_psx_start, 0},
+        {nc_psx_count_vblank, 0},
+        {nc_psx_init_geom, 0},
+        {nc_psx_set_geom_screen, 0},
     };
     for (unsigned i = 0; i < sizeof declines / sizeof declines[0]; i++) {
         fresh_cpu();

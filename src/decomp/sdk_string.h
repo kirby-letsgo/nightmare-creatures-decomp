@@ -8,11 +8,11 @@
 /* A null destination or source returns zero without copying. Otherwise the
  * bytes are copied up to and including the terminator; v0 is the destination. */
 static inline bool sdk_strcpy(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool has_destination = R(4) != 0;
     R(2) = 0;
-    c->budget -= 2;
+    NC_POLL(c, 2);
     if (has_destination) {
         bool has_source = R(5) != 0;
         R(3) = R(4);
@@ -45,17 +45,21 @@ static inline bool sdk_strcpy(CPUState *c) {
 /* Both lengths are measured first. Strings with the same end address are
  * rejected. On success the destination length is scanned a second time. */
 static inline bool sdk_strcat(CPUState *c, u32 entry, u32 string_length) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x20;
+    set_reg(c, 29, R(29) - 0x20);
     MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(4);
+    NC_POLL(c, 1);
+    set_reg(c, 17, R(4));
     MEM_W32(R(29) + 0x18, R(18));
-    R(18) = R(5);
+    NC_POLL(c, 1);
+    set_reg(c, 18, R(5));
     MEM_W32(R(29) + 0x1c, R(31));
+    NC_POLL(c, 1);
+    const bool no_destination = R(17) == 0;
     MEM_W32(R(29) + 0x10, R(16));
-    c->budget -= 8;
-    if (!R(17)) {
+    NC_POLL(c, 2);
+    if (no_destination) {
         set_reg(c, 2, 0);
     } else {
         bool has_source = R(18) != 0;

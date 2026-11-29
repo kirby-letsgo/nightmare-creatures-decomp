@@ -3,6 +3,12 @@
 
 #include "cd_sector_dma.h"
 
+/* Budgets that put the next event on each prologue instruction, then one far away. */
+static const int dispatch_budgets[] = {1,  2,  3,  4,  5,  6,  7,  8,  9,   10, 11,
+                                       12, 13, 14, 15, 16, 17, 18, 19, 20,  21, 22,
+                                       23, 24, 25, 26, 27, 28, 29, 30, 4096};
+#define DISPATCH_BUDGETS (sizeof dispatch_budgets / sizeof dispatch_budgets[0])
+
 static bool compare_interrupt_dispatch(u32 trap, bool (*routine)(CPUState *), u32 driver, u32 ports,
                                        u32 print, u32 exception, u32 uninitialized, u32 unhandled) {
     const u32 status = 0x80061000, mask = status + 4, trace = status + 16;
@@ -19,9 +25,9 @@ static bool compare_interrupt_dispatch(u32 trap, bool (*routine)(CPUState *), u3
     MEM_W32(print + 4, 0xad040010); /* sw a0,16(t0) */
     for (unsigned i = 0; i < 2; i++) {
         u32 entry = i ? last : first;
-        MEM_W32(entry, 0x95220000);      /* lhu v0,0(t1): acknowledged status */
+        MEM_W32(entry, 0x95220000); /* lhu v0,0(t1): acknowledged status */
         MEM_W32(entry + 4, 0x00000000);
-        MEM_W32(entry + 8, 0xad020000);  /* sw v0,0(t0) */
+        MEM_W32(entry + 8, 0xad020000); /* sw v0,0(t0) */
         MEM_W32(entry + 12, 0x25080004);
         MEM_W32(entry + 16, 0x03e00008);
         MEM_W32(entry + 20, i ? 0xa5200000 : 0xa52a0000); /* set next pending bits */
@@ -32,14 +38,15 @@ static bool compare_interrupt_dispatch(u32 trap, bool (*routine)(CPUState *), u3
     } cases[] = {
         {0, 0, 0, 0, 9, 0, uninitialized},
         {1, 0, 1, 1, 12, 0, 0},
-        {1, 1, 1, 1, 0, 0, 0}, /* acknowledge a slot with no callback */
+        {1, 1, 1, 1, 0, 0, 0},                /* acknowledge a slot with no callback */
         {1, 0x8004, 0x8404, 0x8404, 0, 0, 0}, /* source 2 posts source 10 */
         {1, 4, 0, 4, 0x800, 0x801, 0},
         {1, 4, 0, 4, 0x801, 0, unhandled},
         {1, 4, 4, 0, 9, 0, 0}, /* hardware mask suppresses the registered source */
     };
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; ok && k < DISPATCH_BUDGETS * (sizeof cases / sizeof cases[0]); k++) {
+        const unsigned i = k / DISPATCH_BUDGETS;
         MEM_W16(driver, cases[i].initialized);
         MEM_W16(driver + 2, 0);
         memset(nc_fast_ptr(driver + 4), 0, 11 * 4);
@@ -52,13 +59,13 @@ static bool compare_interrupt_dispatch(u32 trap, bool (*routine)(CPUState *), u3
         MEM_W16(status, cases[i].status);
         MEM_W16(mask, cases[i].mask);
         memset(nc_fast_ptr(trace), 0, 32);
-        CPUState state = arguments(1, 2, 3, i & 1 ? 10 : 4096);
+        CPUState state = arguments(1, 2, 3, dispatch_budgets[k % DISPATCH_BUDGETS]);
         state.r[8] = trace;
         state.r[9] = status;
         state.r[10] = 1u << 10;
         state.r[13] = 0;
-        ok = compare(state, trap, routine, 9) &&
-             MEM_R16(driver + 2) == 0 && MEM_R32(ports + 12) == cases[i].final_counter &&
+        ok = compare(state, trap, routine, 0) && MEM_R16(driver + 2) == 0 &&
+             MEM_R32(ports + 12) == cases[i].final_counter &&
              MEM_R32(trace + 16) == cases[i].diagnostic &&
              nc_cpu.r[13] == (cases[i].initialized ? 1u : 2u);
         if (i == 3)
@@ -79,12 +86,12 @@ static bool compare_dma_interrupt_dispatch(u32 entry, bool (*routine)(CPUState *
     interrupt_start_state(&saved);
     NcModule module = nc_active_module();
     nc_set_module(NC_MOD_NONE);
-    const int entry_cycles = 14 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
-    CPUState short_budget = arguments(1, 2, 3, entry_cycles);
+    CPUState short_budget = arguments(1, 2, 3, 0);
     CPUState before = short_budget;
-    bool ok = !saved.error && !routine(&short_budget) &&
-              !memcmp(&short_budget, &before, sizeof before);
-    for (unsigned scenario = 0; ok && scenario < 5; scenario++) {
+    bool ok =
+        !saved.error && !routine(&short_budget) && !memcmp(&short_budget, &before, sizeof before);
+    for (unsigned k = 0; ok && k < 5 * DISPATCH_BUDGETS; k++) {
+        const unsigned scenario = k / DISPATCH_BUDGETS;
         StateIO native = {0}, guest = {0};
         for (unsigned run = 0; ok && run < 2; run++) {
             /* Channel six submits a second zero-length GPU DMA in its delay
@@ -123,7 +130,7 @@ static bool compare_dma_interrupt_dispatch(u32 entry, bool (*routine)(CPUState *
                     MEM_W32(0x1f8010e8, 0x01000002);
                 }
             }
-            nc_cpu = arguments(1, 2, 3, scenario & 1 ? entry_cycles + 1 : 4096);
+            nc_cpu = arguments(1, 2, 3, dispatch_budgets[k % DISPATCH_BUDGETS]);
             nc_cpu.r[8] = trace;
             nc_cpu.r[9] = 0x1f8010a8;
             nc_cpu.r[10] = 0x01000200;
@@ -163,6 +170,5 @@ static bool compare_dma_interrupt_dispatch(u32 entry, bool (*routine)(CPUState *
     nc_set_module(module);
     return ok && !saved.error;
 }
-
 
 #endif

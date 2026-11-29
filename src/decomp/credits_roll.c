@@ -434,6 +434,7 @@ bool nc_credits_reset_music(CPUState *c) {
 /* The executable header enters here. Publish the heap bounds before entering the roll. */
 bool nc_credits_entry(CPUState *c) {
     static const StartLayout layout = {
+        .bss_start = 0x80024c80,
         .memory_size = 0x80024c44,
         .stack_size = 0x80024c40,
         .heap_start = 0x80028c94,

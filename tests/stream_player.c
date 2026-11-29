@@ -205,9 +205,9 @@ static bool check_budgets(u32 entry, bool (*native)(CPUState *), int low, const 
 }
 
 /* Budgets that move the next event through the routine, plus some far away. */
-static const int sweep[] = {2,  3,  4,  5,  6,  7,   8,   9,   10,   11,   12,
-                            13, 14, 15, 16, 17, 18,  19,  20,  23,   29,   31,
-                            37, 41, 53, 67, 97, 131, 257, 400, 1000, 4096, 100000};
+static const int sweep[] = {1,  2,  3,  4,  5,   6,   7,   8,    9,    10,    11, 12,
+                            13, 14, 15, 16, 17,  18,  19,  20,   23,   29,    31, 37,
+                            41, 53, 67, 97, 131, 257, 400, 1000, 4096, 100000};
 #define SWEEP_COUNT (sizeof sweep / sizeof sweep[0])
 
 /* Compare at every sweep budget above `low`, the highest budget at which the routine declines. */
@@ -447,7 +447,7 @@ static bool startup_paths(void) {
     MEM_W32(A(MEMORY_SIZE), 0x200000);
     MEM_W32(A(STACK_SIZE), 0x8000);
     fresh_cpu();
-    if (!check_low("start", START, w_start, 30))
+    if (!check_low("start", START, w_start, 0))
         return false;
     unstub_all();
 
@@ -813,33 +813,33 @@ static bool heap_call(const char *name, u32 entry, bool (*native)(CPUState *), u
 static bool heap_paths(void) {
     unstub_all();
     for (unsigned misalign = 0; misalign < 4; misalign += 3)
-        if (!heap_call("init heap", INIT_HEAP, w_init_heap, HEAP + misalign, 0x3000, 18))
+        if (!heap_call("init heap", INIT_HEAP, w_init_heap, HEAP + misalign, 0x3000, 0))
             return false;
     const u32 sizes[] = {0x10, 0x200, 1, 0x7f, 0};
     u32 blocks[5];
     for (unsigned i = 0; i < 5; i++) {
-        if (!heap_call("allocate", ALLOCATE, w_allocate, sizes[i], 0, 4))
+        if (!heap_call("allocate", ALLOCATE, w_allocate, sizes[i], 0, 0))
             return false;
         blocks[i] = nc_cpu.r[2];
     }
-    if (!heap_call("allocate (no room)", ALLOCATE, w_allocate, 0x10000, 0, 4) ||
-        !heap_call("allocation size", ALLOCATION_SIZE, w_allocation_size, blocks[1], 0, 3) ||
-        !heap_call("allocation size (null)", ALLOCATION_SIZE, w_allocation_size, 0, 0, 3) ||
-        !heap_call("find allocation", FIND_ALLOCATION, w_find_allocation, blocks[2], 0, 20) ||
-        !heap_call("free", FREE, w_free, blocks[1], 0, 3) ||
-        !heap_call("free (null)", FREE, w_free, 0, 0, 3) ||
-        !heap_call("free (unknown)", FREE, w_free, 8, 0, 3) ||
-        !heap_call("resize (grow in place)", RESIZE, w_resize, blocks[0], 0x40, 10) ||
-        !heap_call("resize (shrink)", RESIZE, w_resize, blocks[0], 0x8, 10) ||
-        !heap_call("resize (move)", RESIZE, w_resize, blocks[2], 0x400, 10) ||
-        !heap_call("resize (new)", RESIZE, w_resize, 0, 0x20, 10) ||
-        !heap_call("resize (to zero)", RESIZE, w_resize, blocks[3], 0, 10))
+    if (!heap_call("allocate (no room)", ALLOCATE, w_allocate, 0x10000, 0, 0) ||
+        !heap_call("allocation size", ALLOCATION_SIZE, w_allocation_size, blocks[1], 0, 0) ||
+        !heap_call("allocation size (null)", ALLOCATION_SIZE, w_allocation_size, 0, 0, 0) ||
+        !heap_call("find allocation", FIND_ALLOCATION, w_find_allocation, blocks[2], 0, 0) ||
+        !heap_call("free", FREE, w_free, blocks[1], 0, 0) ||
+        !heap_call("free (null)", FREE, w_free, 0, 0, 0) ||
+        !heap_call("free (unknown)", FREE, w_free, 8, 0, 0) ||
+        !heap_call("resize (grow in place)", RESIZE, w_resize, blocks[0], 0x40, 0) ||
+        !heap_call("resize (shrink)", RESIZE, w_resize, blocks[0], 0x8, 0) ||
+        !heap_call("resize (move)", RESIZE, w_resize, blocks[2], 0x400, 0) ||
+        !heap_call("resize (new)", RESIZE, w_resize, 0, 0x20, 0) ||
+        !heap_call("resize (to zero)", RESIZE, w_resize, blocks[3], 0, 0))
         return false;
     static const u32 entries[] = {0x80019e80, 0x80019ea8, 0x80019ed0, 0x80019ef8};
     for (unsigned w = 0; w < 4; w++) {
         warning_case = (NcStreamWarning)w;
         args(0, 0, 0, 0);
-        if (!check_low("heap warning", entries[w], heap_warning, 6))
+        if (!check_low("heap warning", entries[w], heap_warning, 0))
             return false;
     }
 
@@ -847,7 +847,7 @@ static bool heap_paths(void) {
         MEM_W32(gp() + 0x38, 0xfffffffe + i);
         MEM_W32(gp() + 0x30, 7 * i);
         fresh_cpu();
-        if (!check_low("count vblank", COUNT_VBLANK, w_count_vblank, 12))
+        if (!check_low("count vblank", COUNT_VBLANK, w_count_vblank, 0))
             return false;
     }
     for (unsigned m = 0; m < 8; m++) {
@@ -855,12 +855,19 @@ static bool heap_paths(void) {
         MEM_W32(gp() + 0x34, 900);
         MEM_W32(gp() + 0x5c, 33);
         args(m & 1, m & 2, m & 4, 0);
-        if (!check_low("frame timer", FRAME_TIMER, w_frame_timer, 2))
+        if (!check_low("frame timer", FRAME_TIMER, w_frame_timer, 0))
             return false;
     }
     MEM_W32(gp() + 0x40, SETTINGS_RECORD);
     fresh_cpu();
-    return check_low("init shared record", INIT_SHARED_RECORD, w_init_shared_record, 75);
+    /* Every budget through the 75-cycle routine, so an event lands on each instruction. */
+    int record_budgets[82];
+    for (int i = 0; i < 80; i++)
+        record_budgets[i] = i + 1;
+    record_budgets[80] = 4096;
+    record_budgets[81] = 100000;
+    current = "init shared record";
+    return check_budgets(A(INIT_SHARED_RECORD), w_init_shared_record, 0, record_budgets, 82);
 }
 
 /* --- rules (no disc) ------------------------------------------------------------------------- */
@@ -877,17 +884,39 @@ static bool rules(void) {
     blank_module();
     current = "rules";
     static bool (*const natives[])(CPUState *) = {
-        w_start,         w_main,         w_skip_input_pad, w_clear_vram,         w_upload_tim,
-        w_show_tim,      w_play_movie,   w_start_reading,  w_open_stream,        w_init_frames,
-        w_stream_end,    w_slice_done,   w_next_frame,     w_decode_frame,       w_wait_frame,
-        w_ring_callback, w_decode_vlc,   w_vlc_limit,      w_decode_vlc_v2,      w_decode_vlc_v3,
-        w_vlc_dc,        w_count_vblank, w_frame_timer,    w_init_shared_record, w_init_heap,
+        w_main,
+        w_skip_input_pad,
+        w_clear_vram,
+        w_upload_tim,
+        w_show_tim,
+        w_play_movie,
+        w_start_reading,
+        w_open_stream,
+        w_init_frames,
+        w_stream_end,
+        w_slice_done,
+        w_next_frame,
+        w_decode_frame,
+        w_wait_frame,
+        w_ring_callback,
+        w_decode_vlc,
+        w_vlc_limit,
+        w_decode_vlc_v2,
+        w_decode_vlc_v3,
+        w_vlc_dc,
+        /* These run at any positive budget and decline only at zero. */
+        w_start,
+        w_count_vblank,
+        w_frame_timer,
+        w_init_shared_record,
+        w_init_heap,
     };
+    const unsigned exact_from = sizeof natives / sizeof natives[0] - 5;
     for (unsigned s = 0; s < 3; s++) {
         mod = (NcStream)s;
         for (unsigned i = 0; i < sizeof natives / sizeof natives[0]; i++) {
             fresh_cpu();
-            nc_cpu.budget = 1;
+            nc_cpu.budget = i >= exact_from ? 0 : 1;
             CPUState before = nc_cpu;
             static u8 ram[RAM_SIZE];
             memcpy(ram, nc_ram, RAM_SIZE);

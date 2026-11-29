@@ -17,13 +17,12 @@ static inline void compare_vblank_target(CPUState *c, u32 frame) {
 }
 
 static inline bool wait_vblank(CPUState *c, const VBlankWaitLayout *layout) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 32;
-    R(5) <<= 15;
-    c->budget -= 2;
+    set_reg(c, 29, R(29) - 32);
+    set_reg(c, 5, R(5) << 15);
     MEM_W32(R(29) + 16, R(5));
-    c->budget--;
+    NC_POLL(c, NC_INSN_CYCLES);
     compare_vblank_target(c, layout->frame);
     bool waiting = R(2) != 0;
     MEM_W32(R(29) + 24, R(31));

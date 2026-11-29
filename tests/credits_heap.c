@@ -18,7 +18,7 @@ static bool check_warning(NcHeapWarning warning, u32 entry, int budget) {
     start.r[31] = 0x80010000;
     start.budget = budget;
     warning_case = warning;
-    return compare(start, entry, warn, 6);
+    return compare(start, entry, warn, 0);
 }
 
 static bool check_init(u32 base, u32 size, u32 globals) {
@@ -31,8 +31,14 @@ static bool check_init(u32 base, u32 size, u32 globals) {
     start.r[31] = 0x80010000;
     memset(nc_fast_ptr(base & ~3u), 0xc5, 0x40);
     memset(nc_fast_ptr(globals), 0x5c, 0x40);
-    start.budget = 19;
-    return compare(start, 0x80019454, nc_credits_init_heap, 18);
+    /* Every budget through the 18-cycle routine, then one far away. */
+    for (int budget = 1; budget <= 20; budget++) {
+        start.budget = budget;
+        if (!compare(start, 0x80019454, nc_credits_init_heap, 0))
+            return false;
+    }
+    start.budget = 4096;
+    return compare(start, 0x80019454, nc_credits_init_heap, 0);
 }
 
 static bool check_lookup(unsigned count, unsigned match, int budget, bool query_size) {
@@ -53,9 +59,9 @@ static bool check_lookup(unsigned count, unsigned match, int budget, bool query_
     }
     if (query_size) {
         start.r[29] = 0x801fef00;
-        return compare(start, 0x800198ec, nc_credits_allocation_size, 3);
+        return compare(start, 0x800198ec, nc_credits_allocation_size, 0);
     }
-    return compare(start, 0x800198b0, nc_credits_find_allocation, 20);
+    return compare(start, 0x800198b0, nc_credits_find_allocation, 0);
 }
 
 static bool check_allocation(u32 size, const u32 free_bytes[3], int budget) {
@@ -80,7 +86,7 @@ static bool check_allocation(u32 size, const u32 free_bytes[3], int budget) {
         MEM_W32(record + 0x14, i ? record - 0x100 : 0);
         MEM_W32(record + 0x18, i == 2 ? 0 : record + 0x100);
     }
-    return compare(start, 0x80019680, nc_credits_allocate, 4);
+    return compare(start, 0x80019680, nc_credits_allocate, 0);
 }
 
 static bool check_free(unsigned match, u32 left_free, u32 right_free, int budget) {
@@ -108,7 +114,7 @@ static bool check_free(unsigned match, u32 left_free, u32 right_free, int budget
         MEM_W32(record + 0x14, i ? record - 0x100 : 0);
         MEM_W32(record + 0x18, i == 2 ? 0 : record + 0x100);
     }
-    return compare(start, 0x800197e0, nc_credits_free, 3);
+    return compare(start, 0x800197e0, nc_credits_free, 0);
 }
 
 static bool check_resize(u32 pointer, u32 new_size, u32 adjacent, u32 elsewhere, int budget) {
@@ -138,7 +144,7 @@ static bool check_resize(u32 pointer, u32 new_size, u32 adjacent, u32 elsewhere,
     MEM_W32(block + 0x14, head);
     for (unsigned i = 0; i < 120; i++)
         MEM_W8(block + 0x1c + i, (u8)(i + 1));
-    return compare(start, 0x8001949c, nc_credits_resize, 10);
+    return compare(start, 0x8001949c, nc_credits_resize, 0);
 }
 
 int main(int argc, char **argv) {
@@ -162,7 +168,7 @@ int main(int argc, char **argv) {
             }
     /* A miss traverses every link. Move the event through all instruction
      * boundaries on the second and subsequent iterations. */
-    for (int budget = 21; budget <= 95; budget++)
+    for (int budget = 1; budget <= 95; budget++)
         for (unsigned match = 0; match <= 5; match++)
             if (!check_lookup(5, match, budget, false) || !check_lookup(5, match, budget, true)) {
                 fprintf(stderr, "heap lookup mismatch for index %u and budget %d\n", match, budget);
@@ -177,7 +183,7 @@ int main(int argc, char **argv) {
                 return 1;
             }
     /* Cross scheduler boundaries throughout a successful split and insertion. */
-    for (int budget = 5; budget <= 160; budget++)
+    for (int budget = 1; budget <= 160; budget++)
         if (!check_allocation(5, spans[1], budget)) {
             fprintf(stderr, "allocator timing mismatch, budget %d\n", budget);
             return 1;
@@ -186,7 +192,7 @@ int main(int argc, char **argv) {
         for (unsigned gaps = 0; gaps < 4; gaps++)
             if (!check_free(match, gaps & 1 ? 60 : 0, gaps & 2 ? 40 : 0, 4096))
                 return 1;
-    for (int budget = 4; budget < 160; budget++)
+    for (int budget = 1; budget < 160; budget++)
         if (!check_free(1, 60, 40, budget)) {
             fprintf(stderr, "credits free timing mismatch, budget %d\n", budget);
             return 1;
@@ -202,16 +208,16 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "resize mismatch for size %u, layout %u\n", new_sizes[i], j);
                 return 1;
             }
-    for (int budget = 11; budget <= 160; budget++)
+    for (int budget = 1; budget <= 160; budget++)
         if (!check_resize(ptr, 60, 0, 128, budget) || !check_resize(ptr, 21, 4, 0, budget)) {
             fprintf(stderr, "resize timing mismatch at budget %d\n", budget);
             return 1;
         }
     const u32 warning_entries[] = {0x800193b4, 0x800193dc, 0x80019404, 0x8001942c};
     for (unsigned i = 0; i < 4; i++)
-        if (!check_warning((NcHeapWarning)i, warning_entries[i], 7) ||
-            !check_warning((NcHeapWarning)i, warning_entries[i], 4096))
-            return 1;
+        for (int budget = 1; budget <= 16; budget = budget < 12 ? budget + 1 : 4096)
+            if (!check_warning((NcHeapWarning)i, warning_entries[i], budget))
+                return 1;
     disc_close();
     return 0;
 }

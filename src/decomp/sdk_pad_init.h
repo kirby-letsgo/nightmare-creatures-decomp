@@ -7,21 +7,21 @@
  * ChangeClearPad(0), then pass them to their BIOS stub. */
 static inline bool sdk_pad_init(CPUState *c, u32 entry, u32 patch_pad, u32 clear_pad,
                                 u32 bios_stub) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
     for (unsigned i = 0; i < 3; i++) {
         MEM_W32(R(29) + 16 + 4 * i, R(16 + i));
-        R(16 + i) = R(4 + i);
-        c->budget -= 2;
+        NC_POLL(c, 1);
+        set_reg(c, 16 + i, R(4 + i));
     }
     MEM_W32(R(29) + 28, R(19));
-    c->budget--;
+    NC_POLL(c, 1);
     MEM_W32(R(29) + 32, R(31));
+    NC_POLL(c, 1);
     R(31) = entry + 0x2c;
     R(19) = R(7);
-    c->budget -= 3;
+    NC_POLL(c, 2);
     nc_call(c, patch_pad);
     R(31) = entry + 0x34;
     R(4) = 0;

@@ -108,14 +108,14 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* largest budget the routine declines */
 } routines[] = {
-    {"CD_sync", run_cd_sync, 11},
-    {"CD_ready", run_cd_ready, 12},
+    {"CD_sync", run_cd_sync, 0},
+    {"CD_ready", run_cd_ready, 0},
     {"CD_cw", run_cd_write_command, 1},
-    {"CD_datasync", run_cd_data_sync, 9},
-    {"CdSearchFile", run_cd_search_file, 1},
-    {"CD_newmedia", run_cd_load_paths, 12},
-    {"CD_searchdir", run_cd_search_directory, 13},
-    {"CD_cachefile", run_cd_cache_directory, 12 + NC_LOAD_CYCLES},
+    {"CD_datasync", run_cd_data_sync, 0},
+    {"CdSearchFile", run_cd_search_file, 0},
+    {"CD_newmedia", run_cd_load_paths, 0},
+    {"CD_searchdir", run_cd_search_directory, 0},
+    {"CD_cachefile", run_cd_cache_directory, 0},
 };
 
 /* Without the disc: a budget too small for the first block leaves the machine

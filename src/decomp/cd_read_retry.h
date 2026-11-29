@@ -143,19 +143,16 @@ static void start_cd_read_attempt(CPUState *c, const CdReadRetryLayout *layout) 
 }
 
 static inline bool cd_read_retry(CPUState *c, const CdReadRetryLayout *layout) {
-    if (c->budget <= 7)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
-    MEM_W32(R(29) + 28, R(17));
-    R(17) = R(4);
-    R(4) = 0;
-    c->budget -= 3;
-    MEM_W32(R(29) + 32, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
+    store_word(c, R(29) + 28, R(17));
+    set_reg(c, 17, R(4));
+    set_reg(c, 4, 0);
+    store_word(c, R(29) + 32, R(31));
     R(31) = layout->entry + 0x1c;
     MEM_W32(R(29) + 24, R(16));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     nc_call(c, layout->set_sync); /* detach sync and ready callbacks */
     R(31) = layout->entry + 0x24;
     R(4) = 0;
@@ -288,20 +285,17 @@ static void finish_cd_read_callback(CPUState *c, const CdReadRetryLayout *layout
 }
 
 static inline bool handle_cd_read(CPUState *c, const CdReadRetryLayout *layout) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 48;
-    c->budget--;
-    MEM_W32(R(29) + 36, R(17));
-    R(17) = R(5);
-    R(4) &= 0xff;
-    R(2) = 1;
-    c->budget -= 4;
-    MEM_W32(R(29) + 40, R(31));
-    c->budget--;
+    set_reg(c, 29, R(29) - 48);
+    store_word(c, R(29) + 36, R(17));
+    set_reg(c, 17, R(5));
+    set_reg(c, 4, R(4) & 0xff);
+    set_reg(c, 2, 1);
+    store_word(c, R(29) + 40, R(31));
     bool data_ready = R(4) == R(2);
     MEM_W32(R(29) + 32, R(16));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     if (data_ready) {
         set_reg(c, 16, (layout->state + 20 + 0x8000u) & 0xffff0000u);
         set_reg(c, 16, layout->state + 20);

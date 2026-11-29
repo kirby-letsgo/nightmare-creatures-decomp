@@ -20,6 +20,7 @@ enum {
 
 bool nc_psx2_start(CPUState *c) {
     static const StartLayout layout = {
+        .bss_start = 0x8008efe8,
         .memory_size = 0x8008ed7c,
         .stack_size = 0x8008ed78,
         .heap_start = 0x800d83c0,

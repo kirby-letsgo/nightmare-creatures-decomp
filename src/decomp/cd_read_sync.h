@@ -1,7 +1,7 @@
 #ifndef NC_DECOMP_CD_READ_SYNC_H
 #define NC_DECOMP_CD_READ_SYNC_H
 
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 entry, start_frame;
@@ -23,23 +23,17 @@ static inline bool cd_read_deadline(CPUState *c, u32 vsync, u32 resume, u32 offs
 
 /* Poll or wait for the sector read, retrying stalled reads within the overall timeout. */
 static inline bool cd_read_sync(CPUState *c, const CdReadSyncLayout *layout) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
-    MEM_W32(R(29) + 24, R(18));
-    R(18) = R(4); /* wait mode */
-    c->budget -= 2;
-    MEM_W32(R(29) + 28, R(19));
-    R(19) = R(5); /* optional response buffer */
-    c->budget -= 2;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = layout->start_frame;
-    c->budget -= 3;
-    MEM_W32(R(29) + 32, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
+    store_word(c, R(29) + 24, R(18));
+    set_reg(c, 18, R(4)); /* wait mode */
+    store_word(c, R(29) + 28, R(19));
+    set_reg(c, 19, R(5)); /* optional response buffer */
+    store_word(c, R(29) + 20, R(17));
+    set_address(c, 17, layout->start_frame);
+    store_word(c, R(29) + 32, R(31));
+    store_word(c, R(29) + 16, R(16));
     for (;;) {
         const bool timed_out = cd_read_deadline(c, layout->vsync, layout->entry + 0x30, 0, 1200);
         R(16) = UINT32_MAX;

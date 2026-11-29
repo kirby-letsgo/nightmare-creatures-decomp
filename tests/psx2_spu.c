@@ -93,11 +93,13 @@ static bool snd_on(CPUState *c) {
     return nc_psx2_snd_mute_wrapper(c, SND_MUTE_ON, 1);
 }
 
-/* Each case at a tight budget, a mid budget and a large one. */
+/* Each case at a tight budget, a mid budget and a large one; routines that run at any budget
+ * (threshold 0) at every budget from 1 to 24 as well. */
 static bool compare3(CPUState state, u32 entry, bool (*routine)(CPUState *), int threshold) {
     const int budgets[] = {threshold + 1, threshold + 9, 1 << 16};
-    for (unsigned b = 0; b < 3; b++) {
-        state.budget = budgets[b];
+    const unsigned count = threshold ? 3 : 27;
+    for (unsigned b = 0; b < count; b++) {
+        state.budget = b < 3 ? budgets[b] : (int)b - 1;
         if (!compare(state, entry, routine, threshold))
             return false;
     }
@@ -108,7 +110,7 @@ static bool check_transfer_settings(void) {
     const u32 modes[] = {0, 1, 2, UINT32_MAX};
     for (unsigned i = 0; i < 4; i++)
         if (!compare3(arguments(modes[i], 0, 0, 0), SET_TRANSFER_MODE,
-                      nc_psx2_spu_set_transfer_mode, 2))
+                      nc_psx2_spu_set_transfer_mode, 0))
             return false;
     ram_registers();
     const u32 addresses[] = {0, 0xfff, 0x1010, 0x1018, 0x12345, 0x7fff8, 0x7fff9, 0x80000};
@@ -168,12 +170,12 @@ static bool check_mute(void) {
     ram_registers();
     const u32 modes[] = {0, 1, 2, 0x101};
     for (unsigned i = 0; i < 4; i++) {
-        if (!compare3(arguments(modes[i], 0, 0, 0), SET_MUTE, nc_psx2_spu_set_mute, 2) ||
+        if (!compare3(arguments(modes[i], 0, 0, 0), SET_MUTE, nc_psx2_spu_set_mute, 0) ||
             !compare3(arguments(modes[i], 0, 0, 0), SND_SET_MUTE, nc_psx2_snd_set_mute, 1))
             return false;
     }
-    return compare3(arguments(5, 0, 0, 0), SND_MUTE_OFF, snd_off, 4) &&
-           compare3(arguments(5, 0, 0, 0), SND_MUTE_ON, snd_on, 4);
+    return compare3(arguments(5, 0, 0, 0), SND_MUTE_OFF, snd_off, 0) &&
+           compare3(arguments(5, 0, 0, 0), SND_MUTE_ON, snd_on, 0);
 }
 
 static bool check_keys(void) {
@@ -339,10 +341,10 @@ static bool rules(void) {
         snd_on,
     };
     for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++) {
-        nc_cpu = arguments(1, 2, 3, 1);
+        nc_cpu = arguments(1, 2, 3, 0);
         CPUState before = nc_cpu;
         if (routines[i](&nc_cpu) || memcmp(&before, &nc_cpu, sizeof before)) {
-            fprintf(stderr, "routine %u ran on one cycle\n", i);
+            fprintf(stderr, "routine %u ran without a cycle\n", i);
             return false;
         }
     }

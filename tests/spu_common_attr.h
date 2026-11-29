@@ -18,7 +18,9 @@ static bool check_spu_common_attributes(u32 entry, u32 registers, bool (*routine
     for (unsigned i = 0; ok && i < sizeof masks / sizeof masks[0]; i++) {
         /* Sweep all modes, plus negative and too-large modes, for the full mask. */
         unsigned count = masks[i] ? 1 : 10;
-        for (unsigned j = 0; ok && j < count; j++) {
+        for (unsigned k = 0; ok && k < 41 * count; k++) {
+            unsigned j = k / 41;
+            int budget = k % 41 ? (int)(k % 41) : 4096; /* and every budget from 1 to 40 */
             u32 mask = masks[i];
             MEM_W32(attr, mask);
             memset(nc_fast_ptr(regs), 0x5a, 0x200);
@@ -44,8 +46,8 @@ static bool check_spu_common_attributes(u32 entry, u32 registers, bool (*routine
                 MEM_W32(port + 4, (i + j + input) & 1);
                 MEM_W32(port + 8, (i + j + input + 1) & 1);
             }
-            CPUState state = arguments(attr, 2, 3, (i + j) & 1 ? 3 : 4096);
-            ok = compare(state, entry, routine, 2) && MEM_R16(regs + 0x180) == master[0] &&
+            CPUState state = arguments(attr, 2, 3, budget);
+            ok = compare(state, entry, routine, 0) && MEM_R16(regs + 0x180) == master[0] &&
                  MEM_R16(regs + 0x182) == master[1];
         }
     }

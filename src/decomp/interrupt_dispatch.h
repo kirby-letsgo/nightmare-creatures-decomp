@@ -71,22 +71,16 @@ static void dispatch_irq_slots(CPUState *c, const InterruptControlLayout *layout
 }
 
 static inline bool dispatch_interrupts(CPUState *c, const InterruptControlLayout *layout) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 40;
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    c->budget--;
-    R(17) = layout->state;
-    c->budget -= 2;
-    MEM_W32(R(29) + 36, R(31));
-    c->budget--;
-    for (unsigned reg = 20; reg >= 18; reg--) {
-        MEM_W32(R(29) + 16 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
-    MEM_W32(R(29) + 16, R(16));
-    c->budget--;
+    set_reg(c, 29, R(29) - 40);
+    save_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, interrupt_hi(layout->state));
+    set_reg(c, 17, layout->state);
+    save_word(c, R(29) + 36, R(31));
+    for (unsigned reg = 20; reg >= 18; reg--)
+        save_word(c, R(29) + 16 + 4 * (reg - 16), R(reg));
+    save_word(c, R(29) + 16, R(16));
     load_irq_halfword(c, 2, R(17));
     NC_POLL(c, 1);
     bool initialized = R(2) != 0;
@@ -258,24 +252,20 @@ static void report_dma_interrupt(CPUState *c, const DmaDispatchLayout *layout) {
 }
 
 static inline bool dispatch_dma_interrupt(CPUState *c, const DmaDispatchLayout *layout) {
-    const int entry_cycles = 14 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
-    if (c->budget <= entry_cycles)
+    if (c->budget <= 0)
         return false;
-    c->budget--;
-    R(2) = MEM_R32(layout->slots - 4); /* DMA interrupt control register */
-    R(29) -= 48;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + 40, R(31));
-    c->budget--;
-    for (unsigned reg = 21; reg >= 16; reg--) {
-        MEM_W32(R(29) + 16 + 4 * (reg - 16), R(reg));
-        c->budget--;
-    }
-    R(2) = MEM_R32(R(2));
-    R(2) >>= 24;
-    R(17) = R(2) & 0x7f;
-    c->budget -= NC_LOAD_CYCLES + 5;
+    set_reg(c, 2, interrupt_hi(layout->slots - 4));
+    load_word(c, 2, layout->slots - 4); /* DMA interrupt control register */
+    set_reg(c, 29, R(29) - 48);
+    save_word(c, R(29) + 40, R(31));
+    for (unsigned reg = 21; reg >= 16; reg--)
+        save_word(c, R(29) + 16 + 4 * (reg - 16), R(reg));
+    load_word(c, 2, R(2));
+    NC_POLL(c, NC_INSN_CYCLES); /* nop */
+    set_reg(c, 2, R(2) >> 24);
+    set_reg(c, 17, R(2) & 0x7f);
     bool pending = R(17) != 0;
+    NC_POLL(c, 2 * NC_INSN_CYCLES);
     if (pending) {
         set_reg(c, 20, 1);
         set_reg(c, 19, 0xff0000);

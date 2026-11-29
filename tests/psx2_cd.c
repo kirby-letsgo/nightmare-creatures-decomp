@@ -59,16 +59,16 @@ static const struct {
     bool (*routine)(CPUState *);
     int threshold; /* largest budget the routine declines */
 } routines[] = {
-    {"CD_sync", nc_psx2_cd_sync, 11},
-    {"CD_ready", nc_psx2_cd_ready, 12},
+    {"CD_sync", nc_psx2_cd_sync, 0},
+    {"CD_ready", nc_psx2_cd_ready, 0},
     {"CD_cw", nc_psx2_cd_write_command, 1},
-    {"CD_datasync", nc_psx2_cd_data_sync, 9},
-    {"cb_read", nc_psx2_cd_read_callback, 8},
-    {"cd_read_retry", nc_psx2_cd_read_retry, 7},
-    {"CdSearchFile", nc_psx2_cd_search_file, 1},
-    {"CD_newmedia", nc_psx2_cd_load_paths, 12},
-    {"CD_searchdir", nc_psx2_cd_search_directory, 13},
-    {"CD_cachefile", nc_psx2_cd_cache_directory, 12 + NC_LOAD_CYCLES},
+    {"CD_datasync", nc_psx2_cd_data_sync, 0},
+    {"cb_read", nc_psx2_cd_read_callback, 0},
+    {"cd_read_retry", nc_psx2_cd_read_retry, 0},
+    {"CdSearchFile", nc_psx2_cd_search_file, 0},
+    {"CD_newmedia", nc_psx2_cd_load_paths, 0},
+    {"CD_searchdir", nc_psx2_cd_search_directory, 0},
+    {"CD_cachefile", nc_psx2_cd_cache_directory, 0},
 };
 
 /* Without the disc: a budget too small for the first block leaves the machine

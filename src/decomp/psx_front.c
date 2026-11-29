@@ -155,6 +155,7 @@ static const HeapLayout psx_heap = {
 
 bool nc_psx_start(CPUState *c) {
     static const StartLayout layout = {
+        .bss_start = 0x80027c14,
         .memory_size = 0x80027bbc,
         .stack_size = 0x80027bb8,
         .heap_start = 0x80053cbc,

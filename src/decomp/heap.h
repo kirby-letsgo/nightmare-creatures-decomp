@@ -56,9 +56,32 @@ static inline void heap_call(CPUState *c, u32 target, u32 resume) {
 }
 
 /* The initial record owns a single free span immediately after its header. */
+static inline bool heap_init_exact(CPUState *c, const HeapLayout *l) {
+    heap_assign(c, 4, R(4) + 3);
+    heap_assign(c, 2, (u32)-4);
+    heap_assign(c, 4, R(4) & R(2));
+    heap_assign(c, 2, R(4) + HEADER_SIZE);
+    heap_store(c, R(4) + 0x0c, R(2));
+    heap_assign(c, 2, R(5) - HEADER_SIZE);
+    heap_store(c, R(28) + l->count, 0);
+    heap_store(c, R(28) + l->head, R(4));
+    heap_store(c, R(4) + 0x18, 0);
+    heap_store(c, R(4) + 0x14, 0);
+    heap_store(c, R(4) + 0x04, 0);
+    heap_store(c, R(4) + 0x08, 0);
+    heap_store(c, R(4), 0);
+    heap_store(c, R(4) + 0x10, R(2));
+    heap_store(c, R(28) + l->used, 0);
+    heap_store(c, R(28) + l->available, R(5));
+    NC_POLL(c, 2 * NC_INSN_CYCLES); /* jr ra and its nop */
+    return true;
+}
+
 static inline bool heap_init(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 18)
+    if (c->budget <= 0)
         return false;
+    if (c->budget <= 18)
+        return heap_init_exact(c, l);
 
     const u32 head = (R(4) + 3u) & ~3u;
     const u32 size = R(5), gp = R(28);
@@ -82,16 +105,31 @@ static inline bool heap_init(CPUState *c, const HeapLayout *l) {
 /* Locate the record whose payload equals a0. Even the sentinel is tested:
  * its null payload can match. The original does not test the head for null. */
 static inline bool heap_find(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 20)
+    if (c->budget <= 0)
         return false;
-    R(3) = MEM_R32(R(28) + l->head);
-    c->budget -= NC_LOAD_CYCLES;
+    heap_load(c, 3, R(28) + l->head);
     for (;;) {
         if (c->budget <= 17) {
-            /* A later record can straddle an event. Resume with the current
-             * cursor at the original loop head, after the initial head load. */
-            interp_call(c, l->find + 4);
-            return true;
+            /* A record visited instruction by instruction: an event can fall inside it. */
+            NC_POLL(c, NC_INSN_CYCLES);
+            heap_load(c, 2, R(3) + 4);
+            NC_POLL(c, NC_INSN_CYCLES);
+            if (heap_branch(c, R(2) == R(4))) {
+                heap_assign(c, 2, R(3));
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+                return true;
+            }
+            heap_load(c, 3, R(3) + 0x18);
+            NC_POLL(c, NC_INSN_CYCLES);
+            const bool more = R(3) != 0;
+            R(2) = 0;
+            NC_POLL(c, 2 * NC_INSN_CYCLES);
+            if (!more) {
+                NC_POLL(c, 2 * NC_INSN_CYCLES); /* j to the return */
+                NC_POLL(c, 2 * NC_INSN_CYCLES);
+                return true;
+            }
+            continue;
         }
         if (MEM_R32(R(3) + 4) == R(4)) {
             R(2) = R(3);
@@ -201,13 +239,13 @@ static inline void heap_insert(CPUState *c, const HeapLayout *l) {
 }
 
 static inline bool heap_allocate(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    R(REQUEST) = R(4);
+    heap_assign(c, 29, R(29) - 0x18);
+    heap_assign(c, REQUEST, R(4));
+    const bool empty = !R(REQUEST);
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 4;
-    if (!R(REQUEST)) {
+    if (heap_branch(c, empty)) {
         heap_assign(c, 2, 0);
     } else if (heap_find_space(c, l)) {
         heap_insert(c, l);
@@ -275,12 +313,12 @@ static inline void heap_unlink(CPUState *c, const HeapLayout *l) {
 }
 
 static inline bool heap_release(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    heap_assign(c, 29, R(29) - 0x18);
+    const bool given = R(4) != 0;
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 3;
-    if (R(4)) {
+    if (!heap_branch(c, !given)) {
         heap_call(c, l->find, l->release + 0x14); /* find allocation by payload address */
         heap_assign(c, 5, R(2));
         if (heap_branch(c, R(5) != 0))
@@ -293,13 +331,13 @@ static inline bool heap_release(CPUState *c, const HeapLayout *l) {
 }
 
 static inline bool heap_size(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    heap_assign(c, 29, R(29) - 0x18);
+    const bool given = R(4) != 0;
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 3;
     bool found = false;
-    if (R(4)) {
+    if (!heap_branch(c, !given)) {
         heap_call(c, l->find, l->size + 0x14);
         found = heap_branch(c, R(2) != 0);
     }
@@ -443,19 +481,19 @@ static inline void heap_resize_existing(CPUState *c, const HeapLayout *l) {
 }
 
 static inline bool heap_resize(CPUState *c, const HeapLayout *l) {
-    if (c->budget <= 10)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x28;
-    MEM_W32(R(29) + 0x1c, R(OLD_PTR));
-    R(OLD_PTR) = R(4);
-    MEM_W32(R(29) + 0x14, R(NEW_SIZE));
-    R(NEW_SIZE) = R(5);
-    MEM_W32(R(29) + 0x24, R(31));
-    MEM_W32(R(29) + 0x20, R(DIFFERENCE));
-    MEM_W32(R(29) + 0x18, R(EXTENT));
+    heap_assign(c, 29, R(29) - 0x28);
+    heap_store(c, R(29) + 0x1c, R(OLD_PTR));
+    heap_assign(c, OLD_PTR, R(4));
+    heap_store(c, R(29) + 0x14, R(NEW_SIZE));
+    heap_assign(c, NEW_SIZE, R(5));
+    heap_store(c, R(29) + 0x24, R(31));
+    heap_store(c, R(29) + 0x20, R(DIFFERENCE));
+    heap_store(c, R(29) + 0x18, R(EXTENT));
+    const bool release = !R(NEW_SIZE);
     MEM_W32(R(29) + 0x10, R(BLOCK));
-    c->budget -= 10;
-    if (!R(NEW_SIZE)) {
+    if (heap_branch(c, release)) {
         R(4) = R(OLD_PTR);
         heap_call(c, l->release, l->resize + 0x1bc);
         heap_assign(c, 2, 0);
@@ -477,14 +515,13 @@ static inline bool heap_resize(CPUState *c, const HeapLayout *l) {
 /* The four legacy allocation entry points (calloc, malloc, realloc, free) only print a
  * diagnostic from the executable's data segment. */
 static inline bool heap_warning(CPUState *c, u32 entry, u32 message, u32 print) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(4) = message;
-    R(31) = entry + 0x18;
-    c->budget -= 6;
-    nc_call(c, print);
+    heap_assign(c, 29, R(29) - 0x18);
+    heap_store(c, R(29) + 0x10, R(31));
+    heap_assign(c, 4, (message + 0x8000u) & 0xffff0000u);
+    heap_assign(c, 4, message);
+    heap_call(c, print, entry + 0x18);
     heap_load(c, 31, R(29) + 0x10);
     heap_assign(c, 29, R(29) + 0x18);
     NC_POLL(c, 2 * NC_INSN_CYCLES);

@@ -101,7 +101,7 @@ bool nc_psx2_spu_set_common_attr(CPUState *c) {
 /* SpuSetTransferMode(mode): 0 selects DMA, 1 I/O; other values keep the mode word but select
  * DMA for the driver. */
 bool nc_psx2_spu_set_transfer_mode(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool zero = R(4) == 0;
     R(2) = 1;
@@ -230,7 +230,7 @@ bool nc_psx2_spu_read(CPUState *c) {
 
 /* SpuSetMute(on): set or clear the mute bit (0x4000 clear = muted) of SPUCNT. */
 bool nc_psx2_spu_set_mute(CPUState *c) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
     bool off = R(4) == 0;
     bool store = true;

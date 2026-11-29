@@ -1,8 +1,8 @@
 #ifndef NC_TESTS_CD_INTERRUPT_CALLBACK_H
 #define NC_TESTS_CD_INTERRUPT_CALLBACK_H
 
-#include "jump_context.h"
 #include "decomp/cd_interrupt_callback.h"
+#include "jump_context.h"
 
 static bool compare_cd_callbacks(const CdCallbackLayout *layout, bool (*routine)(CPUState *)) {
     const u32 getintr = layout->getintr, handler = 0x80061000, trace = 0x80062000;
@@ -11,7 +11,7 @@ static bool compare_cd_callbacks(const CdCallbackLayout *layout, bool (*routine)
     cpu_serialize(&saved);
     NcModule module = nc_active_module();
     nc_set_module(NC_MOD_NONE);
-    MEM_W32(getintr, 0x8f220000);     /* lw v0, 0(t9) */
+    MEM_W32(getintr, 0x8f220000); /* lw v0, 0(t9) */
     MEM_W32(getintr + 4, 0x03e00008);
     MEM_W32(getintr + 8, 0x27390004); /* addiu t9, t9, 4 */
     MEM_W32(handler, 0xaf040000);     /* sw a0, 0(t8) */
@@ -24,18 +24,20 @@ static bool compare_cd_callbacks(const CdCallbackLayout *layout, bool (*routine)
     MEM_W32(layout->ports, port);
     MEM_W8(layout->ports + 24, 2);
     MEM_W8(layout->ports + 25, 5);
-    const int threshold = 9 * NC_INSN_CYCLES + 2 * NC_LOAD_CYCLES;
     bool ok = !saved.error;
-    for (unsigned enabled = 0; ok && enabled < 4; enabled++) {
+    /* Each callback set at a full budget, then at budgets 1..31. */
+    for (unsigned k = 0; ok && k < 4 * 32; k++) {
+        const unsigned enabled = k % 4;
+        const int budget = k < 4 ? 4096 : (int)(k / 4);
         MEM_W8(port, 0xd3);
         MEM_W32(layout->callbacks + 4, enabled & 1 ? handler : 0);
         MEM_W32(layout->callbacks, enabled & 2 ? handler : 0);
         memset(nc_fast_ptr(trace), 0, 32);
-        CPUState state = arguments(0, 0, 0, enabled ? threshold + 1 : 4096);
+        CPUState state = arguments(0, 0, 0, budget);
         state.r[24] = trace;
         state.r[25] = flags;
-        ok = compare(state, layout->entry, routine, threshold) &&
-             nc_cpu.r[25] == flags + sizeof events && MEM_R8(port) == 3;
+        ok = compare(state, layout->entry, routine, 0) && nc_cpu.r[25] == flags + sizeof events &&
+             MEM_R8(port) == 3;
         u32 cursor = trace;
         for (unsigned pair = 0; pair < 2; pair++) {
             if (enabled & 1) {

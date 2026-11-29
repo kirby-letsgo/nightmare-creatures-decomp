@@ -14,13 +14,15 @@ typedef struct {
 
 /* The VSync callback: count both VBlank counters up. */
 static inline bool frame_count_vblank(CPUState *c, const FrameTimerLayout *l) {
-    if (c->budget <= 12)
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R32(R(28) + l->frames) + 1;
-    R(3) = MEM_R32(R(28) + l->ticks) + 1;
-    MEM_W32(R(28) + l->frames, R(2));
-    MEM_W32(R(28) + l->ticks, R(3));
-    c->budget -= 12;
+    load_word(c, 2, R(28) + l->frames);
+    load_word(c, 3, R(28) + l->ticks);
+    set_reg(c, 2, R(2) + 1);
+    set_reg(c, 3, R(3) + 1);
+    store_word(c, R(28) + l->frames, R(2));
+    store_word(c, R(28) + l->ticks, R(3));
+    guest_return(c);
     return true;
 }
 
@@ -28,10 +30,9 @@ static inline bool frame_count_vblank(CPUState *c, const FrameTimerLayout *l) {
  * and sets the mark to now; resume moves the mark forward by that amount; otherwise the mark is
  * now. Unless keep is set, `scaled` receives the mark times 20. */
 static inline bool frame_timer(CPUState *c, const FrameTimerLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    c->budget -= 2;
-    if (R(4)) {
+    if (!guest_branch(c, R(4) == 0)) {
         load_word(c, 3, R(28) + l->frames);
         load_word(c, 2, R(28) + l->mark);
         guest_nop(c);

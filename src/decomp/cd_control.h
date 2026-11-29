@@ -1,7 +1,7 @@
 #ifndef NC_DECOMP_CD_CONTROL_H
 #define NC_DECOMP_CD_CONTROL_H
 
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 location_table, callback, writer, sync;
@@ -46,43 +46,32 @@ static inline bool cd_control(CPUState *c, const CdControlLayout *layout, u32 en
     const unsigned frame = mode == CD_CONTROL ? 56 : 48;
     const unsigned ra_offset = mode == CD_CONTROL ? 48 : 44;
     const unsigned saved_base = fast ? 24 : 28; /* stack slot for command_byte */
-    if (c->budget <= (mode == CD_CONTROL ? 21 : 19) * NC_INSN_CYCLES + NC_LOAD_CYCLES)
+    if (c->budget <= 0)
         return false;
-    R(29) -= frame;
-    c->budget--;
-    MEM_W32(R(29) + 20, R(17));
-    R(17) = R(5);
-    c->budget -= 2;
+    set_reg(c, 29, R(29) - frame);
+    store_word(c, R(29) + 20, R(17));
+    set_reg(c, 17, R(5));
     if (!fast) {
-        MEM_W32(R(29) + 24, R(18));
-        R(18) = R(6);
-        c->budget -= 2;
+        store_word(c, R(29) + 24, R(18));
+        set_reg(c, 18, R(6));
     }
-    MEM_W32(R(29) + saved_base + 4, R(command));
-    R(command) = R(4);
-    c->budget -= 2;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = 3;
-    c->budget -= 2;
-    MEM_W32(R(29) + saved_base, R(command_byte));
-    R(command_byte) = R(command) & 0xff;
-    R(3) = layout->location_table;
-    c->budget -= 4;
-    MEM_W32(R(29) + saved_base + 8, R(callback));
-    c->budget -= 2;
-    R(callback) = MEM_R32(layout->callback);
-    R(2) = R(command_byte) << 2;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(R(29) + saved_base + 12, R(location_entry));
-    R(location_entry) = R(2) + R(3);
-    c->budget -= 2;
+    store_word(c, R(29) + saved_base + 4, R(command));
+    set_reg(c, command, R(4));
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, 3);
+    store_word(c, R(29) + saved_base, R(command_byte));
+    set_reg(c, command_byte, R(command) & 0xff);
+    set_address(c, 3, layout->location_table);
+    store_word(c, R(29) + saved_base + 8, R(callback));
+    load_word_hi(c, callback, layout->callback);
+    set_reg(c, 2, R(command_byte) << 2);
+    store_word(c, R(29) + saved_base + 12, R(location_entry));
+    set_reg(c, location_entry, R(2) + R(3));
     if (!blocking) {
-        MEM_W32(R(29) + saved_base + 16, R(status));
-        R(status) = 0;
-        c->budget -= 2;
+        store_word(c, R(29) + saved_base + 16, R(status));
+        set_reg(c, status, 0);
     }
-    MEM_W32(R(29) + ra_offset, R(31));
-    c->budget--;
+    store_word(c, R(29) + ra_offset, R(31));
 
     for (;;) {
         set_cd_control_callback(c, layout->callback, 0);

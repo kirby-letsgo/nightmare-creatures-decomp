@@ -38,13 +38,14 @@ static inline void card_return(CPUState *c, unsigned frame, bool restore_s0) {
 /* InitCARD(pad_enable): ChangeClearPad(0), then the BIOS InitCARD and both
  * BIOS patches inside a critical section. */
 static inline bool sdk_init_card(CPUState *c, u32 entry, const CardLayout *l) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    set_reg(c, 29, R(29) - 0x18);
     MEM_W32(R(29) + 0x10, R(16));
-    R(16) = R(4);
+    NC_POLL(c, NC_INSN_CYCLES);
+    set_reg(c, 16, R(4));
     MEM_W32(R(29) + 0x14, R(31));
-    c->budget -= 4;
+    NC_POLL(c, NC_INSN_CYCLES);
     R(4) = 0;
     card_call(c, l->clear_pad, entry + 0x18);
     card_call(c, l->enter_critical, entry + 0x20);
@@ -59,11 +60,11 @@ static inline bool sdk_init_card(CPUState *c, u32 entry, const CardLayout *l) {
 
 /* StartCARD: the BIOS StartCARD and ChangeClearPad(0) in a critical section. */
 static inline bool sdk_start_card(CPUState *c, u32 entry, const CardLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    set_reg(c, 29, R(29) - 0x18);
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 2;
+    NC_POLL(c, NC_INSN_CYCLES);
     card_call(c, l->enter_critical, entry + 0x10);
     card_call(c, l->bios_start, entry + 0x18);
     R(4) = 0;
@@ -75,11 +76,11 @@ static inline bool sdk_start_card(CPUState *c, u32 entry, const CardLayout *l) {
 
 /* StopCARD: the BIOS StopCARD, then undo both BIOS patches. */
 static inline bool sdk_stop_card(CPUState *c, u32 entry, const CardLayout *l) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    set_reg(c, 29, R(29) - 0x18);
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 2;
+    NC_POLL(c, NC_INSN_CYCLES);
     card_call(c, l->bios_stop, entry + 0x10);
     card_call(c, l->patch_card2, entry + 0x18);
     card_call(c, l->exit_card, entry + 0x20);
@@ -89,12 +90,13 @@ static inline bool sdk_stop_card(CPUState *c, u32 entry, const CardLayout *l) {
 
 /* _card_clear(port): _new_card(), then write sector 0x3f from address zero. */
 static inline bool sdk_card_clear(CPUState *c, u32 entry, const CardLayout *l) {
-    if (c->budget <= 3)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
+    set_reg(c, 29, R(29) - 0x18);
     MEM_W32(R(29) + 0x10, R(16));
+    NC_POLL(c, NC_INSN_CYCLES);
     MEM_W32(R(29) + 0x14, R(31));
-    c->budget -= 3;
+    NC_POLL(c, NC_INSN_CYCLES);
     R(16) = R(4);
     card_call(c, l->new_card, entry + 0x14);
     set_reg(c, 4, R(16));
@@ -125,11 +127,11 @@ static inline void card_leave_patch(CPUState *c, u32 saved_ra) {
  * the C0 table's exception entry and copy the library's handler over it. */
 static inline bool sdk_patch_card(CPUState *c, const CardLayout *l) {
     const u32 entry = l->patch_card;
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(1) = card_hi(l->saved_ra);
+    set_reg(c, 1, card_hi(l->saved_ra));
     MEM_W32(l->saved_ra, R(31));
-    c->budget -= 2;
+    NC_POLL(c, NC_INSN_CYCLES);
     card_call(c, l->enter_critical, entry + 0x10);
     card_bios_table(c, 0x56, entry + 0x1c); /* GetC0Table */
     load_word(c, 2, R(2) + 0x18);
@@ -166,11 +168,11 @@ static inline bool sdk_patch_card(CPUState *c, const CardLayout *l) {
  * library's code. */
 static inline bool sdk_patch_card2(CPUState *c, const CardLayout *l) {
     const u32 entry = l->patch_card2;
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(1) = card_hi(l->saved_ra);
+    set_reg(c, 1, card_hi(l->saved_ra));
     MEM_W32(l->saved_ra, R(31));
-    c->budget -= 2;
+    NC_POLL(c, NC_INSN_CYCLES);
     card_call(c, l->enter_critical, entry + 0x10);
     card_bios_table(c, 0x57, entry + 0x1c); /* GetB0Table */
     load_word(c, 2, R(2) + 0x16c);
@@ -199,11 +201,11 @@ static inline bool sdk_patch_card2(CPUState *c, const CardLayout *l) {
 /* _ExitCard: restore the BIOS exception entry the card patch replaced. */
 static inline bool sdk_exit_card(CPUState *c, const CardLayout *l) {
     const u32 entry = l->exit_card;
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(1) = card_hi(l->exit_saved_ra);
+    set_reg(c, 1, card_hi(l->exit_saved_ra));
     MEM_W32(l->exit_saved_ra, R(31));
-    c->budget -= 2;
+    NC_POLL(c, NC_INSN_CYCLES);
     card_call(c, l->enter_critical, entry + 0x10);
     card_bios_table(c, 0x56, entry + 0x1c); /* GetC0Table */
     set_reg(c, 10, card_hi(l->exit_code));

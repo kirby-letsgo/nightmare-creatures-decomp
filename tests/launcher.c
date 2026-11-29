@@ -211,13 +211,12 @@ static bool launcher_printf(CPUState *c) {
 static bool check_printf(void) {
     const u32 format = 0x80060000, count = format + 32;
     strcpy((char *)nc_fast_ptr(format), "%d%x%c%n");
-    const int budgets[] = {12, 4096};
-    for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++) {
-        CPUState state = arguments(format, (u32)-12, 0xcafe, budgets[i]);
+    for (int budget = 1; budget <= 24; budget = budget < 16 ? budget + 1 : 4096) {
+        CPUState state = arguments(format, (u32)-12, 0xcafe, budget);
         state.r[7] = 'A';
         MEM_W32(state.r[29] + 16, count); /* fourth variadic argument */
         MEM_W32(count, UINT32_MAX);
-        if (!compare(state, 0x80011160, launcher_printf, 11) || MEM_R32(count) != 8 ||
+        if (!compare(state, 0x80011160, launcher_printf, 0) || MEM_R32(count) != 8 ||
             nc_cpu.r[2] != 8)
             return false;
     }
@@ -299,14 +298,17 @@ static bool check_cd_init_interrupt(void) {
     u32 saved_mask = MEM_R32(mask_slot);
     MEM_W32(mask_slot, mask);
     MEM_W16(0x80014620, 1); /* callback subsystem already started */
-    for (unsigned i = 0; i < sizeof previous / sizeof previous[0]; i++) {
+    for (unsigned k = 0; k < 25 * (sizeof previous / sizeof previous[0]); k++) {
+        const unsigned i = k % (sizeof previous / sizeof previous[0]);
+        const int budget = k < sizeof previous / sizeof previous[0]
+                               ? 4096
+                               : (int)(k / (sizeof previous / sizeof previous[0]));
         MEM_W32(handler, previous[i]);
         MEM_W16(mask, 0x41);
         MEM_W16(0x80014650, 0x20);
         for (unsigned j = 0; j < 4; j++)
             MEM_W32(cleared[j], UINT32_MAX);
-        if (!compare(arguments(7, 2, 3, i ? 13 : 4096), 0x80013840, nc_launcher_cd_init_interrupt,
-                     12) ||
+        if (!compare(arguments(7, 2, 3, budget), 0x80013840, nc_launcher_cd_init_interrupt, 0) ||
             nc_cpu.r[2] != previous[i] || MEM_R32(handler) != 0x80013cf8 ||
             MEM_R16(mask) != (previous[i] == 0x80013cf8 ? 0x41 : 0x45))
             return false;
@@ -327,10 +329,11 @@ static bool check_cd_data_callback(void) {
     MEM_W32(port, 0);
     MEM_W32(slot, 0);
     const u32 handlers[] = {0x80016200, 0x80016300, 0};
-    for (unsigned i = 0; i < sizeof handlers / sizeof handlers[0]; i++) {
+    for (unsigned k = 0; k < 3 * 16; k++) {
+        const unsigned i = k % 3;
         u32 previous = MEM_R32(slot);
-        CPUState start = arguments(handlers[i], 0, 0, 6);
-        if (!compare(start, 0x80012540, register_cd_data, 5) || nc_cpu.r[2] != previous ||
+        CPUState start = arguments(handlers[i], 0, 0, k < 3 ? 4096 : (int)(k / 3));
+        if (!compare(start, 0x80012540, register_cd_data, 0) || nc_cpu.r[2] != previous ||
             MEM_R32(slot) != handlers[i] ||
             MEM_R32(port) != (handlers[i] ? 0x00880000u : 0x00800000u))
             return false;
@@ -363,10 +366,13 @@ static bool check_cd_driver_calls(void) {
         MEM_W32(cd_driver, 0xacbf0000);     /* sw ra, 0(a1) */
         MEM_W32(cd_driver + 4, 0x03e00008); /* jr ra */
         MEM_W32(cd_driver + 8, 0x00801021); /* move v0, a0 */
-        MEM_W32(trace, 0);
-        CPUState start = arguments(calls[i].input, trace, 0, 5);
-        bool ok = compare(start, calls[i].entry, forward_cd_call, 4) &&
-                  nc_cpu.r[2] == calls[i].expected && MEM_R32(trace) == cd_driver_resume;
+        bool ok = true;
+        for (int budget = 1; budget <= 16 && ok; budget++) {
+            MEM_W32(trace, 0);
+            CPUState start = arguments(calls[i].input, trace, 0, budget < 16 ? budget : 4096);
+            ok = compare(start, calls[i].entry, forward_cd_call, 0) &&
+                 nc_cpu.r[2] == calls[i].expected && MEM_R32(trace) == cd_driver_resume;
+        }
         memcpy(nc_fast_ptr(cd_driver), saved, sizeof saved);
         if (!ok)
             return false;
@@ -393,17 +399,19 @@ static bool check_cd_events(void) {
             return false;
         event.r[9] = 12; /* EnableEvent */
         bios_call(&event, 0xb0);
-        CPUState start = arguments(1, 2, 3, 7);
-        nc_cpu = start;
-        if (!deliver_cd_callback(&nc_cpu))
-            return false;
-        event.r[9] = 11; /* TestEvent consumes the notification. */
-        bios_call(&event, 0xb0);
-        if (!event.r[2] || !compare(start, callbacks[i].entry, deliver_cd_callback, 6))
-            return false;
-        bios_call(&event, 0xb0);
-        if (!event.r[2])
-            return false;
+        for (int budget = 1; budget <= 16; budget++) {
+            CPUState start = arguments(1, 2, 3, budget < 16 ? budget : 4096);
+            nc_cpu = start;
+            if (!deliver_cd_callback(&nc_cpu))
+                return false;
+            event.r[9] = 11; /* TestEvent consumes the notification. */
+            bios_call(&event, 0xb0);
+            if (!event.r[2] || !compare(start, callbacks[i].entry, deliver_cd_callback, 0))
+                return false;
+            bios_call(&event, 0xb0);
+            if (!event.r[2])
+                return false;
+        }
         event.r[9] = 9; /* CloseEvent */
         bios_call(&event, 0xb0);
     }
@@ -424,10 +432,12 @@ static bool check_cd_names(void) {
         for (unsigned j = 0; j < sizeof inputs / sizeof inputs[0]; j++) {
             u32 index = inputs[j] & 0xff;
             u32 expected = index < count ? MEM_R32(lookups[i].table + 4 * index) : 0x80010364;
-            CPUState start = arguments(inputs[j], 0, 0, 14);
-            if (!compare(start, lookups[i].entry, lookups[i].routine, 13) ||
-                nc_cpu.r[2] != expected)
-                return false;
+            for (int budget = 1; budget <= 15; budget++) {
+                CPUState start = arguments(inputs[j], 0, 0, budget);
+                if (!compare(start, lookups[i].entry, lookups[i].routine, 0) ||
+                    nc_cpu.r[2] != expected)
+                    return false;
+            }
         }
     }
     return true;
@@ -447,10 +457,11 @@ static bool check_cd_setters(void) {
         cd_state_address = setters[i].address;
         u32 saved = MEM_R32(cd_state_address);
         MEM_W32(cd_state_address, 0x87654321);
-        for (unsigned j = 0; j < sizeof replacements / sizeof replacements[0]; j++) {
+        for (unsigned k = 0; k < 2 * 10; k++) {
+            const unsigned j = k % 2;
             u32 previous = MEM_R32(cd_state_address);
-            CPUState start = arguments(replacements[j], 0, 0, 9);
-            if (!compare(start, setters[i].entry, set_cd_word, 8) || nc_cpu.r[2] != previous ||
+            CPUState start = arguments(replacements[j], 0, 0, k < 2 ? 4096 : (int)(k / 2));
+            if (!compare(start, setters[i].entry, set_cd_word, 0) || nc_cpu.r[2] != previous ||
                 MEM_R32(cd_state_address) != replacements[j])
                 return false;
         }
@@ -466,9 +477,10 @@ static bool set_test_parameter_count(CPUState *c) {
 static bool check_test_parameter_count(void) {
     const u32 address = 0x80015ac0, saved = MEM_R32(address);
     const u32 counts[] = {0x87654321, 0};
-    for (unsigned i = 0; i < sizeof counts / sizeof counts[0]; i++) {
-        CPUState start = arguments(counts[i], 0, 0, 5);
-        if (!compare(start, 0x80013ce8, set_test_parameter_count, 4) ||
+    for (unsigned k = 0; k < 2 * 6; k++) {
+        const unsigned i = k % 2;
+        CPUState start = arguments(counts[i], 0, 0, k < 2 ? 4096 : (int)(k / 2));
+        if (!compare(start, 0x80013ce8, set_test_parameter_count, 0) ||
             MEM_R32(address) != counts[i] || nc_cpu.r[2] != start.r[2])
             return false;
     }
@@ -486,11 +498,13 @@ static bool check_cd_volume(void) {
     memcpy(saved, nc_fast_ptr(slots), sizeof saved);
     for (unsigned i = 0; i < 4; i++)
         MEM_W32(slots + i * 4, ports + i);
-    for (unsigned alias = 0; alias < 2; alias++) {
+    for (unsigned k = 0; k < 2 * 60; k++) {
+        const unsigned alias = k % 2;
         u32 input = alias ? ports : 0x80016200;
         MEM_W32(ports, 0);
         MEM_W32(input, 0x81234567);
-        if (!compare(arguments(input, 0, 0, 57), 0x800135e4, set_cd_volume, 56) ||
+        if (!compare(arguments(input, 0, 0, k < 2 ? 4096 : (int)(k / 2)), 0x800135e4, set_cd_volume,
+                     0) ||
             nc_cpu.r[2] != 0 || MEM_R32(ports) != (alias ? 0x20450203u : 0x20812303u))
             return false;
     }
@@ -511,7 +525,8 @@ static bool check_cd_flush_controller(void) {
     u8 saved[28];
     memcpy(saved, nc_fast_ptr(slots), sizeof saved);
     bool ok = true;
-    for (unsigned pending = 0; ok && pending < 2; pending++) {
+    for (unsigned k = 0; ok && k < 2 * 48; k++) {
+        const unsigned pending = k % 2;
         MEM_W32(slots, ram);
         /* Writing the interrupt enable redirects the next status read to ram + 7. */
         MEM_W32(slots + 8, pending ? slots + 12 : ram + 2);
@@ -522,7 +537,8 @@ static bool check_cd_flush_controller(void) {
         MEM_W32(ram, 0);
         MEM_W8(ram + 3, pending);
         MEM_W8(ram + 7, 0);
-        ok = compare(arguments(9, 2, 3, pending ? 7 : 4096), 0x8001366c, flush_cd_controller, 6) &&
+        ok = compare(arguments(9, 2, 3, k < 2 ? 4096 : (int)(k / 2)), 0x8001366c,
+                     flush_cd_controller, 0) &&
              MEM_R32(slots + 24) == 0xff000002 && MEM_R32(dma) == 0x1325 &&
              MEM_R8(ram + 3) == (pending ? 7 : 0);
     }
@@ -542,14 +558,16 @@ static bool check_cd_init_volume(void) {
         MEM_W32(slots + i * 4, ports + i);
     MEM_W32(slots + 20, spu);
     bool ok = true;
-    for (unsigned active = 0; active < 4 && ok; active++) {
+    for (unsigned k = 0; k < 4 * 95 && ok; k++) {
+        const unsigned active = k % 4;
         MEM_W16(spu + 0x1b8, active & 1);
         MEM_W16(spu + 0x1ba, active & 2);
         MEM_W32(spu + 0x180, 0x81234567);
         MEM_W32(spu + 0x1b0, 0);
         MEM_W16(spu + 0x1aa, 0);
         MEM_W32(ports, UINT32_MAX);
-        ok = compare(arguments(1, 2, 3, 92), 0x8001374c, init_cd_volume, 91) &&
+        ok = compare(arguments(1, 2, 3, k < 4 ? 4096 : (int)(k / 4)), 0x8001374c, init_cd_volume,
+                     0) &&
              MEM_R32(spu + 0x180) == (active ? 0x81234567 : 0x3fff3fff) &&
              MEM_R32(spu + 0x1b0) == 0x3fff3fff && MEM_R16(spu + 0x1aa) == 0xc001;
     }
@@ -568,15 +586,18 @@ static bool check_cd_positions(void) {
     };
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         const u32 sector = (u32)cases[i].sector;
-        memset(nc_fast_ptr(position - 1), 0xcc, 5);
-        if (!compare(arguments(sector, position, 0, 66), 0x80012584, cd_sector_to_position, 65) ||
-            nc_cpu.r[2] != position || MEM_R8(position) != cases[i].minute ||
-            MEM_R8(position + 1) != cases[i].second || MEM_R8(position + 2) != cases[i].frame ||
-            MEM_R8(position - 1) != 0xcc || MEM_R8(position + 3) != 0xcc)
-            return false;
-        if (!compare(arguments(position, 0, 0, 39), 0x80012688, cd_position_to_sector, 38) ||
-            nc_cpu.r[2] != sector)
-            return false;
+        for (int budget = 1; budget <= 67; budget++) {
+            memset(nc_fast_ptr(position - 1), 0xcc, 5);
+            if (!compare(arguments(sector, position, 0, budget), 0x80012584, cd_sector_to_position,
+                         0) ||
+                nc_cpu.r[2] != position || MEM_R8(position) != cases[i].minute ||
+                MEM_R8(position + 1) != cases[i].second || MEM_R8(position + 2) != cases[i].frame ||
+                MEM_R8(position - 1) != 0xcc || MEM_R8(position + 3) != 0xcc)
+                return false;
+            if (!compare(arguments(position, 0, 0, budget), 0x80012688, cd_position_to_sector, 0) ||
+                nc_cpu.r[2] != sector)
+                return false;
+        }
     }
     return true;
 }
@@ -590,15 +611,19 @@ static bool check_cd_state(void) {
         {0x80011fa4, 0x80015838, 0xfe},
         {0x80011fb4, 0x80015839, 0x9c},
     };
-    CPUState start = arguments(1, 2, 3, 7);
-    for (unsigned i = 0; i < sizeof bytes / sizeof bytes[0]; i++) {
-        cd_state_address = bytes[i].address;
-        MEM_W8(cd_state_address, bytes[i].value);
-        if (!compare(start, bytes[i].entry, read_cd_byte, 6) || nc_cpu.r[2] != bytes[i].value)
+    for (int budget = 1; budget <= 8; budget++) {
+        CPUState start = arguments(1, 2, 3, budget);
+        for (unsigned i = 0; i < sizeof bytes / sizeof bytes[0]; i++) {
+            cd_state_address = bytes[i].address;
+            MEM_W8(cd_state_address, bytes[i].value);
+            if (!compare(start, bytes[i].entry, read_cd_byte, 0) || nc_cpu.r[2] != bytes[i].value)
+                return false;
+        }
+        MEM_W32(0x80015834, 0x12345678);
+        if (!compare(start, 0x80011fc4, get_cd_position, 0) || nc_cpu.r[2] != 0x80015834)
             return false;
     }
-    MEM_W32(0x80015834, 0x12345678);
-    return compare(start, 0x80011fc4, get_cd_position, 4) && nc_cpu.r[2] == 0x80015834;
+    return true;
 }
 
 static bool check_byte_scans(void) {
@@ -611,17 +636,19 @@ static bool check_byte_scans(void) {
         {0, 0, 4, 0},        {base, 0x78, 0, 0},         {base, 0x78, UINT32_MAX, 0},
         {base, 0x1ff, 1, 0}, {base, 0x1ff, 4, base + 1}, {base, 0, 3, base + 2},
     };
-    for (unsigned i = 0; i < sizeof searches / sizeof searches[0]; i++) {
-        CPUState start = arguments(searches[i].address, searches[i].key, searches[i].count, 10);
-        if (!compare(start, 0x80011888, sdk_find_byte, 9) || nc_cpu.r[2] != searches[i].result)
-            return false;
-    }
+    for (unsigned i = 0; i < sizeof searches / sizeof searches[0]; i++)
+        for (int budget = 1; budget <= 40; budget++) {
+            CPUState start =
+                arguments(searches[i].address, searches[i].key, searches[i].count, budget);
+            if (!compare(start, 0x80011888, sdk_find_byte, 0) || nc_cpu.r[2] != searches[i].result)
+                return false;
+        }
     const u32 strings[] = {0, base + 2, base, base + 0x20000000};
-    for (unsigned i = 0; i < sizeof strings / sizeof strings[0]; i++) {
-        if (!compare(arguments(strings[i], 0, 0, 3), 0x8001198c, sdk_string_length, 2) ||
-            nc_cpu.r[2] != (i < 2 ? 0u : 2u))
-            return false;
-    }
+    for (unsigned i = 0; i < sizeof strings / sizeof strings[0]; i++)
+        for (int budget = 1; budget <= 24; budget++)
+            if (!compare(arguments(strings[i], 0, 0, budget), 0x8001198c, sdk_string_length, 0) ||
+                nc_cpu.r[2] != (i < 2 ? 0u : 2u))
+                return false;
     return true;
 }
 
@@ -673,7 +700,8 @@ static bool check_bios_wrappers(void) {
         {0x80011a8c, 0xb0, 0x5b, 1, 0},          /* ChangeClearPad */
         {0x80011a9c, 0xc0, 0x0a, 2, 1},          /* ChangeClearRCnt */
     };
-    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; k < 4 * (sizeof cases / sizeof cases[0]); k++) {
+        const unsigned i = k / 4;
         CPUState start = {0};
         start.r[4] = cases[i].first_arg;
         start.r[5] = header;
@@ -681,7 +709,7 @@ static bool check_bios_wrappers(void) {
         start.r[16] = trace;
         start.r[29] = 0x801fff00;
         start.r[31] = 0x80010000;
-        start.budget = i & 1 ? 4 : 1024;
+        start.budget = k % 4 ? (int)(k % 4) : 1024;
         bios_table = cases[i].table;
         bios_function = cases[i].service;
         MEM_W32(trace, 0);
@@ -698,7 +726,7 @@ static bool check_bios_wrappers(void) {
             MEM_W32(probe + 4, 0x03e00008);
             MEM_W32(probe + 8, 0xae050004); /* sw a1, 4(s0) */
         }
-        if (!compare(start, cases[i].entry, call_bios_wrapper, 3) ||
+        if (!compare(start, cases[i].entry, call_bios_wrapper, 0) ||
             nc_cpu.r[2] != cases[i].result || nc_cpu.r[9] != bios_function ||
             nc_cpu.r[10] != bios_table)
             return false;
@@ -741,18 +769,17 @@ static bool check_start_interrupt(bool dma) {
     MEM_W32(stub + 8, 0xae050004); /* sw a1, 4(s0) */
     MEM_W32(dma ? slots - 4 : slots + 36, port);
     const unsigned words = dma ? 8 : 9;
-    const int threshold = dma ? 6 : 14;
-    const int budgets[] = {threshold + 1, 4096};
-    for (unsigned i = 0; i < sizeof budgets / sizeof budgets[0]; i++) {
+    /* Every budget through the prologue and the calls, then one far away. */
+    for (int i = 0; i < 31; i++) {
         memset(nc_fast_ptr(slots), 0xff, words * 4);
         memset(nc_fast_ptr(trace), 0xff, 12);
         CPUState start = {0};
         start.r[16] = trace;
         start.r[29] = 0x801fff00;
         start.r[31] = 0x80010000;
-        start.budget = budgets[i];
+        start.budget = i ? i : 4096;
         if (!compare(start, dma ? 0x80011bd4 : 0x80011aac,
-                     dma ? nc_launcher_start_dma : nc_launcher_start_vsync, threshold) ||
+                     dma ? nc_launcher_start_dma : nc_launcher_start_vsync, 0) ||
             MEM_R32(port) != (dma ? 0u : 0x107u) || MEM_R32(trace) != (dma ? 3u : 0u) ||
             MEM_R32(trace + 4) != (dma ? 0x80011c24u : 0x80011b04u) ||
             nc_cpu.r[2] != (dma ? 0x80011da8u : 0x80011b7cu))
@@ -769,7 +796,8 @@ static bool check_vblank_dispatch(void) {
     const u32 handler = 0x80016300, trace = handler + 16;
     MEM_W32(handler, 0x03e00008);     /* jr ra */
     MEM_W32(handler + 4, 0xacdf0000); /* sw ra, 0(a2) */
-    for (unsigned active = 0; active < 2; active++) {
+    for (unsigned k = 0; k < 2 * 41; k++) {
+        const unsigned active = k / 41;
         memset(nc_fast_ptr(slots), 0, 32);
         MEM_W32(counter, UINT32_MAX);
         MEM_W32(trace, 0);
@@ -781,8 +809,8 @@ static bool check_vblank_dispatch(void) {
         start.r[6] = trace;
         start.r[29] = 0x801fff00;
         start.r[31] = 0x80010000;
-        start.budget = active ? 19 : 4096;
-        if (!compare(start, 0x80011b04, nc_launcher_dispatch_vblank, 18) || MEM_R32(counter) != 0 ||
+        start.budget = k % 41 ? (int)(k % 41) : 4096;
+        if (!compare(start, 0x80011b04, nc_launcher_dispatch_vblank, 0) || MEM_R32(counter) != 0 ||
             MEM_R32(trace) != (active ? 0x80011b54u : 0))
             return false;
     }
@@ -805,7 +833,8 @@ static bool check_dma_slots(void) {
         {6, handler, 0, 0x0081002a},
     };
     MEM_W32(table - 4, port);
-    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; k < 37 * (sizeof cases / sizeof cases[0]); k++) {
+        const unsigned i = k / 37;
         u32 slot = table + 4 * cases[i].channel;
         MEM_W32(slot, cases[i].previous);
         MEM_W32(port, initial);
@@ -814,8 +843,8 @@ static bool check_dma_slots(void) {
         start.r[5] = cases[i].next;
         start.r[29] = 0x801fff00;
         start.r[31] = 0x80010000;
-        start.budget = 35;
-        if (!compare(start, 0x80011da8, launcher_set_dma_slot, 34) ||
+        start.budget = k % 37 ? (int)(k % 37) : 4096;
+        if (!compare(start, 0x80011da8, launcher_set_dma_slot, 0) ||
             nc_cpu.r[2] != cases[i].previous || MEM_R32(slot) != cases[i].next ||
             MEM_R32(port) != cases[i].control)
             return false;
@@ -832,16 +861,17 @@ static bool check_vsync_slots(void) {
         {3, handler, handler},
         {7, handler, 0},
     };
-    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; k < 17 * (sizeof cases / sizeof cases[0]); k++) {
+        const unsigned i = k / 17;
         CPUState start = {0};
         start.r[4] = cases[i].slot;
         start.r[5] = cases[i].next;
         start.r[29] = 0x801fff00;
         start.r[31] = 0x80010000;
-        start.budget = NC_LOAD_CYCLES + 11;
+        start.budget = k % 17 ? (int)(k % 17) : 4096;
         u32 address = table + 4 * cases[i].slot;
         MEM_W32(address, cases[i].previous);
-        if (!compare(start, 0x80011b7c, launcher_set_vsync_slot, NC_LOAD_CYCLES + 10) ||
+        if (!compare(start, 0x80011b7c, launcher_set_vsync_slot, 0) ||
             nc_cpu.r[2] != cases[i].previous || MEM_R32(address) != cases[i].next)
             return false;
     }
@@ -850,7 +880,9 @@ static bool check_vsync_slots(void) {
 
 static bool check_irq_wrappers(void) {
     const u32 trace = 0x80016800;
-    for (unsigned driver = 0; driver < 2; driver++) {
+    for (unsigned k = 0; k < 2 * 25; k++) {
+        /* Both drivers at every budget through the call and the return, then one far away. */
+        const unsigned driver = k / 25 % 2;
         u32 table = trace + 64 + driver * 128, body = table + 32;
         MEM_W32(0x800156a8, table);
         MEM_W32(body, 0xae040000);     /* sw a0, 0(s0) */
@@ -863,15 +895,14 @@ static bool check_irq_wrappers(void) {
             memset(nc_fast_ptr(table), 0, 28);
             MEM_W32(table + irq_wrappers[irq_wrapper].offset, body);
             bool single = irq_wrappers[irq_wrapper].single;
-            int threshold = single ? 13 : 12;
             CPUState start = {0};
             start.r[4] = 7;
             start.r[5] = 0x80016700;
             start.r[16] = trace;
             start.r[29] = 0x801ffe00;
             start.r[31] = 0x80010000;
-            start.budget = driver ? 4096 : threshold + 1;
-            if (!compare(start, irq_wrappers[irq_wrapper].entry, call_irq_wrapper, threshold) ||
+            start.budget = k % 25 ? (int)(k % 25) : 4096;
+            if (!compare(start, irq_wrappers[irq_wrapper].entry, call_irq_wrapper, 0) ||
                 MEM_R32(trace) != (single ? 0 : start.r[4]) ||
                 MEM_R32(trace + 4) != (single ? start.r[4] : start.r[5]) ||
                 MEM_R32(trace + 8) != irq_wrappers[irq_wrapper].resume || nc_cpu.r[2] != driver + 1)
@@ -905,22 +936,24 @@ static bool check_interrupt_mask(void) {
     start.r[4] = 0x12345678;
     start.r[29] = 0x801ffe00;
     start.r[31] = 0x80010000;
-    for (unsigned i = 0; i < sizeof ports / sizeof ports[0]; i++) {
-        start.budget = i ? 4096 : 12;
+    for (unsigned k = 0; k < 14 * (sizeof ports / sizeof ports[0]); k++) {
+        const unsigned i = k / 14;
+        start.budget = k % 14 ? (int)(k % 14) : 4096;
         u16 old = i ? 0x8001 : 0;
         MEM_W16(status, old);
-        if (!compare(start, 0x80010ba4, read_callback_status, 6) || nc_cpu.r[2] != old)
+        if (!compare(start, 0x80010ba4, read_callback_status, 0) || nc_cpu.r[2] != old)
             return false;
         MEM_W32(slot, ports[i]);
         MEM_W32(ports[i] - 2, 0xabcd);
         MEM_W16(ports[i], old);
         MEM_W16(ports[i] + 2, 0xef01);
-        if (!compare(start, 0x80010bb4, read_mask, 10) || nc_cpu.r[2] != old ||
-            !compare(start, 0x80010bcc, replace_mask, 11) || nc_cpu.r[2] != old ||
+        if (!compare(start, 0x80010bb4, read_mask, 0) || nc_cpu.r[2] != old ||
+            !compare(start, 0x80010bcc, replace_mask, 0) || nc_cpu.r[2] != old ||
             nc_cpu.r[3] != ports[i] || MEM_R16(ports[i]) != 0x5678 ||
             MEM_R16(ports[i] - 2) != 0xabcd || MEM_R16(ports[i] + 2) != 0xef01)
             return false;
     }
+    start.budget = 4096;
     MEM_W32(slot, hardware);
     /* The CPU comparison restores RAM. Seed the hardware mask separately
      * before each run so both executions observe the same previous value. */
@@ -972,7 +1005,7 @@ static bool check_interrupt_control(bool restart, bool active, int budget) {
         nc_cpu.r[29] = 0x801ffe00;
         nc_cpu.r[31] = 0x80010000;
         nc_cpu.cop0[12] = restart ? 0 : 0x401;
-        nc_cpu.budget = 11;
+        nc_cpu.budget = 0;
         if (!run && routine(&nc_cpu))
             ok = false;
         nc_cpu.budget = budget;
@@ -1020,17 +1053,19 @@ static bool check_irq_word_clear(void) {
         {0x80016200, 11, 13},
     };
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; i++) {
-        for (unsigned j = 0; j < sizeof cases / sizeof cases[0]; j++) {
-            const u32 dest = cases[j].dest, bytes = 4 * cases[j].count;
+        for (unsigned j = 0; j < 17 * (sizeof cases / sizeof cases[0]); j++) {
+            /* Each case at budgets one to sixteen and at its own budget. */
+            const unsigned c = j / 17;
+            const u32 dest = cases[c].dest, bytes = 4 * cases[c].count;
             memset(nc_fast_ptr(dest - 4), 0xcd, bytes + 8);
             CPUState start = {0};
             start.r[3] = 0x1234;
             start.r[4] = dest;
-            start.r[5] = cases[j].count;
+            start.r[5] = cases[c].count;
             start.r[29] = 0x801ffe00;
             start.r[31] = 0x80010000;
-            start.budget = cases[j].budget;
-            if (!compare(start, entries[i], nc_launcher_clear_irq_words, 3) ||
+            start.budget = j % 17 ? (int)(j % 17) : cases[c].budget;
+            if (!compare(start, entries[i], nc_launcher_clear_irq_words, 0) ||
                 nc_cpu.r[4] != dest + bytes || MEM_R32(dest - 4) != 0xcdcdcdcd ||
                 MEM_R32(dest + bytes) != 0xcdcdcdcd)
                 return false;
@@ -1075,17 +1110,18 @@ static bool check_critical_sections(void) {
     const u32 enable = 0x401;
     const u32 flags[] = {0, 1, 0x400, enable};
     for (unsigned enter = 0; enter < 2; enter++) {
-        for (unsigned i = 0; i < sizeof flags / sizeof flags[0]; i++) {
+        for (unsigned k = 0; k < 6 * (sizeof flags / sizeof flags[0]); k++) {
+            const unsigned i = k / 6;
             CPUState start = {0};
             start.r[2] = 0x12345678;
             start.r[4] = 0x76543210;
             start.r[29] = 0x801ffe00;
             start.r[31] = 0x80010000;
             start.cop0[12] = 0x00408000 | flags[i];
-            start.budget = i & 1 ? 5 : 4096;
+            start.budget = k % 6 ? (int)(k % 6) : 4096;
             u32 status = enter ? start.cop0[12] & ~enable : start.cop0[12] | enable;
             if (!compare(start, enter ? 0x80010a30 : 0x80011a6c,
-                         enter ? enter_critical : exit_critical, 4) ||
+                         enter ? enter_critical : exit_critical, 0) ||
                 nc_cpu.cop0[12] != status || nc_cpu.r[4] != (enter ? 1u : 2u) ||
                 nc_cpu.r[2] != (enter ? (u32)(flags[i] == enable) : start.r[2]))
                 return false;
@@ -1383,12 +1419,12 @@ int main(int argc, char **argv) {
     }
     for (unsigned restart = 0; restart < 2; restart++)
         for (unsigned active = 0; active < 2; active++)
-            if (!check_interrupt_control(restart, active, 12) ||
-                !check_interrupt_control(restart, active, 4096)) {
-                fprintf(stderr, "launcher interrupt control failed (restart %u, active %u)\n",
-                        restart, active);
-                return 1;
-            }
+            for (int budget = 1; budget <= 25; budget++)
+                if (!check_interrupt_control(restart, active, budget < 25 ? budget : 4096)) {
+                    fprintf(stderr, "launcher interrupt control failed (restart %u, active %u)\n",
+                            restart, active);
+                    return 1;
+                }
     if (!check_irq_word_clear()) {
         fprintf(stderr, "launcher interrupt table clear failed\n");
         return 1;

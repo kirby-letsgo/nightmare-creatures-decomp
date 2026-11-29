@@ -3,6 +3,7 @@
 
 #include "decomp/cd_flush.h"
 #include "decomp/cd_sector_dma.h"
+#include "decomp/guest_ops.h"
 
 typedef struct {
     u32 deadline, command_names, status;
@@ -121,23 +122,18 @@ static void start_cd_wait(CPUState *c, const CdWaitLayout *layout, u32 operation
 }
 
 static inline bool sync_cd_dma(CPUState *c, const CdWaitLayout *layout, const CdWaitSite *site) {
-    if (c->budget <= 9)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 48;
-    c->budget--;
-    MEM_W32(R(29) + 32, R(18));
-    R(18) = R(4);
-    R(4) = UINT32_MAX;
-    c->budget -= 3;
-    MEM_W32(R(29) + 40, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 36, R(19));
-    c->budget--;
-    MEM_W32(R(29) + 28, R(17));
-    c->budget--;
+    set_reg(c, 29, R(29) - 48);
+    store_word(c, R(29) + 32, R(18));
+    set_reg(c, 18, R(4));
+    set_reg(c, 4, UINT32_MAX);
+    store_word(c, R(29) + 40, R(31));
+    store_word(c, R(29) + 36, R(19));
+    store_word(c, R(29) + 28, R(17));
     R(31) = site->vsync_return - 0x44;
     MEM_W32(R(29) + 24, R(16));
-    c->budget -= 2;
+    NC_POLL(c, 2);
     nc_call(c, layout->vsync);
     set_reg(c, 19, cd_wait_hi(layout->command_names));
     set_reg(c, 19, layout->command_names);
@@ -269,23 +265,17 @@ static void finish_cd_sync(CPUState *c, const CdWaitLayout *layout) {
 static inline bool sync_cd_command(CPUState *c, const CdWaitLayout *layout, u32 entry) {
     const CdWaitSite site = {entry + 0x74, entry + 0xc4, entry + 0x118, entry + 0x120,
                              18,           19,           false};
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 56;
-    c->budget--;
-    MEM_W32(R(29) + 44, R(21));
-    R(21) = R(4); /* zero waits, nonzero polls */
-    c->budget -= 2;
-    MEM_W32(R(29) + 48, R(22));
-    R(22) = R(5); /* optional response buffer */
-    R(4) = UINT32_MAX;
-    c->budget -= 3;
-    MEM_W32(R(29) + 52, R(31));
-    c->budget--;
-    for (unsigned reg = 20; reg >= 17; reg--) {
-        MEM_W32(R(29) + 24 + (reg - 16) * 4, R(reg));
-        c->budget--;
-    }
+    set_reg(c, 29, R(29) - 56);
+    store_word(c, R(29) + 44, R(21));
+    set_reg(c, 21, R(4)); /* zero waits, nonzero polls */
+    store_word(c, R(29) + 48, R(22));
+    set_reg(c, 22, R(5)); /* optional response buffer */
+    set_reg(c, 4, UINT32_MAX);
+    store_word(c, R(29) + 52, R(31));
+    for (unsigned reg = 20; reg >= 17; reg--)
+        store_word(c, R(29) + 24 + (reg - 16) * 4, R(reg));
     R(31) = entry + 0x34;
     MEM_W32(R(29) + 24, R(16));
     NC_POLL(c, 2);
@@ -374,27 +364,19 @@ static bool take_cd_ready_event(CPUState *c, const CdWaitLayout *layout, bool bu
 static inline bool wait_cd_ready(CPUState *c, const CdWaitLayout *layout, u32 entry) {
     const CdWaitSite site = {entry + 0x7c, entry + 0xcc, entry + 0x120, entry + 0x128,
                              18,           21,           false};
-    if (c->budget <= 12)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 64;
-    c->budget--;
-    MEM_W32(R(29) + 52, R(23));
-    R(23) = R(4); /* zero waits, nonzero polls */
-    c->budget -= 2;
-    MEM_W32(R(29) + 40, R(20));
-    R(20) = R(5); /* optional response buffer */
-    R(4) = UINT32_MAX;
-    c->budget -= 3;
-    MEM_W32(R(29) + 56, R(31));
-    c->budget--;
-    MEM_W32(R(29) + 48, R(22));
-    c->budget--;
-    MEM_W32(R(29) + 44, R(21));
-    c->budget--;
-    for (unsigned reg = 19; reg >= 17; reg--) {
-        MEM_W32(R(29) + 24 + (reg - 16) * 4, R(reg));
-        c->budget--;
-    }
+    set_reg(c, 29, R(29) - 64);
+    store_word(c, R(29) + 52, R(23));
+    set_reg(c, 23, R(4)); /* zero waits, nonzero polls */
+    store_word(c, R(29) + 40, R(20));
+    set_reg(c, 20, R(5)); /* optional response buffer */
+    set_reg(c, 4, UINT32_MAX);
+    store_word(c, R(29) + 56, R(31));
+    store_word(c, R(29) + 48, R(22));
+    store_word(c, R(29) + 44, R(21));
+    for (unsigned reg = 19; reg >= 17; reg--)
+        store_word(c, R(29) + 24 + (reg - 16) * 4, R(reg));
     R(31) = entry + 0x38;
     MEM_W32(R(29) + 24, R(16));
     NC_POLL(c, 2);

@@ -2,8 +2,8 @@
 #define NC_TESTS_SPU_DRIVER_H
 
 #include "credits_compare.h"
-#include "jump_context.h"
 #include "decomp/spu_driver.h"
+#include "jump_context.h"
 #include "port/hw/hw.h"
 
 typedef struct {
@@ -15,8 +15,15 @@ typedef struct {
 static bool check_spu_initialization(const SpuDriverFixture *f) {
     const SpuDriverLayout *d = &f->layout;
     const u32 spu = 0x80062000, dpcr = 0x80062400;
-    const struct { u32 mode; u16 status; int budget; } cases[] = {
-        {0, 0, 4}, {0, 0xf800, 8192}, {1, 0, 4}, {UINT32_MAX, 1, 8192},
+    const struct {
+        u32 mode;
+        u16 status;
+        int budget;
+    } cases[] = {
+        {0, 0, 0},
+        {0, 0xf800, 8192},
+        {1, 0, 0},
+        {UINT32_MAX, 1, 8192}, /* 0: budgets 1-24 */
     };
     StateIO saved = {0};
     cpu_serialize(&saved);
@@ -27,18 +34,22 @@ static bool check_spu_initialization(const SpuDriverFixture *f) {
     MEM_W32(d->print, 0x03e00008);
     MEM_W32(d->print + 4, 0x27180001); /* count timeout diagnostics in t8 */
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; ok && k < 24 * (sizeof cases / sizeof cases[0]); k++) {
+        unsigned i = k / 24;
+        int budget = cases[i].budget ? cases[i].budget : (int)(k % 24) + 1;
+        if (cases[i].budget && k % 24)
+            continue;
         memset(nc_fast_ptr(spu), 0xcc, 0x200);
         memset(nc_fast_ptr(d->voice_state - 2), 0xee, 24);
         MEM_W32(dpcr, 0x10203040);
         MEM_W16(spu + 0x1ae, cases[i].status);
-        CPUState state = arguments(cases[i].mode, 2, 3, cases[i].budget);
+        CPUState state = arguments(cases[i].mode, 2, 3, budget);
         state.r[24] = 0;
         bool full = cases[i].mode == 0;
-        ok = compare(state, d->init, f->init, 3) &&
-             nc_cpu.r[2] == 0 && nc_cpu.r[24] == (u32)((cases[i].status & 0x7ff) != 0) &&
-             MEM_R32(dpcr) == 0x102b3040 && MEM_R16(spu + 0x1aa) == 0xc000 &&
-             MEM_R32(d->initialized) == 1 && MEM_R16(d->transfer_address) == (full ? 0x200 : 0) &&
+        ok = compare(state, d->init, f->init, 0) && nc_cpu.r[2] == 0 &&
+             nc_cpu.r[24] == (u32)((cases[i].status & 0x7ff) != 0) && MEM_R32(dpcr) == 0x102b3040 &&
+             MEM_R16(spu + 0x1aa) == 0xc000 && MEM_R32(d->initialized) == 1 &&
+             MEM_R16(d->transfer_address) == (full ? 0x200 : 0) &&
              MEM_R16(d->voice_state - 2) == 0xeeee && MEM_R16(d->voice_state + 20) == 0xeeee;
         for (unsigned j = 0; ok && j < 10; j++)
             ok = MEM_R16(d->voice_state + 2 * j) == 0;
@@ -46,8 +57,7 @@ static bool check_spu_initialization(const SpuDriverFixture *f) {
             u32 voice = spu + 16 * j;
             ok = MEM_R16(voice) == (full ? 0 : 0xcccc) &&
                  MEM_R16(voice + 4) == (full ? 0x3fff : 0xcccc) &&
-                 MEM_R16(voice + 6) == (full ? 0x200 : 0xcccc) &&
-                 MEM_R16(voice + 12) == 0xcccc;
+                 MEM_R16(voice + 6) == (full ? 0x200 : 0xcccc) && MEM_R16(voice + 12) == 0xcccc;
         }
     }
     saved.loading = true;
@@ -78,7 +88,7 @@ static bool check_spu_fifo_write(const SpuDriverFixture *f) {
             spu_write(0x1aa, 0);
             if (timeout) {
                 MEM_W16(ports + 0x1ae, i == 6 ? 0x400 : 0);
-                MEM_W32(d->wait, 0x03e00008); /* set status in wait delay slot */
+                MEM_W32(d->wait, 0x03e00008);     /* set status in wait delay slot */
                 MEM_W32(d->wait + 4, 0xa5090000); /* sh t1,0(t0) */
                 MEM_W32(d->print, 0x03e00008);
                 MEM_W32(d->print + 4, 0xad450000); /* sw a1,0(t2): timeout label */
@@ -121,12 +131,15 @@ static bool check_spu_fifo_write(const SpuDriverFixture *f) {
 static bool check_spu_transfer_command(const SpuDriverFixture *f) {
     const SpuDriverLayout *d = &f->layout;
     const u32 spu = 0x80060000, dma = 0x80060400, buffer = 0x80061018;
-    const struct { s32 command; u32 direction, size; bool ready; } cases[] = {
-        {-1, 5, 0, true}, {4, 5, 0, true}, {2, 5, 0, true},
-        {0, 5, 0, true}, {0, 5, 0, false},
-        {1, 5, 0, true}, {1, 5, 0, false},
-        {3, 1, 0, true}, {3, 0, 64, true}, {3, 1, 65, true},
-        {3, 5, UINT32_MAX, true}, {3, 1, 64, false}, {3, 0, 64, false},
+    const struct {
+        s32 command;
+        u32 direction, size;
+        bool ready;
+    } cases[] = {
+        {-1, 5, 0, true},  {4, 5, 0, true},  {2, 5, 0, true},          {0, 5, 0, true},
+        {0, 5, 0, false},  {1, 5, 0, true},  {1, 5, 0, false},         {3, 1, 0, true},
+        {3, 0, 64, true},  {3, 1, 65, true}, {3, 5, UINT32_MAX, true}, {3, 1, 64, false},
+        {3, 0, 64, false},
     };
     StateIO saved = {0};
     cpu_serialize(&saved);
@@ -139,7 +152,9 @@ static bool check_spu_transfer_command(const SpuDriverFixture *f) {
     MEM_W32(f->delay_register, dma + 12);
     MEM_W32(d->address_shift, 35); /* variable shifts use the low five bits */
     bool ok = !saved.error;
-    for (unsigned i = 0; ok && i < sizeof cases / sizeof cases[0]; i++) {
+    for (unsigned k = 0; ok && k < 25 * (sizeof cases / sizeof cases[0]); k++) {
+        unsigned i = k / 25;
+        int budget = k % 25 ? (int)(k % 25) : 4096; /* every budget from 1 to 24 */
         s32 cmd = cases[i].command;
         bool ready = cases[i].ready;
         bool reading = cases[i].direction == 1;
@@ -151,9 +166,8 @@ static bool check_spu_transfer_command(const SpuDriverFixture *f) {
         MEM_W16(d->transfer_address, 0x5432);
         MEM_W32(d->direction, cases[i].direction);
         memset(nc_fast_ptr(dma), 0xff, 16);
-        CPUState state = arguments((u32)cmd, buffer, cases[i].size, i & 1 ? 12 : 4096);
-        ok = compare(state, d->transfer, f->transfer, 11) &&
-             nc_cpu.r[2] == (ready ? 0u : (u32)-2);
+        CPUState state = arguments((u32)cmd, buffer, cases[i].size, budget);
+        ok = compare(state, d->transfer, f->transfer, 0) && nc_cpu.r[2] == (ready ? 0u : (u32)-2);
         if (cmd == 0 || cmd == 1) {
             ok = ok && MEM_R32(d->direction) == (u32)(cmd == 0) &&
                  MEM_R16(spu + 0x1aa) == (ready ? (cmd == 0 ? 0x8134 : 0x8124) : control);
@@ -173,8 +187,7 @@ static bool check_spu_transfer_command(const SpuDriverFixture *f) {
     MEM_W32(d->direction, 99);
     MEM_W16(d->transfer_address, 1);
     CPUState retry = arguments(0, buffer, 64, 12);
-    ok = ok && compare(retry, d->transfer, f->transfer, 11) &&
-         nc_cpu.r[2] == 0 && nc_cpu.r[3] == 2;
+    ok = ok && compare(retry, d->transfer, f->transfer, 0) && nc_cpu.r[2] == 0 && nc_cpu.r[3] == 2;
     saved.loading = true;
     cpu_serialize(&saved);
     free(saved.buf);

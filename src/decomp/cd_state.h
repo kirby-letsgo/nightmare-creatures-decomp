@@ -1,76 +1,67 @@
 #ifndef NC_DECOMP_CD_STATE_H
 #define NC_DECOMP_CD_STATE_H
 
-#include "decomp/interrupt_control.h"
+#include "decomp/guest_ops.h"
 
 /* CdStatus, CdMode and CdLastCom each return one cached unsigned byte. */
 static inline bool cd_state_byte(CPUState *c, u32 address) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    c->budget--; /* lui */
-    R(2) = MEM_R8(address);
-    c->budget -= NC_LOAD_CYCLES + 2; /* lbu, jr and its delay slot */
+    set_reg(c, 2, guest_hi(address));
+    load_byte(c, 2, address);
+    guest_return(c);
     return true;
 }
 
 static inline bool cd_last_position(CPUState *c, u32 address) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(2) = address; /* Address of the cached CD position. */
-    c->budget -= 4;
+    set_address(c, 2, address); /* Address of the cached CD position. */
+    guest_return(c);
     return true;
 }
 
 /* These CD setters return the previous word before installing a0. */
 static inline bool exchange_cd_word(CPUState *c, u32 address) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    c->budget--; /* lui */
-    R(2) = MEM_R32(address);
-    R(1) = (address + 0x8000u) & 0xffff0000u;
-    c->budget -= NC_LOAD_CYCLES + 1;
-    MEM_W32(address, R(4));
-    c->budget -= 3; /* sw, jr and its delay slot */
+    load_word_hi(c, 2, address);
+    store_word_at(c, address, R(4));
+    guest_return(c);
     return true;
 }
 
 /* CdComstr and CdIntstr return guest pointers into the CD diagnostic strings. */
 static inline bool cd_lookup_name(CPUState *c, u32 table, u32 count, u32 unknown) {
-    if (c->budget <= 13)
+    if (c->budget <= 0)
         return false;
-    R(4) &= 0xff;
-    c->budget -= 4; /* mask, range check, branch and delay slot */
-    if (R(4) < count) {
-        u32 offset = R(4) * 4;
-        R(1) = ((table + 0x8000u) & 0xffff0000u) + offset;
-        c->budget -= 2;
-        R(2) = MEM_R32(table + offset);
-        c->budget -= NC_LOAD_CYCLES + 2; /* load and jump to the return */
+    set_reg(c, 4, R(4) & 0xff);
+    set_reg(c, 2, R(4) < count);
+    const bool known = R(2) != 0;
+    R(2) = R(4) << 2;
+    if (guest_branch(c, known)) {
+        set_reg(c, 1, guest_hi(table));
+        set_reg(c, 1, R(1) + R(2));
+        load_word(c, 2, R(1) + (u32)(s32)(s16)table);
+        guest_branch(c, true);
     } else {
-        R(2) = unknown;
-        c->budget -= 2;
+        set_address(c, 2, unknown);
     }
-    c->budget -= 2; /* jr and delay slot */
+    guest_return(c);
     return true;
 }
 
 /* The default callbacks notify the BIOS CD event class through DeliverEvent. */
 static inline bool cd_default_event(CPUState *c, u32 spec, u32 resume, u32 deliver) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
-    R(4) = 0xf0000003;
-    R(31) = resume;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    set_reg(c, 4, 0xf0000000);
+    set_reg(c, 4, 0xf0000003);
     R(5) = spec;
-    c->budget -= 5;
-    nc_call(c, deliver); /* DeliverEvent */
-    R(31) = MEM_R32(R(29) + 16);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(29) += 24;
-    NC_POLL(c, 1);
-    NC_POLL(c, 2);
+    guest_call(c, deliver, resume); /* DeliverEvent */
+    guest_leave_ra(c, 24, 16);
     return true;
 }
 
@@ -79,43 +70,27 @@ enum CdDriverResult { CD_RETURN_STATUS, CD_RETURN_ONE, CD_ZERO_IS_SUCCESS };
 /* Forward the arguments, then apply the SDK wrapper's return convention. */
 static inline bool call_cd_status_driver(CPUState *c, u32 driver, u32 return_pc,
                                          enum CdDriverResult result) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
-    R(31) = return_pc;
-    c->budget -= 3;
-    nc_call(c, driver);
-    if (result != CD_RETURN_STATUS) {
-        R(2) = result == CD_RETURN_ONE || R(2) == 0;
-        NC_POLL(c, 1);
-    }
-    R(31) = MEM_R32(R(29) + 16);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(29) += 24;
-    NC_POLL(c, 1);
-    NC_POLL(c, 2);
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    guest_call(c, driver, return_pc);
+    if (result != CD_RETURN_STATUS)
+        set_reg(c, 2, result == CD_RETURN_ONE || R(2) == 0);
+    guest_leave_ra(c, 24, 16);
     return true;
 }
 
 /* Register a handler on one DMA channel (DMACallback) and return its predecessor. */
 static inline bool dma_channel_callback(CPUState *c, u32 channel, u32 dma_callback, u32 resume) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
-    R(5) = R(4);
-    R(31) = resume;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    set_reg(c, 5, R(4));
     R(4) = channel;
-    c->budget -= 4;
-    nc_call(c, dma_callback); /* DMACallback */
-    R(31) = MEM_R32(R(29) + 16);
-    NC_POLL(c, NC_LOAD_CYCLES);
-    R(29) += 24;
-    NC_POLL(c, 1);
-    NC_POLL(c, 2);
+    guest_call(c, dma_callback, resume); /* DMACallback */
+    guest_leave_ra(c, 24, 16);
     return true;
 }
 
@@ -125,62 +100,44 @@ static inline bool cd_data_callback(CPUState *c, u32 dma_callback, u32 resume) {
 }
 
 static inline bool cd_set_test_parameter_count(CPUState *c, u32 address) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(1) = (address + 0x8000u) & 0xffff0000u;
-    c->budget--;
-    MEM_W32(address, R(4));
-    c->budget -= 3; /* store, return and delay slot */
+    store_word_at(c, address, R(4));
+    guest_return(c);
     return true;
 }
 
 /* Clear the CD callbacks and cached status, then install the IRQ 2 handler. */
 static inline bool cd_init_interrupt(CPUState *c, u32 state, u32 entry, u32 reset_callback,
                                      u32 interrupt_callback, u32 handler) {
-    if (c->budget <= 12)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(31));
-    R(1) = (state + 0x8000u) & 0xffff0000u;
-    c->budget -= 2;
-    MEM_W32(state + 4, 0); /* ready callback */
-    c->budget -= 2;
-    MEM_W32(state, 0); /* sync callback */
-    c->budget -= 2;
-    MEM_W32(state + 20, 0);
-    c->budget -= 2;
-    MEM_W32(state + 16, 0);
-    R(31) = entry + 0x30;
-    c->budget -= 3;
-    nc_call(c, reset_callback); /* ResetCallback */
-
-    set_reg(c, 5, (handler + 0x8000u) & 0xffff0000u);
-    set_reg(c, 5, handler);
-    R(31) = entry + 0x40;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(31));
+    store_word_at(c, state + 4, 0); /* ready callback */
+    store_word_at(c, state, 0);     /* sync callback */
+    store_word_at(c, state + 20, 0);
+    store_word_at(c, state + 16, 0);
+    guest_call(c, reset_callback, entry + 0x30); /* ResetCallback */
+    set_address(c, 5, handler);
     R(4) = 2;
-    NC_POLL(c, 2);
-    nc_call(c, interrupt_callback); /* InterruptCallback */
-    load_word(c, 31, R(29) + 16);
-    set_reg(c, 29, R(29) + 24);
-    NC_POLL(c, 2);
+    guest_call(c, interrupt_callback, entry + 0x40); /* InterruptCallback */
+    guest_leave_ra(c, 24, 16);
     return true;
 }
 
 /* Mode 2 only reinstalls interrupts. Mode 1 also initializes CD audio volume. */
 static inline bool cd_reset(CPUState *c, u32 entry, u32 init_interrupt, u32 init_drive,
                             u32 init_volume) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    c->budget--;
-    MEM_W32(R(29) + 16, R(16));
-    R(16) = R(4);
-    R(2) = 2;
-    c->budget -= 3;
+    set_reg(c, 29, R(29) - 24);
+    store_word(c, R(29) + 16, R(16));
+    set_reg(c, 16, R(4));
+    set_reg(c, 2, 2);
+    const bool mode2 = R(16) == R(2);
     MEM_W32(R(29) + 20, R(31));
-    c->budget -= 2;
-    if (R(16) == 2) {
+    if (guest_branch(c, mode2)) {
         R(31) = entry + 0x20;
         NC_POLL(c, 2 * NC_INSN_CYCLES);
         nc_call(c, init_interrupt); /* CD_initintr */

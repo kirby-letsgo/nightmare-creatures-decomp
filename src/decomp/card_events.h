@@ -26,15 +26,13 @@ typedef struct {
     u32 path_format; /* "bu%02x:%s" style format: port, then file name */
 } CardEventLayout;
 
-/* addiu sp, -0x18; sw ra; jal: the four cycles batched before the first call. */
+/* addiu sp, -0x18; sw ra; jal with a nop in its delay slot. */
 static inline bool card_enter_frame(CPUState *c, u32 target, u32 resume) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = resume;
-    c->budget -= 4;
-    nc_call(c, target);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    guest_call(c, target, resume);
     return true;
 }
 
@@ -93,14 +91,12 @@ static inline bool card_close_events(CPUState *c, const CardEventLayout *l) {
  * The first handle is loaded before the frame is built. */
 static inline bool card_test_events(CPUState *c, const CardEventLayout *l, u32 entry,
                                     unsigned first, unsigned count) {
-    if (c->budget <= 7)
+    if (c->budget <= 0)
         return false;
-    R(4) = MEM_R32(R(28) + l->events[first]);
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = entry + 0x14;
-    c->budget -= 7;
-    nc_call(c, l->test_event);
+    load_word(c, 4, R(28) + l->events[first]);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    guest_call(c, l->test_event, entry + 0x14);
     for (unsigned i = 1; i < count; i++) {
         load_word(c, 4, R(28) + l->events[first + i]);
         guest_call(c, l->test_event, entry + 0x14 + 0xc * i);
@@ -113,11 +109,10 @@ static inline bool card_test_events(CPUState *c, const CardEventLayout *l, u32 e
  * 2 TIMEOUT, 3 NEWCARD). */
 static inline bool card_wait_event(CPUState *c, const CardEventLayout *l, u32 entry,
                                    unsigned first) {
-    if (c->budget <= 2)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 2;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
     for (bool fired = false; !fired;) {
         for (unsigned i = 0; i < 4 && !fired; i++) {
             load_word(c, 4, R(28) + l->events[first + i]);
@@ -135,18 +130,16 @@ static inline bool card_wait_event(CPUState *c, const CardEventLayout *l, u32 en
  * a card change was acknowledged, 2 on timeout and 8 on error. */
 static inline bool card_probe(CPUState *c, const CardEventLayout *l) {
     const u32 entry = l->probe;
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x28;
-    MEM_W32(R(29) + 0x14, R(17));
-    R(17) = R(4);
-    MEM_W32(R(29) + 0x20, R(31));
-    MEM_W32(R(29) + 0x1c, R(19));
-    MEM_W32(R(29) + 0x18, R(18));
-    R(31) = entry + 0x20;
+    set_reg(c, 29, R(29) - 0x28);
+    store_word(c, R(29) + 0x14, R(17));
+    set_reg(c, 17, R(4));
+    store_word(c, R(29) + 0x20, R(31));
+    store_word(c, R(29) + 0x1c, R(19));
+    store_word(c, R(29) + 0x18, R(18));
     MEM_W32(R(29) + 0x10, R(16));
-    c->budget -= 8;
-    nc_call(c, l->test_all);
+    guest_call(c, l->test_all, entry + 0x20);
     R(4) = R(17);
     guest_call(c, l->card_info, entry + 0x28);
     R(19) = 1;
@@ -233,18 +226,16 @@ static inline bool card_probe(CPUState *c, const CardEventLayout *l) {
 /* Read the first sector of the card in port a0 and check for the "MC" header. */
 static inline bool card_formatted(CPUState *c, const CardEventLayout *l) {
     const u32 entry = l->formatted;
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x98;
-    MEM_W32(R(29) + 0x90, R(16));
-    R(16) = R(4);
-    R(4) = R(29) + 0x10;
-    R(5) = 0;
-    MEM_W32(R(29) + 0x94, R(31));
-    R(31) = entry + 0x20;
+    set_reg(c, 29, R(29) - 0x98);
+    store_word(c, R(29) + 0x90, R(16));
+    set_reg(c, 16, R(4));
+    set_reg(c, 4, R(29) + 0x10);
+    set_reg(c, 5, 0);
+    store_word(c, R(29) + 0x94, R(31));
     R(6) = 0x80;
-    c->budget -= 8;
-    nc_call(c, l->memset);
+    guest_call(c, l->memset, entry + 0x20);
     guest_call(c, l->test_all, entry + 0x28);
     guest_call(c, l->new_card, entry + 0x30);
     set_reg(c, 4, R(16));
@@ -277,17 +268,16 @@ static inline bool card_formatted(CPUState *c, const CardEventLayout *l) {
 /* Does the file a1 exist on the card in port a0? */
 static inline bool card_file_exists(CPUState *c, const CardEventLayout *l) {
     const u32 entry = l->file_exists;
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x98;
-    MEM_W32(R(29) + 0x90, R(31));
-    R(6) = R(4);
-    R(7) = R(5);
-    R(5) = l->path_format;
-    R(31) = entry + 0x20;
+    set_reg(c, 29, R(29) - 0x98);
+    store_word(c, R(29) + 0x90, R(31));
+    set_reg(c, 6, R(4));
+    set_reg(c, 7, R(5));
+    set_reg(c, 5, guest_hi(l->path_format));
+    set_reg(c, 5, l->path_format);
     R(4) = R(29) + 0x10;
-    c->budget -= 8;
-    nc_call(c, l->sprintf);
+    guest_call(c, l->sprintf, entry + 0x20);
     set_reg(c, 4, R(29) + 0x10);
     R(5) = 1; /* O_RDONLY */
     guest_call(c, l->open, entry + 0x2c);

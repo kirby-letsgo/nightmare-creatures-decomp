@@ -48,13 +48,14 @@ static inline bool leave_spu_control(CPUState *c) {
 
 /* A leaf frame around one call with a constant first argument (SsUtReverbOn/Off). */
 static inline bool spu_call_with_argument(CPUState *c, u32 entry, u32 target, u32 argument) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
+    set_reg(c, 29, R(29) - 24);
     MEM_W32(R(29) + 16, R(31));
+    NC_POLL(c, 1);
     R(31) = entry + 16;
     R(4) = argument;
-    c->budget -= 4;
+    NC_POLL(c, 2);
     nc_call(c, target);
     return leave_spu_control(c);
 }
@@ -66,14 +67,16 @@ static inline bool spu_data_callback(CPUState *c, const SpuControlLayout *layout
 
 /* _SpuInit(mode): reset the driver; a zero mode also resets the voice table. */
 static inline bool spu_control_init(CPUState *c, const SpuControlLayout *layout) {
-    if (c->budget <= 5)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
+    set_reg(c, 29, R(29) - 24);
     MEM_W32(R(29) + 16, R(16));
+    NC_POLL(c, 1);
     MEM_W32(R(29) + 20, R(31));
+    NC_POLL(c, 1);
     R(31) = layout->init + 20;
     R(16) = R(4);
-    c->budget -= 5;
+    NC_POLL(c, 2);
     nc_call(c, layout->reset_callback);
     R(31) = layout->init + 28;
     R(4) = R(16);
@@ -117,13 +120,14 @@ static inline bool spu_control_init(CPUState *c, const SpuControlLayout *layout)
 
 /* SpuStart: once, install the DMA handler and open and enable its completion event. */
 static inline bool spu_control_start(CPUState *c, const SpuControlLayout *layout) {
-    if (c->budget <= 7)
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R32(layout->started);
-    R(29) -= 24;
+    spu_load_global(c, 2, layout->started);
+    set_reg(c, 29, R(29) - 24);
+    const bool started = R(2) != 0;
     MEM_W32(R(29) + 16, R(31));
-    c->budget -= 7;
-    if (R(2) != 0)
+    NC_POLL(c, 2);
+    if (started)
         return leave_spu_control(c);
     set_reg(c, 2, 1);
     spu_store_global(c, layout->started, 2);
@@ -146,14 +150,15 @@ static inline bool spu_control_start(CPUState *c, const SpuControlLayout *layout
 
 /* SpuQuit: undo SpuStart if it ran. */
 static inline bool spu_control_quit(CPUState *c, const SpuControlLayout *layout) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 24;
-    R(3) = MEM_R32(layout->started);
-    R(2) = 1;
+    set_reg(c, 29, R(29) - 24);
+    spu_load_global(c, 3, layout->started);
+    set_reg(c, 2, 1);
+    const bool idle = R(3) != R(2);
     MEM_W32(R(29) + 16, R(31));
-    c->budget -= 8;
-    if (R(3) != R(2))
+    NC_POLL(c, 2);
+    if (idle)
         return leave_spu_control(c);
     spu_store_zero(c, layout->started, false);
     spu_control_call(c, layout->enter_critical, layout->quit + 40);

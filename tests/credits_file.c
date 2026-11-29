@@ -83,16 +83,18 @@ static void enter_roll(CPUState *c) {
 
 static bool check_entry(void) {
     const u32 sizes[][2] = {{0x800000, 0x8000}, {0x200000, 0x10000}, {0, 1}};
-    for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+    for (unsigned k = 0; k < 3 * 33; k++) {
+        /* Every budget through the 30-cycle prologue for each size, then one far away. */
+        unsigned i = k / 33;
         CPUState cpu = {0};
         for (unsigned reg = 1; reg < 32; reg++)
             cpu.r[reg] = reg * 0x11359u;
         cpu.r[31] = 0x80010000;
-        cpu.budget = i ? 31 : 4096;
+        cpu.budget = k % 33 == 32 ? 4096 : (int)(k % 33) + 1;
         MEM_W32(0x80024c44, sizes[i][0]);
         MEM_W32(0x80024c40, sizes[i][1]);
         roll_entries = 0;
-        if (!compare(cpu, 0x800232f4, nc_credits_entry, 30) || roll_entries != 2 ||
+        if (!compare(cpu, 0x800232f4, nc_credits_entry, 0) || roll_entries != 2 ||
             nc_cpu.r[28] != 0x80024c68 || nc_cpu.r[31] != cpu.r[31] ||
             MEM_R32(0x80024c48) != 0x80028c94 ||
             MEM_R32(0x80024c4c) != sizes[i][0] - sizes[i][1] - 0x28c94u)
@@ -118,7 +120,7 @@ static bool check(u32 bytes, unsigned retries) {
     initial.r[28] = 0x80024c68;
     initial.r[29] = 0x801fef00;
     initial.r[31] = 0x80010000;
-    initial.budget = 11;
+    initial.budget = 0;
     memcpy(initial_ram, nc_ram, sizeof initial_ram);
     CPUState native = initial;
     if (nc_credits_load_file(&native) || memcmp(&native, &initial, sizeof native) ||
