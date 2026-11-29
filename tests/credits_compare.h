@@ -32,7 +32,7 @@ static bool compare(CPUState start, u32 entry, bool (*routine)(CPUState *), int 
     if (!ok && getenv("NC_TEST_DIFF") && native.len == guest.len) {
         /* Layout (cpu_serialize): CPUState, RAM, scratchpad, then the clock. */
         unsigned shown = 0;
-        for (size_t i = 0; i < guest.len && shown < 24; i++) {
+        for (size_t i = 0; i < guest.len && shown < 4000; i++) {
             if (native.buf[i] == guest.buf[i])
                 continue;
             if (i < sizeof(CPUState))
