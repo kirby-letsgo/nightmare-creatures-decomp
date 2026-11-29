@@ -1,69 +1,73 @@
 #include "decomp/pad.h"
 #include "decomp/distance.h"
+#include "decomp/guest_ops.h"
 
 enum { PAD_PACKET = 0x8008f1c0u, PACKET_BYTES = 34, PAD_MASK = 0x238, PAD_INDEX = 0x23a };
 
 /* Triangle selects action 0x11 when the actor word differs from both
  * comparison words. The original helper skips the second load on a match. */
 bool nc_check_player_action_words(CPUState *c) {
-    if (c->budget <= 18)
+    if (c->budget <= 0)
         return false;
-
-    const u32 actor = R(4);
-    R(3) = MEM_R32(actor + 0x264);
+    load_word(c, 3, R(4) + 0x264);
+    load_word(c, 2, R(4) + 0xa0);
+    guest_nop(c);
+    bool taken = R(3) == R(2);
     R(2) = 0;
-    c->budget -= 11;
-    if (R(3) != MEM_R32(actor + 0xa0)) {
-        R(2) = R(3) != MEM_R32(actor + 0x98);
-        c->budget -= R(2) ? 6 : 7;
+    if (!guest_branch(c, taken)) {
+        load_word(c, 2, R(4) + 0x98);
+        guest_nop(c);
+        taken = R(3) != R(2);
+        R(2) = 1;
+        if (!guest_branch(c, taken))
+            set_reg(c, 2, 0);
     }
+    guest_return(c);
     return true;
 }
 
 /* Compare the full requested action before narrowing it for the actor byte. */
 bool nc_set_player_input_action(CPUState *c) {
-    if (c->budget <= 18)
+    if (c->budget <= 0)
         return false;
-
-    const u32 actor = R(4);
-    const u32 requested = R(5);
-    const u32 current = MEM_R8(actor + 0x39b);
+    load_byte(c, 2, R(4) + 0x39b);
+    guest_nop(c);
+    const bool same = R(2) == R(5);
     R(2) = 0x7f;
-    c->budget -= 8;
-    if (current == requested)
-        return true;
-
-    MEM_W8(actor + 0x39c, (u8)R(2));
-    R(2) = MEM_R32(actor + 0x330);
-    R(3) = ~0x18u;
-    MEM_W8(actor + 0x38a, 0);
-    MEM_W8(actor + 0x38e, 0);
-    MEM_W8(actor + 0x39b, (u8)requested);
-    R(2) &= R(3);
-    MEM_W32(actor + 0x330, R(2));
-    c->budget -= 10;
+    if (!guest_branch(c, same)) {
+        store_byte(c, R(4) + 0x39c, R(2));
+        load_word(c, 2, R(4) + 0x330);
+        set_reg(c, 3, ~0x18u);
+        store_byte(c, R(4) + 0x38a, 0);
+        store_byte(c, R(4) + 0x38e, 0);
+        store_byte(c, R(4) + 0x39b, R(5));
+        set_reg(c, 2, R(2) & R(3));
+        store_word(c, R(4) + 0x330, R(2));
+    }
+    guest_return(c);
     return true;
 }
 
 /* Accept a masked press only when the previous word contains none of its bits.
  * A successful press replaces the previous word with the entire requested mask. */
 bool nc_record_player_button_press(CPUState *c) {
-    if (c->budget <= 14)
+    if (c->budget <= 0)
         return false;
-
-    const u32 mask = R(6);
-    R(5) &= mask;
+    set_reg(c, 5, R(5) & R(6));
+    bool taken = R(5) == 0;
     R(2) = 0;
-    c->budget -= 5;
-    if (R(5)) {
-        const u32 previous_addr = R(4) + 0x2f8;
-        c->budget -= 7;
-        if (!(MEM_R32(previous_addr) & mask)) {
-            MEM_W32(previous_addr, mask);
-            R(2) = 1;
-            c->budget -= 2;
+    if (!guest_branch(c, taken)) {
+        load_word(c, 2, R(4) + 0x2f8);
+        guest_nop(c);
+        set_reg(c, 2, R(2) & R(6));
+        taken = R(2) != 0;
+        R(2) = 0;
+        if (!guest_branch(c, taken)) {
+            store_word(c, R(4) + 0x2f8, R(6));
+            set_reg(c, 2, 1);
         }
     }
+    guest_return(c);
     return true;
 }
 
@@ -156,18 +160,28 @@ u32 nc_player_input_action_gate(CPUState *c) {
 /* Triangle seeds the count. Each other held face button or direction
  * executes one extra increment in the original routine. */
 bool nc_count_player_action_buttons(CPUState *c) {
-    const u32 buttons = R(4);
-    unsigned increments = 0;
-    for (u32 held = buttons & 0xe0f0; held; held &= held - 1)
-        ++increments;
-
-    const int cycles = 21 + (int)increments;
-    if (c->budget <= cycles)
+    if (c->budget <= 0)
         return false;
-    R(5) = (buttons & 0x1000) != 0;
-    R(3) = R(5) + increments;
-    R(2) = R(3);
-    c->budget -= cycles;
+    set_reg(c, 2, R(4) & 0x1000);
+    set_reg(c, 5, R(2) != 0);
+    set_reg(c, 2, R(4) & 0x4000);
+    bool none = R(2) == 0;
+    R(3) = R(5);
+    if (!guest_branch(c, none))
+        set_reg(c, 3, R(5) + 1);
+    set_reg(c, 2, R(4) & 0x8000);
+    /* Each test's delay slot isolates the next button. */
+    static const u32 next[] = {0x2000, 0x10, 0x40, 0x80, 0x20, 0};
+    for (unsigned i = 0; i < sizeof next / sizeof next[0]; i++) {
+        none = R(2) == 0;
+        if (next[i])
+            R(2) = R(4) & next[i];
+        if (!guest_branch(c, none))
+            set_reg(c, 3, R(3) + 1);
+    }
+    set_reg(c, 2, R(3) << 16);
+    R(2) = (u32)((s32)R(2) >> 16);
+    guest_return(c);
     return true;
 }
 
@@ -1164,23 +1178,15 @@ bool nc_player_triangle_fallback(CPUState *c) {
 
 /* A fresh L2 press resets the direction-repeat counter. */
 bool nc_reset_repeat_on_l2_press(CPUState *c) {
-    if (c->budget <= 28)
+    if (c->budget <= 0)
         return false;
-
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x800445ec;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
     R(6) = 0x100;
-    c->budget -= 4;
-    nc_record_player_button_press(c); /* entry budget covers the full nested call */
-    if (R(2)) {
-        R(1) = 0x800d0000;
-        MEM_W16(0x800cbffa, 0);
-        c->budget -= 2;
-    }
-    R(31) = MEM_R32(R(29) + 0x10);
-    R(29) += 0x18;
-    c->budget -= 8;
+    guest_call(c, 0x800445ac, 0x800445ec); /* record the L2 press */
+    if (!guest_branch(c, R(2) == 0))
+        store_half_at(c, 0x800cbffa, 0);
+    guest_leave_ra(c, 0x18, 0x10);
     return true;
 }
 
@@ -3510,50 +3516,43 @@ static void pad_driver_call(CPUState *c, u32 target, u32 return_address) {
 /* InitPAD's SDK patch clears eleven instruction words relative to an entry
  * in the guest B0 table. The runtime supplies a RAM-backed table. */
 bool nc_sdk_patch_pad(CPUState *c) {
-    /* Includes EnterCriticalSection (4 cycles) and the FlushCache stub (3). */
-    if (c->budget <= 71)
+    if (c->budget <= 0)
         return false;
-    R(1) = 0x80090000;
-    MEM_W32(0x8008efe8, R(31));
-    R(31) = 0x80073f84;
-    c->budget -= 4;
-    nc_call(c, 0x80073d8c); /* EnterCriticalSection */
-
-    R(10) = 0xb0;
-    R(31) = 0x80073f90;
+    store_word_at(c, 0x8008efe8, R(31));
+    guest_call(c, 0x80073d8c, 0x80073f84); /* EnterCriticalSection */
+    set_reg(c, 10, 0xb0);
     R(9) = 0x57; /* GetB0Table */
-    c->budget -= 3;
-    nc_call(c, R(10));
-
-    R(2) = MEM_R32(R(2) + 0x16c);
-    R(9) = 11;
-    while (R(9)) {
-        --R(9);
-        MEM_W32(R(2) + 0x594, 0);
+    guest_call(c, R(10), 0x80073f90);
+    load_word(c, 2, R(2) + 0x16c);
+    set_reg(c, 9, 11);
+    bool more;
+    do {
+        set_reg(c, 9, R(9) - 1);
+        store_word(c, R(2) + 0x594, 0);
+        more = R(9) != 0;
         R(2) += 4;
-    }
-    R(31) = 0x80073fb0;
-    c->budget -= 4 + 11 * 4 + 2;
-    nc_call(c, 0x80073fc4); /* FlushCache */
-    R(31) = MEM_R32(0x8008efe8);
-    c->budget -= 7;
+    } while (guest_branch(c, more));
+    guest_call(c, 0x80073fc4, 0x80073fb0); /* FlushCache */
+    load_word_hi(c, 31, 0x8008efe8);
+    guest_nop(c);
+    guest_return(c);
     return true;
 }
 
 /* Psy-Q InitPAD preserves both buffer/length pairs across _patch_pad and
  * ChangeClearPad before passing them on to BIOS B0(12h). */
 bool nc_sdk_init_pad(CPUState *c) {
-    if (c->budget <= 11)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x28;
+    set_reg(c, 29, R(29) - 0x28);
     for (unsigned i = 0; i < 4; ++i) {
-        MEM_W32(R(29) + 0x10 + 4 * i, R(16 + i));
-        R(16 + i) = R(4 + i);
+        store_word(c, R(29) + 0x10 + 4 * i, R(16 + i));
+        if (i < 3)
+            set_reg(c, 16 + i, R(4 + i));
     }
-    MEM_W32(R(29) + 0x20, R(31));
-    R(31) = 0x80073ee0;
-    c->budget -= 11;
-    nc_call(c, 0x80073f74); /* _patch_pad */
+    store_word(c, R(29) + 0x20, R(31));
+    R(19) = R(7);
+    guest_call(c, 0x80073f74, 0x80073ee0); /* _patch_pad */
     R(4) = 0;
     pad_driver_call(c, 0x80073e3c, 0x80073ee8); /* ChangeClearPad */
     for (unsigned i = 0; i < 3; ++i) {
@@ -3575,13 +3574,11 @@ bool nc_sdk_init_pad(CPUState *c) {
 }
 
 bool nc_sdk_start_pad(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x80073f2c;
-    c->budget -= 4;
-    nc_call(c, 0x80073f54); /* BIOS StartPAD */
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    guest_call(c, 0x80073f54, 0x80073f2c); /* BIOS StartPAD */
     R(4) = 0;
     pad_driver_call(c, 0x80073e3c, 0x80073f34); /* ChangeClearPad */
     return_from_pad_driver(c);
@@ -3589,17 +3586,15 @@ bool nc_sdk_start_pad(CPUState *c) {
 }
 
 bool nc_start_pad_driver(CPUState *c) {
-    if (c->budget <= 8)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(4) = PAD_PACKET;
-    R(5) = PACKET_BYTES;
-    R(6) = PAD_PACKET + PACKET_BYTES;
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    set_address(c, 4, PAD_PACKET);
+    set_reg(c, 5, PACKET_BYTES);
+    set_reg(c, 6, R(4) + PACKET_BYTES);
     R(7) = PACKET_BYTES;
-    R(31) = 0x8006fedc;
-    c->budget -= 8;
-    nc_call(c, 0x80073eb4);                     /* InitPAD */
+    guest_call(c, 0x80073eb4, 0x8006fedc);      /* InitPAD */
     pad_driver_call(c, 0x80073f1c, 0x8006fee4); /* StartPAD */
     R(4) = 0;
     pad_driver_call(c, 0x80073e3c, 0x8006feec); /* ChangeClearPad */
@@ -3611,13 +3606,11 @@ bool nc_start_pad_driver(CPUState *c) {
 }
 
 bool nc_stop_pad_driver(CPUState *c) {
-    if (c->budget <= 4)
+    if (c->budget <= 0)
         return false;
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x10, R(31));
-    R(31) = 0x8006ff1c;
-    c->budget -= 4;
-    nc_call(c, 0x80073d7c); /* StopPAD */
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x10, R(31));
+    guest_call(c, 0x80073d7c, 0x8006ff1c); /* StopPAD */
     MEM_W16(R(28) + PAD_MASK, 0);
     NC_POLL(c, NC_INSN_CYCLES);
     MEM_W16(R(28) + PAD_INDEX, 0);
@@ -3629,69 +3622,90 @@ bool nc_stop_pad_driver(CPUState *c) {
 /* Both readers use port one's raw packet. At 800677CC the caller checks
  * for type 7 before asking for the stick bytes at 80067810. */
 bool nc_pad_packet_type(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R8(PAD_PACKET + 1) >> 4;
-    c->budget -= 6;
+    set_reg(c, 2, guest_hi(PAD_PACKET + 1));
+    load_byte(c, 2, PAD_PACKET + 1);
+    R(2) >>= 4;
+    guest_return(c);
     return true;
 }
 
 bool nc_read_pad_stick(CPUState *c) {
-    if (c->budget <= 13)
+    if (c->budget <= 0)
         return false;
-    R(2) = MEM_R8(PAD_PACKET + 6);
-    MEM_W8(R(4), R(2));
+    set_address(c, 2, PAD_PACKET + 6);
+    load_byte(c, 2, R(2));
+    guest_nop(c);
+    store_byte(c, R(4), R(2));
     /* The first destination may overlap the packet. Read Y after writing X. */
-    R(2) = MEM_R8(PAD_PACKET + 7);
-    MEM_W8(R(5), R(2));
-    c->budget -= 13;
+    set_reg(c, 2, guest_hi(PAD_PACKET + 7));
+    load_byte(c, 2, PAD_PACKET + 7);
+    MEM_W8(R(5), (u8)R(2));
+    guest_return(c);
     return true;
 }
 
-/* The packet status need only differ from ff. The low nibble of the ID
- * describes packet length and does not participate in pad selection. */
-static bool supported_pad(u32 packet, u32 status, int *cycles) {
-    if (status == 0xff)
+/* The packet status need only differ from ff. The low nibble of the ID describes packet length
+ * and does not participate in pad selection. Returns whether the pad is digital or analog. */
+static bool supported_pad(CPUState *c, u32 packet) {
+    set_address(c, 2, packet);
+    load_byte(c, 2, R(2));
+    set_reg(c, 3, 0xff);
+    if (packet == PAD_PACKET)
+        store_half(c, R(28) + PAD_MASK, 0);
+    set_reg(c, 2, R(2) & 0xff);
+    if (guest_branch(c, R(2) == R(3)))
         return false;
-    *cycles += 8;
-    if (MEM_R8(packet + 1) >> 4 == 4)
+    set_reg(c, 2, guest_hi(packet + 1));
+    load_byte(c, 2, packet + 1);
+    set_reg(c, 3, 4);
+    set_reg(c, 2, R(2) >> 4);
+    bool taken = R(2) == R(3);
+    if (packet == PAD_PACKET)
+        R(2) = 1;
+    if (guest_branch(c, taken))
         return true;
-    *cycles += 8;
-    return MEM_R8(packet + 1) >> 4 == 7;
+    set_reg(c, 2, guest_hi(packet + 1));
+    load_byte(c, 2, packet + 1);
+    set_reg(c, 3, 7);
+    set_reg(c, 2, R(2) >> 4);
+    taken = R(2) != R(3);
+    if (packet == PAD_PACKET)
+        R(2) = 1;
+    return !guest_branch(c, taken);
 }
 
 bool nc_select_pad(CPUState *c) {
-    if (c->budget <= 70)
+    if (c->budget <= 0)
         return false;
-    const u32 gp = R(28);
-    const u8 status = MEM_R8(PAD_PACKET);
-    MEM_W16(gp + PAD_MASK, 0);
-    int cycles = 10 + 9; /* through each status branch and its delay slot */
-    if (supported_pad(PAD_PACKET, status, &cycles)) {
-        MEM_W16(gp + PAD_MASK, 1);
-        ++cycles;
+    if (supported_pad(c, PAD_PACKET))
+        store_half(c, R(28) + PAD_MASK, R(2));
+    if (supported_pad(c, PAD_PACKET + PACKET_BYTES)) {
+        load_half(c, 2, R(28) + PAD_MASK);
+        guest_nop(c);
+        set_reg(c, 2, R(2) | 2);
+        store_half(c, R(28) + PAD_MASK, R(2));
     }
-    const u32 second = PAD_PACKET + PACKET_BYTES;
-    if (supported_pad(second, MEM_R8(second), &cycles)) {
-        MEM_W16(gp + PAD_MASK, MEM_R16(gp + PAD_MASK) | 2);
-        cycles += 6;
-    }
-    const u32 mask = MEM_R16(gp + PAD_MASK);
-    R(3) = mask;
-    cycles += 8; /* mask test, its delay slot, and return */
-    if (mask & 1) {
-        R(2) = mask == 3 ? 1 : 2;
-        MEM_W16(gp + PAD_INDEX, 0);
-        cycles += mask == 3 ? 3 : 5;
-    } else {
-        R(2) = 1;
-        cycles += 4;
-        if (mask == 2) {
-            MEM_W16(gp + PAD_INDEX, 1);
-            ++cycles;
+    load_signed_half(c, 3, R(28) + PAD_MASK);
+    set_reg(c, 2, 3);
+    bool taken = R(3) == R(2);
+    R(2) = 1;
+    if (!guest_branch(c, taken)) {
+        taken = R(3) != R(2);
+        R(2) = 2;
+        if (guest_branch(c, taken)) {
+            taken = R(3) != R(2);
+            R(2) = 1;
+            if (!guest_branch(c, taken))
+                store_half(c, R(28) + PAD_INDEX, R(2));
+            guest_return(c);
+            return true;
         }
     }
-    c->budget -= cycles;
+    store_half(c, R(28) + PAD_INDEX, 0); /* port one */
+    guest_branch(c, true);
+    guest_return(c);
     return true;
 }
 
@@ -3879,134 +3893,134 @@ enum { SEQUENCE_BASE = 0x184, SEQUENCE_INDEX = 0x188, SEQUENCE_REMAINING = 0x3f8
  * With playback enabled it installs the records, resets the reader, and
  * snapshots 8008EF18 between the two guest critical-section calls. */
 bool nc_init_pad_sequence(CPUState *c) {
-    if (c->budget <= 54)
+    if (c->budget <= 0)
         return false;
-    const u32 gp = R(28);
-    R(3) = MEM_R32(gp + 0x244);
-    R(29) -= 0x98;
-    MEM_W32(R(29) + 0x90, R(31));
-    R(2) = MEM_R32(R(3)) & 0x30;
-    MEM_W32(gp + SEQUENCE_BASE, 0);
-    c->budget -= 12;
-    if (R(2)) {
-        u32 flags = MEM_R32(R(3) + 4);
-        R(3) = 0x40000;
-        bool alternate = (flags & R(3)) != 0;
-        MEM_W32(gp + 0x344, alternate ? 0x8000 : 0x200);
-        R(2) = MEM_R32(0x800d4190);
-        MEM_W32(gp + SEQUENCE_INDEX, 0);
-        MEM_W8(gp + SEQUENCE_REMAINING, 0);
-        R(1) = 0x80090000;
-        MEM_W32(0x8008f04c, 0);
-        MEM_W32(gp + SEQUENCE_BASE, R(2));
-        R(31) = 0x80062c88;
-        c->budget -= alternate ? 19 : 20;
-        nc_call(c, 0x80073d8c); /* EnterCriticalSection */
-        R(2) = MEM_R32(0x8008ef18);
-        R(1) = 0x80090000;
-        MEM_W32(0x8008ef1c, R(2));
-        R(31) = 0x80062ca0;
-        c->budget -= 8;
-        nc_call(c, 0x80073d9c); /* ExitCriticalSection */
+    load_word(c, 3, R(28) + 0x244);
+    set_reg(c, 29, R(29) - 0x98);
+    store_word(c, R(29) + 0x90, R(31));
+    load_word(c, 2, R(3));
+    store_word(c, R(28) + SEQUENCE_BASE, 0);
+    set_reg(c, 2, R(2) & 0x30);
+    if (!guest_branch(c, R(2) == 0)) {
+        load_word(c, 2, R(3) + 4);
+        set_reg(c, 3, 0x40000);
+        set_reg(c, 2, R(2) & R(3));
+        const bool alternate = R(2) != 0;
+        R(2) = 0x8000;
+        if (!guest_branch(c, alternate))
+            set_reg(c, 2, 0x200);
+        store_word(c, R(28) + 0x344, R(2));
+        load_word_hi(c, 2, 0x800d4190);
+        store_word(c, R(28) + SEQUENCE_INDEX, 0);
+        store_byte(c, R(28) + SEQUENCE_REMAINING, 0);
+        store_word_at(c, 0x8008f04c, 0);
+        store_word(c, R(28) + SEQUENCE_BASE, R(2));
+        guest_call(c, 0x80073d8c, 0x80062c88); /* EnterCriticalSection */
+        load_word_hi(c, 2, 0x8008ef18);
+        store_word_at(c, 0x8008ef1c, R(2));
+        guest_call(c, 0x80073d9c, 0x80062ca0); /* ExitCriticalSection */
     }
-    R(31) = MEM_R32(R(29) + 0x90);
-    R(29) += 0x98;
-    c->budget -= 6;
+    guest_leave_ra(c, 0x98, 0x90);
     return true;
 }
 
 bool nc_stop_pad_sequence(CPUState *c) {
-    if (c->budget <= 6)
+    if (c->budget <= 0)
         return false;
-    R(2) = 5;
-    MEM_W32(R(28) + SEQUENCE_BASE, 0);
-    R(1) = 0x80090000;
-    MEM_W32(0x8008f164, R(2));
-    c->budget -= 6;
+    set_reg(c, 2, 5);
+    store_word(c, R(28) + SEQUENCE_BASE, 0);
+    store_word_at(c, 0x8008f164, R(2));
+    guest_return(c);
     return true;
 }
 
 bool nc_pad_sequence_ended(CPUState *c) {
-    if (c->budget <= 40)
+    if (c->budget <= 0)
         return false;
-    R(3) = MEM_R32(R(28) + SEQUENCE_BASE);
-    R(29) -= 0x18;
+    load_word(c, 3, R(28) + SEQUENCE_BASE);
+    set_reg(c, 29, R(29) - 0x18);
+    bool taken = R(3) == 0;
     MEM_W32(R(29) + 0x10, R(31));
-    c->budget -= 6;
-    if (!R(3)) {
-        R(2) = 1;
-        --c->budget;
-    } else {
-        R(4) = R(3) + 4 * MEM_R32(R(28) + SEQUENCE_INDEX);
-        R(3) = MEM_R16(R(4));
-        R(2) = 0;
-        c->budget -= 12;
-        if (R(3) == 0x4c41) {
-            R(3) = MEM_R16(R(4) + 2);
-            c->budget -= 6;
-            if (R(3) == 0x4e41) { /* "ALAN" in guest byte order */
-                R(31) = 0x80062d10;
-                c->budget -= 2;
-                nc_call(c, 0x80062cb0);
-                R(2) = 1;
-                c->budget -= 2;
-            }
-        }
+    if (guest_branch(c, taken)) {
+        set_reg(c, 2, 1);
+        goto leave;
     }
-    R(31) = MEM_R32(R(29) + 0x10);
-    R(29) += 0x18;
-    c->budget -= 6;
+    load_word(c, 2, R(28) + SEQUENCE_INDEX);
+    guest_nop(c);
+    set_reg(c, 2, R(2) << 2);
+    set_reg(c, 4, R(3) + R(2));
+    load_half(c, 3, R(4));
+    set_reg(c, 2, 0x4c41);
+    taken = R(3) != R(2);
+    R(2) = 0;
+    if (guest_branch(c, taken))
+        goto leave;
+    load_half(c, 3, R(4) + 2);
+    set_reg(c, 2, 0x4e41); /* "ALAN" in guest byte order */
+    taken = R(3) != R(2);
+    R(2) = 0;
+    if (guest_branch(c, taken))
+        goto leave;
+    guest_call(c, 0x80062cb0, 0x80062d10); /* stop the sequence */
+    R(2) = 1;
+    guest_branch(c, true);
+leave:
+    guest_leave_ra(c, 0x18, 0x10);
     return true;
 }
 
 bool nc_read_pad_sequence(CPUState *c) {
-    if (c->budget <= 100)
+    if (c->budget <= 0)
         return false;
-    const u32 gp = R(28);
-    R(4) = MEM_R32(gp + SEQUENCE_BASE);
-    R(29) -= 0x18;
-    MEM_W32(R(29) + 0x14, R(31));
+    load_word(c, 4, R(28) + SEQUENCE_BASE);
+    set_reg(c, 29, R(29) - 0x18);
+    store_word(c, R(29) + 0x14, R(31));
+    bool taken = R(4) == 0;
     MEM_W32(R(29) + 0x10, R(16));
-    c->budget -= 7;
-    if (!R(4)) {
-        R(2) = 0;
-        --c->budget;
-    } else {
-        u32 remaining = MEM_R8(gp + SEQUENCE_REMAINING);
-        c->budget -= 6;
-        u32 index = MEM_R32(gp + SEQUENCE_INDEX);
-        if (remaining) {
-            R(3) = remaining - 1;
-            MEM_W8(gp + SEQUENCE_REMAINING, R(3));
-            R(16) = R(4) + 4 * index;
-            c->budget -= 6;
-        } else {
-            ++index;
-            R(3) = 4 * index;
-            MEM_W32(gp + SEQUENCE_INDEX, index);
-            R(16) = R(4) + R(3);
-            R(2) = index;
-            R(31) = 0x80062d6c;
-            c->budget -= 9;
-            nc_call(c, 0x80062cc8);
-            c->budget -= 2;
-            if (!R(2)) {
-                MEM_W8(gp + SEQUENCE_REMAINING, MEM_R8(R(16) + 2) - 1);
-                c->budget -= 8;
-            }
-        }
-        /* On the last repetition, copy the next record's fourth byte.
-         * Even the terminating call returns the current record's button word. */
-        remaining = MEM_R8(gp + SEQUENCE_REMAINING);
-        u32 side_byte = MEM_R8(R(16) + (remaining ? 3 : 7));
-        R(1) = 0x80090000;
-        MEM_W32(0x8008f04c, side_byte);
-        R(2) = MEM_R16(R(16));
-        c->budget -= 6 + (remaining ? 3 : 5) + 7;
+    if (guest_branch(c, taken)) {
+        set_reg(c, 2, 0);
+        goto leave;
     }
-    R(31) = MEM_R32(R(29) + 0x14);
-    R(16) = MEM_R32(R(29) + 0x10);
-    R(29) += 0x18;
-    c->budget -= 9;
+    load_byte(c, 3, R(28) + SEQUENCE_REMAINING);
+    guest_nop(c);
+    taken = R(3) != 0;
+    R(3) -= 1;
+    if (guest_branch(c, taken)) {
+        /* Repeat the current record. */
+        load_word(c, 2, R(28) + SEQUENCE_INDEX);
+        store_byte(c, R(28) + SEQUENCE_REMAINING, R(3));
+        set_reg(c, 2, R(2) << 2);
+        set_reg(c, 16, R(4) + R(2));
+    } else {
+        load_word(c, 2, R(28) + SEQUENCE_INDEX);
+        guest_nop(c);
+        set_reg(c, 2, R(2) + 1);
+        set_reg(c, 3, R(2) << 2);
+        store_word(c, R(28) + SEQUENCE_INDEX, R(2));
+        R(16) = R(4) + R(3);
+        guest_call(c, 0x80062cc8, 0x80062d6c); /* sequence ended */
+        if (!guest_branch(c, R(2) != 0)) {
+            load_byte(c, 2, R(16) + 2);
+            guest_nop(c);
+            set_reg(c, 2, R(2) - 1);
+            store_byte(c, R(28) + SEQUENCE_REMAINING, R(2));
+            guest_branch(c, true);
+        }
+    }
+    /* On the last repetition, copy the next record's fourth byte. Even the terminating call
+     * returns the current record's button word. */
+    load_byte(c, 2, R(28) + SEQUENCE_REMAINING);
+    guest_nop(c);
+    if (guest_branch(c, R(2) != 0)) {
+        load_byte(c, 2, R(16) + 3);
+    } else {
+        load_byte(c, 2, R(16) + 7);
+        guest_branch(c, true);
+    }
+    store_word_at(c, 0x8008f04c, R(2));
+    load_half(c, 2, R(16));
+    guest_branch(c, true);
+leave:
+    guest_leave(c, 0x18, 0x14, 16, 16, 0x10);
     return true;
 }

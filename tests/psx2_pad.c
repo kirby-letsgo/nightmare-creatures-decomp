@@ -8,6 +8,7 @@
 #include "port/runtime.h"
 #include "port/savestate.h"
 #include "port/settings.h"
+#include "test_clock.h"
 
 static u8 before[RAM_SIZE], after[RAM_SIZE];
 static const u32 gp = 0x80120000, packet = 0x8008f1c0, config = 0x80130000;
@@ -23,8 +24,11 @@ static CPUState initial(void) {
     return cpu;
 }
 
+/* The interpreter starts from the native run's emulated time (test_clock.h). */
 static bool compare(CPUState cpu, u32 entry, bool (*native)(CPUState *), int cutoff) {
     memcpy(before, nc_ram, RAM_SIZE);
+    static StateIO clock;
+    save_clock(&clock);
     CPUState actual = cpu;
     actual.budget = cutoff;
     CPUState low = actual;
@@ -34,7 +38,8 @@ static bool compare(CPUState cpu, u32 entry, bool (*native)(CPUState *), int cut
     if (!native(&actual))
         return false;
     memcpy(after, nc_ram, RAM_SIZE);
-    memcpy(nc_ram, before, RAM_SIZE);
+    if (!restore_clock(&clock))
+        return false;
     interp_call(&cpu, entry);
     if (memcmp(&actual, &cpu, sizeof cpu) || memcmp(nc_ram, after, RAM_SIZE)) {
         fprintf(stderr, "%08x budget native/disc %d/%d, packet %02x/%04x\n", entry, actual.budget,
@@ -42,6 +47,23 @@ static bool compare(CPUState cpu, u32 entry, bool (*native)(CPUState *), int cut
         return false;
     }
     return true;
+}
+
+/* For a routine that runs at any budget: every budget from 1 to `last` (past its own
+ * instructions), each from the same machine, then the case's own budget, whose result the
+ * caller may check. */
+static bool compare_budgets(CPUState cpu, u32 entry, bool (*native)(CPUState *), int last) {
+    static StateIO base;
+    save_clock(&base);
+    for (int budget = 1; budget <= last; budget++) {
+        CPUState low = cpu;
+        low.budget = budget;
+        if (!restore_clock(&base) || !compare(low, entry, native, 0)) {
+            fprintf(stderr, "%08x differs at budget %d\n", entry, budget);
+            return false;
+        }
+    }
+    return restore_clock(&base) && compare(cpu, entry, native, 0);
 }
 
 static bool player_source(u32 flags) {
@@ -134,7 +156,7 @@ static bool player_button_presses(void) {
         cpu.r[6] = cases[i].mask;
         cpu.budget = 15;
         MEM_W32(actor + 0x2f8, cases[i].previous);
-        if (!compare(cpu, 0x800445ac, nc_record_player_button_press, 14))
+        if (!compare_budgets(cpu, 0x800445ac, nc_record_player_button_press, 16))
             return false;
     }
     return true;
@@ -152,7 +174,7 @@ static bool l2_repeat_reset(void) {
         cpu.budget = 29;
         MEM_W32(actor + 0x2f8, cases[i].previous);
         MEM_W32(0x800cbff8, 0xabcd1234);
-        if (!compare(cpu, 0x800445dc, nc_reset_repeat_on_l2_press, 28))
+        if (!compare_budgets(cpu, 0x800445dc, nc_reset_repeat_on_l2_press, 32))
             return false;
     }
     return true;
@@ -487,7 +509,7 @@ static bool player_input_action_changes(void) {
         MEM_W8(actor + 0x38a, 0x45);
         MEM_W8(actor + 0x38e, 0x67);
         MEM_W32(actor + 0x330, cases[i].flags);
-        if (!compare(cpu, 0x800446ec, nc_set_player_input_action, 18))
+        if (!compare_budgets(cpu, 0x800446ec, nc_set_player_input_action, 20))
             return false;
     }
     return true;
@@ -508,7 +530,7 @@ static bool player_triangle_action_one_checks(void) {
         MEM_W32(cpu.r[4] + 0xa0, cases[i].first);
         MEM_W32(cpu.r[4] + 0x98, cases[i].second);
         cpu.budget = 19;
-        if (!compare(cpu, 0x8004457c, nc_check_player_action_words, 18))
+        if (!compare_budgets(cpu, 0x8004457c, nc_check_player_action_words, 20))
             return false;
 
         cpu.r[16] = cpu.r[4];
@@ -827,7 +849,7 @@ static bool player_action_button_counts(void) {
             }
         }
         cpu.budget = cycles + 1;
-        if (!compare(cpu, 0x80053084, nc_count_player_action_buttons, cycles))
+        if (!compare_budgets(cpu, 0x80053084, nc_count_player_action_buttons, cycles + 2))
             return false;
     }
     return true;
@@ -3998,7 +4020,7 @@ static bool ports(void) {
             MEM_W8(packet + 34, b ? 0x80 : 0xff);
             MEM_W8(packet + 35, types[b]);
             MEM_W32(gp + 0x238, 0xabcdffff);
-            if (!compare(initial(), 0x8006ff34, nc_select_pad, 70))
+            if (!compare_budgets(initial(), 0x8006ff34, nc_select_pad, 72))
                 return false;
             const unsigned mask = (a == 1 || a == 2) + 2 * (b == 1 || b == 2);
             if (MEM_R16(gp + 0x238) != mask || MEM_R16(gp + 0x23a) != (mask & 1    ? 0
@@ -4231,8 +4253,9 @@ static bool sdk_pad_patch(void) {
         MEM_W32(start - 4, 0xaabbccdd);
         for (unsigned word = 0; word < 12; ++word)
             MEM_W32(start + 4 * word, 0x12345670 + word);
-        if (!compare(cpu, 0x80073f74, nc_sdk_patch_pad, 71) || MEM_R32(0x8008efe8) != cpu.r[31] ||
-            MEM_R32(start - 4) != 0xaabbccdd || MEM_R32(start + 44) != 0x1234567b)
+        if (!compare_budgets(cpu, 0x80073f74, nc_sdk_patch_pad, 90) ||
+            MEM_R32(0x8008efe8) != cpu.r[31] || MEM_R32(start - 4) != 0xaabbccdd ||
+            MEM_R32(start + 44) != 0x1234567b)
             return false;
         for (unsigned word = 0; word < 11; ++word)
             if (MEM_R32(start + 4 * word))
@@ -4254,7 +4277,7 @@ static bool sdk_pad(u32 first_size, u32 second_size) {
     cpu.r[6] = second;
     cpu.r[7] = second_size;
     cpu.cop0[12] = 0x405;
-    if (!compare(cpu, 0x80073eb4, nc_sdk_init_pad, 11))
+    if (!compare_budgets(cpu, 0x80073eb4, nc_sdk_init_pad, 160))
         return false;
 #ifdef NC_TEST_GENERATED_PAD
     if (!compare_generated(cpu, 0x80073eb4, 11))
@@ -4262,7 +4285,7 @@ static bool sdk_pad(u32 first_size, u32 second_size) {
 #endif
     if (!nc_sdk_init_pad(&cpu) || (cpu.cop0[12] & 0x401))
         return false;
-    if (!compare(cpu, 0x80073f1c, nc_sdk_start_pad, 4))
+    if (!compare_budgets(cpu, 0x80073f1c, nc_sdk_start_pad, 40))
         return false;
 #ifdef NC_TEST_GENERATED_PAD
     if (!compare_generated(cpu, 0x80073f1c, 4))
@@ -4293,7 +4316,7 @@ static bool pad_driver(void) {
     MEM_W32(packet, 0x12347300);
     MEM_W32(packet + 34, 0x56784100);
     MEM_W32(gp + 0x238, 0xaaaabbbb);
-    if (!compare(cpu, 0x8006febc, nc_start_pad_driver, 8) || MEM_R32(gp + 0x238) != 3)
+    if (!compare_budgets(cpu, 0x8006febc, nc_start_pad_driver, 260) || MEM_R32(gp + 0x238) != 3)
         return false;
 #ifdef NC_TEST_GENERATED_PAD
     if (!compare_generated(cpu, 0x8006febc, 8))
@@ -4311,7 +4334,7 @@ static bool pad_driver(void) {
 
     cpu = initial();
     MEM_W32(gp + 0x238, 0x00010002);
-    if (!compare(cpu, 0x8006ff0c, nc_stop_pad_driver, 4) || MEM_R32(gp + 0x238))
+    if (!compare_budgets(cpu, 0x8006ff0c, nc_stop_pad_driver, 30) || MEM_R32(gp + 0x238))
         return false;
 #ifdef NC_TEST_GENERATED_PAD
     if (!compare_generated(cpu, 0x8006ff0c, 4))
@@ -4337,7 +4360,7 @@ static bool packet_readers(void) {
         MEM_W8(packet + 1, ids[i]);
         CPUState result = cpu;
         if (!nc_pad_packet_type(&result) || result.r[2] != (u32)(ids[i] >> 4) ||
-            !compare(cpu, 0x8007001c, nc_pad_packet_type, 6))
+            !compare_budgets(cpu, 0x8007001c, nc_pad_packet_type, 8))
             return false;
 #ifdef NC_TEST_GENERATED_PAD
         if (!compare_generated(cpu, 0x8007001c, 6))
@@ -4359,7 +4382,7 @@ static bool packet_readers(void) {
             MEM_W32(stack_byte, 0x11223344);
             MEM_W8(packet + 6, axes[j][0]);
             MEM_W8(packet + 7, axes[j][1]);
-            if (!compare(cpu, 0x8007002c, nc_read_pad_stick, 13))
+            if (!compare_budgets(cpu, 0x8007002c, nc_read_pad_stick, 15))
                 return false;
             u8 y = cpu.r[4] == packet + 7 ? axes[j][0] : axes[j][1];
             if (MEM_R8(cpu.r[4]) != (cpu.r[4] == cpu.r[5] ? y : axes[j][0]) ||
@@ -4447,7 +4470,7 @@ static bool sequence_init(u32 flags, bool alternate, bool interrupts_enabled) {
     MEM_W32(0x8008ef18, 0x1248bdef);
     MEM_W32(0x8008ef1c, 0xfeedbeef);
     bool enabled = (flags & 0x30) != 0;
-    if (!compare(cpu, 0x80062c28, nc_init_pad_sequence, 54) ||
+    if (!compare_budgets(cpu, 0x80062c28, nc_init_pad_sequence, 70) ||
         MEM_R32(gp + 0x184) != (enabled ? 0x80140000u : 0) ||
         MEM_R32(gp + 0x188) != (enabled ? 0 : 0x73) || MEM_R8(gp + 0x3f8) != (enabled ? 0 : 20) ||
         MEM_R32(gp + 0x344) != (enabled ? (alternate ? 0x8000 : 0x200) : 0xdead) ||
@@ -4463,8 +4486,8 @@ static bool sequence_init(u32 flags, bool alternate, bool interrupts_enabled) {
 
 static bool sequence_step(u16 buttons, u8 remaining, u8 side_byte) {
     CPUState cpu = initial();
-    if (!compare(cpu, 0x80062d2c, nc_read_pad_sequence, 100) || MEM_R8(gp + 0x3f8) != remaining ||
-        MEM_R32(0x8008f04c) != side_byte)
+    if (!compare_budgets(cpu, 0x80062d2c, nc_read_pad_sequence, 140) ||
+        MEM_R8(gp + 0x3f8) != remaining || MEM_R32(0x8008f04c) != side_byte)
         return false;
     memcpy(nc_ram, before, RAM_SIZE);
     if (!nc_read_pad_sequence(&cpu) || cpu.r[2] != buttons)
@@ -4480,10 +4503,10 @@ static bool sequences(void) {
     const u32 records = 0x80140000;
     CPUState cpu = initial();
     MEM_W32(gp + 0x184, 0);
-    if (!compare(cpu, 0x80062cc8, nc_pad_sequence_ended, 40))
+    if (!compare_budgets(cpu, 0x80062cc8, nc_pad_sequence_ended, 50))
         return false;
     MEM_W32(gp + 0x184, records);
-    if (!compare(cpu, 0x80062cb0, nc_stop_pad_sequence, 6) || MEM_R32(gp + 0x184) ||
+    if (!compare_budgets(cpu, 0x80062cb0, nc_stop_pad_sequence, 8) || MEM_R32(gp + 0x184) ||
         MEM_R32(0x8008f164) != 5)
         return false;
     MEM_W32(gp + 0x184, records);
@@ -4509,7 +4532,7 @@ static bool sequences(void) {
         return false;
     for (unsigned i = 0; i < 3; ++i) {
         MEM_W32(gp + 0x188, i + 2);
-        if (!compare(cpu, 0x80062cc8, nc_pad_sequence_ended, 40))
+        if (!compare_budgets(cpu, 0x80062cc8, nc_pad_sequence_ended, 50))
             return false;
     }
     return true;
@@ -4557,26 +4580,26 @@ int main(int argc, char **argv) {
         player_input_action_changes() && player_triangle_action_one_checks() &&
         player_triangle_action_calls() && player_direction_action_checks() &&
         player_up_stick_bounds() && player_up_actions() && player_down_shoulder_actions() &&
-        player_action_entry_checks() &&
-        player_action_setup_calls() && player_action_button_counts() &&
-        player_button_action_call() && player_state_action_calls() && player_down_paths() &&
-        player_square_actor_scans() && player_square_scans() && player_square_headings() &&
-        player_r2_action_call() && player_down_action_calls() && player_down_face_buttons() &&
-        player_level_flag_checks() && player_input_state_gates() &&
-        player_secondary_flag_routes() && player_input_action_gates() &&
-        player_state_three_circle_checks() && player_circle_held_triangle_checks() &&
-        player_vertical_action_checks() && player_shoulder_action_checks() &&
-        player_queued_action_dispatch() && player_queued_action_calls() &&
-        player_queued_face_actions() && player_horizontal_directions() &&
-        player_face_button_gates() && player_face_button_calls() && flagged_shoulder_paths() &&
-        player_shoulder_action_calls() && player_circle_shoulder_paths() &&
-        player_up_action_six_checks() && player_action_thirteen_call() &&
-        player_action_thirteen_checks() && player_square_scan_match() &&
-        player_single_face_actions() && player_face_presses() && player_triangle_actions() &&
-        player_triangle_fallback() && player_trigger_calls() && player_button_presses() &&
-        player_exit_button_stores() && player_button_clear() && button_dispatch() &&
-        sdk_pad_patch() && pad_bios_services() && sdk_pad(34, 4) && sdk_pad(3, 34) &&
-        sdk_pad(4, 0) && pad_driver() && packet_readers() && sequences() && ports();
+        player_action_entry_checks() && player_action_setup_calls() &&
+        player_action_button_counts() && player_button_action_call() &&
+        player_state_action_calls() && player_down_paths() && player_square_actor_scans() &&
+        player_square_scans() && player_square_headings() && player_r2_action_call() &&
+        player_down_action_calls() && player_down_face_buttons() && player_level_flag_checks() &&
+        player_input_state_gates() && player_secondary_flag_routes() &&
+        player_input_action_gates() && player_state_three_circle_checks() &&
+        player_circle_held_triangle_checks() && player_vertical_action_checks() &&
+        player_shoulder_action_checks() && player_queued_action_dispatch() &&
+        player_queued_action_calls() && player_queued_face_actions() &&
+        player_horizontal_directions() && player_face_button_gates() &&
+        player_face_button_calls() && flagged_shoulder_paths() && player_shoulder_action_calls() &&
+        player_circle_shoulder_paths() && player_up_action_six_checks() &&
+        player_action_thirteen_call() && player_action_thirteen_checks() &&
+        player_square_scan_match() && player_single_face_actions() && player_face_presses() &&
+        player_triangle_actions() && player_triangle_fallback() && player_trigger_calls() &&
+        player_button_presses() && player_exit_button_stores() && player_button_clear() &&
+        button_dispatch() && sdk_pad_patch() && pad_bios_services() && sdk_pad(34, 4) &&
+        sdk_pad(3, 34) && sdk_pad(4, 0) && pad_driver() && packet_readers() && sequences() &&
+        ports();
     for (unsigned i = 0; ok && i < 16; ++i)
         ok = sequence_init(0x80 | (i & 3) << 4, (i & 4) != 0, (i & 8) != 0);
     for (unsigned i = 0; ok && i < 18; ++i) {
