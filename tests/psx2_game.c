@@ -841,6 +841,13 @@ static void prepare(u32 entry, CPUState *c) {
         MEM_W32(c->r[4], -g2_coordinate());
         MEM_W32(c->r[4] + 8, g2_coordinate());
         c->r[6] = next() % 0x400;
+        /* a1, a3 and the two stack arguments are buffers it and its callees write (0x80049A8C
+         * sorts the first stack argument in place): keep them in the region, or the stores
+         * land on the guest code the interpreter is running. */
+        c->r[5] = pointer();
+        c->r[7] = pointer();
+        MEM_W32(c->r[29] + 0x10, pointer());
+        MEM_W32(c->r[29] + 0x14, pointer());
         break;
     case 0x8006A0F0u: { /* draws the map around the camera (gp+0x290/0x294) and the player;
                          * clears the 192 16-byte slots at *0x8008F0FC */
