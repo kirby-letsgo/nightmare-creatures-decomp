@@ -3,6 +3,10 @@
 #include "port/exe.h"
 #include "port/interp.h"
 #include <stdio.h>
+#include <string.h>
+#define compare machine_compare
+#include "credits_compare.h"
+#undef compare
 
 static CPUState initial(void) {
     CPUState cpu = {0};
@@ -35,6 +39,43 @@ static bool compare(CPUState input, u32 pc, bool (*native_fn)(CPUState *), bool 
         return false;
     input.budget++;
     return native_fn(&input) && input.budget == 1;
+}
+
+/* For routines that never decline while budget remains: from budget 1 to `last`, the native run
+ * must match the interpreter on the whole machine, including every poll the budget runs into.
+ * Leaves the machine as the interpreter left it at budget `last`. */
+static bool every_budget(CPUState input, u32 pc, bool (*native_fn)(CPUState *), int last) {
+    for (int budget = 1; budget <= last; ++budget) {
+        input.budget = budget;
+        if (!machine_compare(input, pc, native_fn, 0)) {
+            fprintf(stderr, "%08x differs from the interpreter at budget %d\n", pc, budget);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* compare() for those routines: they decline only at budget 0. `sweep` also runs every_budget
+ * up to one past the cost (disc runs only). */
+static bool compare_exact(CPUState input, u32 pc, bool (*native_fn)(CPUState *), bool disc,
+                          bool sweep, CPUState *result) {
+    *result = input;
+    if (!native_fn(result))
+        return false;
+    CPUState none = input, before = input;
+    none.budget = before.budget = 0;
+    if (native_fn(&none) || memcmp(&none, &before, sizeof none))
+        return false;
+    if (!disc)
+        return true;
+    CPUState guest = input;
+    interp_call(&guest, pc);
+    if (memcmp(&guest, result, sizeof guest)) {
+        fprintf(stderr, "%08x input %08x: guest/native result %u/%u, budget %d/%d\n", pc,
+                input.r[4], guest.r[2], result->r[2], guest.budget, result->budget);
+        return false;
+    }
+    return !sweep || every_budget(input, pc, native_fn, input.budget - result->budget + 1);
 }
 
 static bool target_vertical_velocities(bool disc) {
@@ -94,18 +135,17 @@ static bool spatial_attenuation(bool disc) {
             CPUState input = initial();
             input.r[4] = 0x80 | (mode << 1);
             input.r[5] = distances[i];
-            input.budget = 31;
+            input.budget = 32;
+            const CPUState start = input;
             CPUState native = input;
-            if (nc_spatial_attenuation(&native) || memcmp(&input, &native, sizeof input))
-                return false;
-            native.budget = ++input.budget;
             if (!nc_spatial_attenuation(&native) || native.r[2] > 0x2fff ||
                 (distances[i] == 0 && native.r[2] != 0x2fff) ||
                 (distances[i] == 2400 && native.r[2] != 0))
                 return false;
             if (disc) {
                 interp_call(&input, 0x8006c63c);
-                if (memcmp(&input, &native, sizeof input))
+                if (memcmp(&input, &native, sizeof input) ||
+                    !every_budget(start, 0x8006c63c, nc_spatial_attenuation, 32))
                     return false;
             }
         }
@@ -326,14 +366,11 @@ static bool placement_tick_latch(bool disc) {
         CPUState input = initial();
         input.r[4] = call ? (u32)-32768 : 0;
         input.r[5] = call ? 0 : 0x80121000;
-        input.budget = call ? 11 : 18;
+        input.budget = call ? 12 : 19;
         MEM_W32(0x8008ef10, call ? 0 : UINT32_MAX);
         memcpy(before, memory, sizeof before);
+        const CPUState start = input;
         CPUState native = input;
-        if (nc_latch_placement_tick(&native) || memcmp(&input, &native, sizeof input) ||
-            memcmp(memory, before, sizeof before))
-            return false;
-        native.budget = ++input.budget;
         if (!nc_latch_placement_tick(&native) || native.budget != 1 ||
             MEM_R16(record + 0x16c) != 0xffff || MEM_R32(record + 0x168) != UINT32_MAX)
             return false;
@@ -342,6 +379,9 @@ static bool placement_tick_latch(bool disc) {
             memcpy(memory, before, sizeof before);
             interp_call(&input, 0x800473e8);
             if (memcmp(&input, &native, sizeof input) || memcmp(after, memory, sizeof after))
+                return false;
+            memcpy(memory, before, sizeof before);
+            if (!every_budget(start, 0x800473e8, nc_latch_placement_tick, start.budget))
                 return false;
         }
     }
@@ -1133,12 +1173,9 @@ static bool placement_pose_initializers(bool disc) {
         MEM_W32(input.r[29] + 0x10, (s32)cases[i].point[1]);
         MEM_W32(input.r[29] + 0x14, (s32)cases[i].point[2]);
         memcpy(before, memory, sizeof before);
-        input.budget = 29;
+        input.budget = 30;
+        const CPUState start = input;
         CPUState native = input;
-        if (nc_init_placement_pose(&native) || memcmp(&input, &native, sizeof input) ||
-            memcmp(memory, before, sizeof before))
-            return false;
-        native.budget = ++input.budget;
         if (!nc_init_placement_pose(&native) || native.budget != 1 || MEM_R16(record + 0x16c))
             return false;
         for (unsigned axis = 0; axis < 3; ++axis) {
@@ -1153,6 +1190,9 @@ static bool placement_pose_initializers(bool disc) {
             memcpy(memory, before, sizeof before);
             interp_call(&input, 0x8002ad3c);
             if (memcmp(&input, &native, sizeof input) || memcmp(after, memory, sizeof after))
+                return false;
+            memcpy(memory, before, sizeof before);
+            if (!every_budget(start, 0x8002ad3c, nc_init_placement_pose, start.budget))
                 return false;
         }
     }
@@ -1186,12 +1226,9 @@ static bool placement_record_steps(bool disc) {
         MEM_W32(record + 0x148, 2);
         MEM_W32(record + 0x14c, cases[i].shift);
         memcpy(before, nc_scratch, sizeof before);
-        input.budget = 151;
+        input.budget = 152;
+        const CPUState start = input;
         CPUState native = input;
-        if (nc_step_placement_record(&native) || memcmp(&input, &native, sizeof input) ||
-            memcmp(before, nc_scratch, sizeof before))
-            return false;
-        native.budget = ++input.budget;
         if (!nc_step_placement_record(&native) || native.budget != (i == 2 ? 1 : 3))
             return false;
         for (unsigned axis = 0; axis < 3; ++axis)
@@ -1202,6 +1239,9 @@ static bool placement_record_steps(bool disc) {
             memcpy(nc_scratch, before, sizeof before);
             interp_call(&input, 0x8002afb4);
             if (memcmp(&native, &input, sizeof input) || memcmp(after, nc_scratch, sizeof after))
+                return false;
+            memcpy(nc_scratch, before, sizeof before);
+            if (!every_budget(start, 0x8002afb4, nc_step_placement_record, start.budget))
                 return false;
         }
     }
@@ -1270,7 +1310,7 @@ static bool record_angle_steps(bool disc) {
         input.r[4] = cases[i].target;
         input.r[5] = cases[i].current;
         input.r[6] = cases[i].shift;
-        if (!compare(input, 0x8002af7c, nc_step_record_angle, disc, &result) ||
+        if (!compare_exact(input, 0x8002af7c, nc_step_record_angle, disc, true, &result) ||
             result.r[4] != (u32)cases[i].delta ||
             result.r[2] != cases[i].current + (u32)cases[i].step)
             return false;
@@ -1682,18 +1722,16 @@ static bool roots(bool disc) {
                             {0xffffffffu, 0xffffffffu}};
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         c.r[4] = cases[i][0];
-        if (!compare(c, 0x800475E4, nc_distance_root, disc, &result) || result.r[2] != cases[i][1])
+        if (!compare_exact(c, 0x800475E4, nc_distance_root, disc, true, &result) ||
+            result.r[2] != cases[i][1])
             return false;
     }
-    c.r[4] = 0x40000000;
-    CPUState before = c;
-    if (nc_distance_root(&c) || memcmp(&before, &c, sizeof c))
-        return false;
+    /* 0x40000000 never leaves the original's normalization loop, so it is not run. */
     u32 sample = 0;
     for (unsigned i = 0; i < 4096; i++) {
         sample = sample * 1664525u + 1013904223u;
         c.r[4] = sample & 0x7fffffffu;
-        if (!compare(c, 0x800475E4, nc_distance_root, disc, &result))
+        if (!compare_exact(c, 0x800475E4, nc_distance_root, disc, i % 256 == 0, &result))
             return false;
     }
     return true;
@@ -7560,17 +7598,14 @@ static bool headings(bool disc) {
         for (unsigned j = 0; j < sizeof axes / sizeof axes[0]; j++) {
             c.r[4] = (u32)axes[i];
             c.r[5] = (u32)axes[j];
-            bool wrapped = (axes[i] > 2097151 || axes[i] < -2097151) &&
-                           (axes[j] > 2097151 || axes[j] < -2097151);
-            if (wrapped) {
-                CPUState before = c;
-                if (nc_vector_heading(&c) || memcmp(&before, &c, sizeof c))
-                    return false;
-            } else if (!compare(c, 0x80047684, nc_vector_heading, disc, &result))
+            /* Both axes past 2097151 wrap the table index; the exact path reads it as the
+             * original does. */
+            if (!compare_exact(c, 0x80047684, nc_vector_heading, disc, (i + j) % 4 == 0, &result))
                 return false;
         }
     c.r[4] = c.r[5] = 0;
-    return compare(c, 0x80047684, nc_vector_heading, disc, &result) && result.r[2] == 512;
+    return compare_exact(c, 0x80047684, nc_vector_heading, disc, true, &result) &&
+           result.r[2] == 512;
 }
 
 static bool heading_samples(bool disc) {
@@ -7586,7 +7621,7 @@ static bool heading_samples(bool disc) {
                 MEM_W16(address + 2 * i, value);
             }
             c.r[4] = 0xfffe0000u + i * 16 + i % 16;
-            if (!compare(c, pc, sample, disc, &result) ||
+            if (!compare_exact(c, pc, sample, disc, i % 512 == 0, &result) ||
                 result.r[2] != (u32)(s32)(s16)MEM_R16(address + 2 * i))
                 return false;
             if (i % 1024 == 0 && (s32)result.r[2] != cardinal[(i / 1024 + !table) % 4])
@@ -7650,13 +7685,8 @@ static bool actor_coordinates(bool disc) {
         MEM_W16(0x8008f0bc, 0x3456);
         memcpy(before, nc_scratch, sizeof before);
         CPUState native = input;
-        native.budget = 27;
-        CPUState cutoff = native;
-        if (nc_init_actor_coordinates(&native) || memcmp(&native, &cutoff, sizeof cutoff) ||
-            memcmp(before, nc_scratch, sizeof before))
-            return false;
-        native = input;
         native.budget = input.budget = 28;
+        const CPUState start = input;
         u32 y = (i == 2 ? 0xfffe3456u : 0xfffeffffu) + offsets[i];
         if (!nc_init_actor_coordinates(&native) || native.r[3] != y || native.budget != 1 ||
             MEM_R16(record + 2) != (u16)y || MEM_R32(record + 0x160) != input.r[4])
@@ -7666,6 +7696,9 @@ static bool actor_coordinates(bool disc) {
             memcpy(nc_scratch, before, sizeof before);
             interp_call(&input, 0x800470dc);
             if (memcmp(&native, &input, sizeof input) || memcmp(after, nc_scratch, sizeof after))
+                return false;
+            memcpy(nc_scratch, before, sizeof before);
+            if (!every_budget(start, 0x800470dc, nc_init_actor_coordinates, start.budget))
                 return false;
         }
     }
@@ -7744,7 +7777,7 @@ static bool actor_headings(bool disc) {
             MEM_W32(pose + 0x48, angles[i]);
             MEM_W32(linked + 0x40, angles[j]);
             memcpy(before, nc_scratch, sizeof before);
-            if (!compare(input, 0x800472D8, nc_actor_heading, disc, &result) ||
+            if (!compare_exact(input, 0x800472D8, nc_actor_heading, disc, i == j, &result) ||
                 result.r[2] != (u32)(s32)(s16)(angles[i] + angles[j]) || result.r[3] != angles[j] ||
                 result.budget != input.budget - 18 || memcmp(before, nc_scratch, sizeof before))
                 return false;

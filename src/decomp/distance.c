@@ -1,5 +1,68 @@
 #include "decomp/distance.h"
+#include "decomp/guest_ops.h"
 #include <limits.h>
+
+/* The exact_<address> routines are the original instructions written one by one with the
+ * guest_ops.h helpers, charged and polled where the interpreter charges and polls. A routine
+ * below runs its lumped fast path only when the budget outlasts it (no poll can fall inside)
+ * and otherwise runs the exact routine, so it never declines while budget remains. */
+enum {
+    ZERO,
+    AT,
+    V0,
+    V1,
+    A0,
+    A1,
+    A2,
+    A3,
+    T0,
+    T1,
+    T2,
+    T3,
+    T4,
+    T5,
+    T6,
+    T7,
+    S0,
+    S1,
+    S2,
+    S3,
+    S4,
+    S5,
+    S6,
+    S7,
+    T8,
+    T9,
+    K0,
+    K1,
+    GP,
+    SP,
+    FP,
+    RA
+};
+
+static bool exact_8002AF7C(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, A0, R(A0) - R(A1));
+    set_reg(c, A0, R(A0) & 0xfff);
+    set_reg(c, V0, (u32)((s32)R(A0) < -2047));
+    if (guest_branch(c, R(V0) == 0))
+        goto L_8002AF98;
+    R(A0) = R(A0) + 0x1000;
+    guest_branch(c, true);
+    goto L_8002AFA8;
+L_8002AF98:;
+    set_reg(c, V0, (u32)((s32)R(A0) < 2047));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_8002AFA8;
+    set_reg(c, A0, R(A0) - 0x1000);
+L_8002AFA8:;
+    set_reg(c, V0, (u32)((s32)R(A0) >> (R(A2) & 31)));
+    R(V0) = R(A1) + R(V0);
+    guest_return(c);
+    return true;
+}
 
 /* The record stores angles in 4096 units per turn. The original switches
  * direction at 2047, then adds the shifted step to the full current angle. */
@@ -8,7 +71,7 @@ bool nc_step_record_angle(CPUState *c) {
     const bool reverse = offset >= 2047;
     const int cycles = reverse ? 12 : 11;
     if (c->budget <= cycles)
-        return false;
+        return exact_8002AF7C(c);
     R(4) = reverse ? offset - 4096 : offset;
     const s32 step = (s32)R(4) >> (R(6) & 31);
     R(2) = R(5) + (u32)step;
@@ -125,12 +188,43 @@ bool nc_store_placement_axes(CPUState *c) {
     return true;
 }
 
+static bool exact_8002AD3C(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    load_half(c, V1, R(SP) + 0x10);
+    load_half(c, T0, R(SP) + 0x14);
+    set_reg(c, V0, 0x800d0000);
+    set_reg(c, V0, R(V0) + 0x7638);
+    store_half(c, R(V0), R(A0));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x763a, R(A1));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x763c, R(A2));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x7640, R(A0));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x7642, R(A1));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x7644, R(A2));
+    store_half(c, R(V0) - 0x8, R(A3));
+    store_half(c, R(V0) + 0x10, R(A3));
+    store_half(c, R(V0) + 0x164, 0);
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x7632, R(V1));
+    set_reg(c, AT, 0x800d0000);
+    store_half(c, R(AT) + 0x7634, R(T0));
+    store_half(c, R(V0) + 0x12, R(V1));
+    MEM_W16(R(V0) + 0x14, (u16)R(T0));
+    guest_return(c);
+    return true;
+}
+
 /* The callers pass angles in 4096-unit turns and whole-world X, Y, -Z.
  * Both placement poses start at the supplied position and orientation. */
 bool nc_init_placement_pose(CPUState *c) {
     const u32 record = 0x800d7630;
     if (c->budget <= 29)
-        return false;
+        return exact_8002AD3C(c);
     R(3) = MEM_R16(R(29) + 0x10);
     R(8) = MEM_R16(R(29) + 0x14);
     R(2) = record + 8;
@@ -462,6 +556,30 @@ bool nc_prepare_actor_placement_target(CPUState *c) {
     return true;
 }
 
+static bool exact_800473E8(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, A1, 0x800d0000);
+    set_reg(c, A1, R(A1) + 0x779c);
+    load_half(c, A0, R(A1));
+    guest_nop(c);
+    set_reg(c, V0, R(A0) & 0x20);
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(A0) | 0x20;
+        if (guest_branch(c, taken))
+            goto L_80047418;
+    }
+    set_reg(c, V1, 0x80090000);
+    load_word(c, V1, R(V1) - 0x10f0);
+    store_half(c, R(A1), R(V0));
+    set_reg(c, AT, 0x800d0000);
+    store_word(c, R(AT) + 0x7798, R(V1));
+L_80047418:;
+    guest_return(c);
+    return true;
+}
+
 /* Bit 5 latches the current tick in the global placement record. Repeated
  * requests keep the original tick until the placement flags are reset. */
 bool nc_latch_placement_tick(CPUState *c) {
@@ -470,7 +588,7 @@ bool nc_latch_placement_tick(CPUState *c) {
     const bool latched = (flags & 0x20) != 0;
     const int cycles = latched ? 11 : 18;
     if (c->budget <= cycles)
-        return false;
+        return exact_800473E8(c);
     R(5) = record + 0x16c;
     R(4) = flags;
     R(2) = flags | 0x20;
@@ -695,12 +813,80 @@ bool nc_restore_placement_frame(CPUState *c) {
     return true;
 }
 
+static bool exact_8002AFB4(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, SP, R(SP) - 0x30);
+    store_word(c, R(SP) + 0x28, R(S0));
+    set_reg(c, S0, R(A0));
+    store_word(c, R(SP) + 0x2c, R(RA));
+    load_signed_half(c, A1, R(S0) + 0xa);
+    load_half(c, V0, R(S0) + 0x12);
+    load_word(c, A2, R(S0) + 0x148);
+    load_signed_half(c, V1, R(S0));
+    load_word(c, A3, R(S0) + 0x14c);
+    set_reg(c, V0, R(V0) & 0xfff);
+    store_half(c, R(S0) + 0x12, R(V0));
+    load_signed_half(c, V0, R(S0) + 0x18);
+    load_signed_half(c, A0, R(S0) + 0x12);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> (R(A3) & 31)));
+    set_reg(c, V1, R(V1) + R(V0));
+    load_signed_half(c, V0, R(S0) + 0x1a);
+    store_half(c, R(S0), R(V1));
+    load_signed_half(c, V1, R(S0) + 0x2);
+    load_word(c, A3, R(S0) + 0x14c);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> (R(A3) & 31)));
+    set_reg(c, V1, R(V1) + R(V0));
+    load_signed_half(c, V0, R(S0) + 0x1c);
+    store_half(c, R(S0) + 0x2, R(V1));
+    load_signed_half(c, V1, R(S0) + 0x4);
+    load_word(c, A3, R(S0) + 0x14c);
+    set_reg(c, V0, R(V0) - R(V1));
+    set_reg(c, V0, (u32)((s32)R(V0) >> (R(A3) & 31)));
+    set_reg(c, V1, R(V1) + R(V0));
+    load_half(c, V0, R(S0) + 0x10);
+    store_half(c, R(S0) + 0x4, R(V1));
+    load_half(c, V1, R(S0) + 0x14);
+    set_reg(c, V0, R(V0) & 0xfff);
+    set_reg(c, V1, R(V1) & 0xfff);
+    store_half(c, R(S0) + 0x10, R(V0));
+    MEM_W16(R(S0) + 0x14, (u16)R(V1));
+    guest_call(c, 0x8002af7c, 0x8002b04c);
+    load_signed_half(c, A0, R(S0) + 0x10);
+    load_signed_half(c, A1, R(S0) + 0x8);
+    load_word(c, A2, R(S0) + 0x148);
+    MEM_W16(R(S0) + 0xa, (u16)R(V0));
+    guest_call(c, 0x8002af7c, 0x8002b060);
+    load_word(c, A0, R(S0) + 0x12c);
+    load_word(c, A1, R(S0) + 0x128);
+    load_word(c, A2, R(S0) + 0x148);
+    MEM_W16(R(S0) + 0x8, (u16)R(V0));
+    guest_call(c, 0x8002af7c, 0x8002b074);
+    load_half(c, V1, R(S0) + 0x8);
+    store_word(c, R(S0) + 0x128, R(V0));
+    load_half(c, V0, R(S0) + 0xa);
+    set_reg(c, V1, R(V1) & 0xfff);
+    store_half(c, R(S0) + 0x8, R(V1));
+    load_half(c, V1, R(S0) + 0xc);
+    set_reg(c, V0, R(V0) & 0xfff);
+    store_half(c, R(S0) + 0xa, R(V0));
+    set_reg(c, V1, R(V1) & 0xfff);
+    store_half(c, R(S0) + 0xc, R(V1));
+    load_word(c, RA, R(SP) + 0x2c);
+    load_word(c, S0, R(SP) + 0x28);
+    set_reg(c, SP, R(SP) + 0x30);
+    guest_return(c);
+    return true;
+}
+
 /* Mode 3 moves each signed coordinate toward its target by a power-of-two
  * fraction. The shift at 0x148 independently controls the three angle steps. */
 bool nc_step_placement_record(CPUState *c) {
     const int body_cycles = 63 * NC_INSN_CYCLES + 26 * (NC_LOAD_CYCLES - NC_INSN_CYCLES);
     if (c->budget <= body_cycles + 3 * 12)
-        return false;
+        return exact_8002AFB4(c);
 
     const u32 record = R(4);
     R(29) -= 0x30;
@@ -851,11 +1037,36 @@ bool nc_finish_paired_point_placement(CPUState *c) {
     return true;
 }
 
+static bool exact_800470DC(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, V0, 0x80090000);
+    load_half(c, V0, R(V0) - 0xf40);
+    set_reg(c, V1, 0x80090000);
+    load_half(c, V1, R(V1) - 0xf44);
+    load_word(c, A2, R(A1) + 0x138);
+    set_reg(c, V0, 0u - R(V0));
+    store_half(c, R(A1) + 0x18, R(V1));
+    store_half(c, R(A1), R(V1));
+    store_half(c, R(A1) + 0x1c, R(V0));
+    store_half(c, R(A1) + 0x4, R(V0));
+    load_word(c, V1, R(A0) + 0x2dc);
+    set_reg(c, V0, 0x2d);
+    store_half(c, R(A1) + 0x10, R(V0));
+    store_half(c, R(A1) + 0x8, R(V0));
+    store_word(c, R(A1) + 0x160, R(A0));
+    set_reg(c, V1, R(V1) + R(A2));
+    store_half(c, R(A1) + 0x1a, R(V1));
+    MEM_W16(R(A1) + 0x2, (u16)R(V1));
+    guest_return(c);
+    return true;
+}
+
 /* Initialize the two coordinate triples in the actor-linked record. The actor
  * height is read after X and Z are stored, which matters for overlapping inputs. */
 bool nc_init_actor_coordinates(CPUState *c) {
     if (c->budget <= 27)
-        return false;
+        return exact_800470DC(c);
     const u32 actor = R(4), record = R(5);
     const u32 z = 0u - MEM_R16(0x8008f0c0);
     const u16 x = MEM_R16(0x8008f0bc);
@@ -1696,11 +1907,27 @@ bool nc_return_point_heading(CPUState *c) {
     return true;
 }
 
+static bool exact_800472D8(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    load_word(c, V0, R(A0) + 0x20);
+    guest_nop(c);
+    load_word(c, V1, R(V0) + 0x4);
+    load_word(c, V0, R(V0) + 0x48);
+    load_word(c, V1, R(V1) + 0x40);
+    guest_nop(c);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, R(V0) << 16);
+    R(V0) = (u32)((s32)R(V0) >> 16);
+    guest_return(c);
+    return true;
+}
+
 /* Actor facing combines two word-sized angles in 65536 units per turn.
  * The return delay slot sign-extends the wrapped sum. */
 bool nc_actor_heading(CPUState *c) {
     if (c->budget <= 18)
-        return false;
+        return exact_800472D8(c);
     const u32 pose = MEM_R32(R(4) + 0x20);
     const u32 linked = MEM_R32(pose + 4);
     const u32 heading = MEM_R32(pose + 0x48);
@@ -1710,11 +1937,35 @@ bool nc_actor_heading(CPUState *c) {
     return true;
 }
 
+static bool exact_8003531C(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, A0, (u32)((s32)R(A0) >> 3));
+    set_reg(c, A0, R(A0) & 0x1ffe);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(A0));
+    load_signed_half(c, V0, R(AT) + 0x1be4);
+    guest_return(c);
+    return true;
+}
+
+static bool exact_80035338(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, A0, (u32)((s32)R(A0) >> 3));
+    set_reg(c, A0, R(A0) & 0x1ffe);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(A0));
+    load_signed_half(c, V0, R(AT) + 0x3be4);
+    guest_return(c);
+    return true;
+}
+
 /* The low 16 angle bits represent a full turn. The game disc supplies
  * 4096 signed Q14 samples per table, indexed by the upper 12 angle bits. */
 static bool heading_sample(CPUState *c, u32 table) {
     if (c->budget <= 9)
-        return false;
+        return table == 0x80081BE4 ? exact_8003531C(c) : exact_80035338(c);
     const u32 offset = (R(4) >> 3) & 0x1ffe;
     R(4) = offset;
     R(1) = 0x80080000u + offset;
@@ -1869,12 +2120,74 @@ NcPointLevelAction nc_select_point_levels(CPUState *c, bool flagged) {
     return NC_POINT_LEVEL_SET;
 }
 
+static bool exact_8006C63C(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, A0, R(A0) & 0x2);
+    R(V0) = 0x960;
+    if (guest_branch(c, R(A0) == 0))
+        goto L_8006C698;
+    set_reg(c, V1, R(V0) - R(A1));
+    nc_mult(c, R(V1), R(V1));
+    guest_nop(c);
+    set_reg(c, V0, c->lo);
+    set_reg(c, A0, 0x1b4e0000);
+    set_reg(c, A0, R(A0) | 0x81b5);
+    nc_mult(c, R(V0), R(A0));
+    guest_nop(c);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 31));
+    set_reg(c, A2, c->hi);
+    set_reg(c, V1, (u32)((s32)R(A2) >> 8));
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V0, R(V1) << 1);
+    set_reg(c, V0, R(V0) + R(V1));
+    set_reg(c, V0, R(V0) << 12);
+    set_reg(c, V0, R(V0) - R(V1));
+    nc_mult(c, R(V0), R(A0));
+    guest_nop(c);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 31));
+    set_reg(c, A2, c->hi);
+    set_reg(c, V1, (u32)((s32)R(A2) >> 8));
+    R(V1) = R(V1) - R(V0);
+    guest_branch(c, true);
+    goto L_8006C6CC;
+L_8006C698:;
+    set_reg(c, V1, 0x1b4e0000);
+    set_reg(c, V1, R(V1) | 0x81b5);
+    set_reg(c, V0, R(A1) << 1);
+    set_reg(c, V0, R(V0) + R(A1));
+    set_reg(c, V0, R(V0) << 12);
+    set_reg(c, V0, R(V0) - R(A1));
+    nc_mult(c, R(V0), R(V1));
+    guest_nop(c);
+    set_reg(c, V0, (u32)((s32)R(V0) >> 31));
+    set_reg(c, A2, c->hi);
+    set_reg(c, V1, (u32)((s32)R(A2) >> 8));
+    set_reg(c, V1, R(V1) - R(V0));
+    set_reg(c, V0, 0x2fff);
+    set_reg(c, V1, R(V0) - R(V1));
+L_8006C6CC:;
+    R(V0) = (u32)((s32)R(V1) < 12288);
+    if (guest_branch(c, (s32)R(V1) >= 0))
+        goto L_8006C6DC;
+    set_reg(c, V1, 0);
+    set_reg(c, V0, (u32)((s32)R(V1) < 12288));
+L_8006C6DC:;
+    if (guest_branch(c, R(V0) != 0))
+        goto L_8006C6E8;
+    set_reg(c, V1, 0x2fff);
+L_8006C6E8:;
+    R(V0) = R(V1);
+    guest_return(c);
+    return true;
+}
+
 /* Both spatial callers scale their planar distance against 2400. Bit 1
  * squares the remaining distance first, with a separate truncated divide.
  * Keep each low-word product and the final reciprocal multiply's HI/LO. */
 bool nc_spatial_attenuation(CPUState *c) {
     if (c->budget <= 31)
-        return false;
+        return exact_8006C63C(c);
     const u32 maximum = 0x2fff, reciprocal = 0x1b4e81b5;
     const bool quadratic = (R(4) & 2) != 0;
     u32 distance = R(5);
@@ -2269,6 +2582,287 @@ bool nc_finish_heading_projection(CPUState *c) {
     return true;
 }
 
+static bool exact_80047684(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    if (guest_branch(c, R(A1) != 0))
+        goto L_80047690;
+    set_reg(c, A1, 0x1);
+L_80047690:;
+    if (guest_branch(c, R(A0) != 0))
+        goto L_8004769C;
+    set_reg(c, A0, 0x1);
+L_8004769C:;
+    if (guest_branch(c, (s32)R(A1) < 0))
+        goto L_800477F0;
+    R(V0) = (u32)((s32)R(A1) < (s32)R(A0));
+    if (guest_branch(c, (s32)R(A0) < 0))
+        goto L_80047748;
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(A1) << 10;
+        if (guest_branch(c, taken))
+            goto L_80047700;
+    }
+    set_reg(c, V0, R(A0) << 10);
+    nc_div(c, R(V0), R(A1));
+    guest_nop(c);
+    if (guest_branch(c, R(A1) != 0))
+        goto L_800476C8;
+    nc_break(c, 0x800476c4, 0x1c00);
+    guest_nop(c);
+L_800476C8:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A1) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_800476E0;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_800476E0;
+    nc_break(c, 0x800476dc, 0x1800);
+    guest_nop(c);
+L_800476E0:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V0, R(AT) + 0x5c4c);
+    guest_branch(c, true);
+    goto L_80047940;
+L_80047700:;
+    nc_div(c, R(V0), R(A0));
+    guest_nop(c);
+    if (guest_branch(c, R(A0) != 0))
+        goto L_80047710;
+    nc_break(c, 0x8004770c, 0x1c00);
+    guest_nop(c);
+L_80047710:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A0) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_80047728;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_80047728;
+    nc_break(c, 0x80047724, 0x1800);
+    guest_nop(c);
+L_80047728:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V1, R(AT) + 0x5c4c);
+    R(V0) = 0x400;
+    guest_branch(c, true);
+    goto L_8004793C;
+L_80047748:;
+    set_reg(c, A0, 0u - R(A0));
+    set_reg(c, V0, (u32)((s32)R(A1) < (s32)R(A0)));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_800477A4;
+    set_reg(c, V0, R(A0) << 10);
+    nc_div(c, R(V0), R(A1));
+    guest_nop(c);
+    if (guest_branch(c, R(A1) != 0))
+        goto L_8004776C;
+    nc_break(c, 0x80047768, 0x1c00);
+    guest_nop(c);
+L_8004776C:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A1) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_80047784;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_80047784;
+    nc_break(c, 0x80047780, 0x1800);
+    guest_nop(c);
+L_80047784:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V1, R(AT) + 0x5c4c);
+    R(V0) = 0x1000;
+    guest_branch(c, true);
+    goto L_8004793C;
+L_800477A4:;
+    set_reg(c, V0, R(A1) << 10);
+    nc_div(c, R(V0), R(A0));
+    guest_nop(c);
+    if (guest_branch(c, R(A0) != 0))
+        goto L_800477B8;
+    nc_break(c, 0x800477b4, 0x1c00);
+    guest_nop(c);
+L_800477B8:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A0) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_800477D0;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_800477D0;
+    nc_break(c, 0x800477cc, 0x1800);
+    guest_nop(c);
+L_800477D0:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V0, R(AT) + 0x5c4c);
+    R(V0) = R(V0) + 0xc00;
+    guest_branch(c, true);
+    goto L_80047940;
+L_800477F0:;
+    R(A1) = 0u - R(A1);
+    if (guest_branch(c, (s32)R(A0) <= 0))
+        goto L_8004789C;
+    set_reg(c, V0, (u32)((s32)R(A1) < (s32)R(A0)));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80047850;
+    set_reg(c, V0, R(A0) << 10);
+    nc_div(c, R(V0), R(A1));
+    guest_nop(c);
+    if (guest_branch(c, R(A1) != 0))
+        goto L_80047818;
+    nc_break(c, 0x80047814, 0x1c00);
+    guest_nop(c);
+L_80047818:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A1) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_80047830;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_80047830;
+    nc_break(c, 0x8004782c, 0x1800);
+    guest_nop(c);
+L_80047830:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V1, R(AT) + 0x5c4c);
+    R(V0) = 0x800;
+    guest_branch(c, true);
+    goto L_8004793C;
+L_80047850:;
+    set_reg(c, V0, R(A1) << 10);
+    nc_div(c, R(V0), R(A0));
+    guest_nop(c);
+    if (guest_branch(c, R(A0) != 0))
+        goto L_80047864;
+    nc_break(c, 0x80047860, 0x1c00);
+    guest_nop(c);
+L_80047864:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A0) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_8004787C;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_8004787C;
+    nc_break(c, 0x80047878, 0x1800);
+    guest_nop(c);
+L_8004787C:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V0, R(AT) + 0x5c4c);
+    R(V0) = R(V0) + 0x400;
+    guest_branch(c, true);
+    goto L_80047940;
+L_8004789C:;
+    set_reg(c, A0, 0u - R(A0));
+    set_reg(c, V0, (u32)((s32)R(A1) < (s32)R(A0)));
+    {
+        const bool taken = R(V0) != 0;
+        R(V0) = R(A0) << 10;
+        if (guest_branch(c, taken))
+            goto L_800478F4;
+    }
+    nc_div(c, R(V0), R(A1));
+    guest_nop(c);
+    if (guest_branch(c, R(A1) != 0))
+        goto L_800478BC;
+    nc_break(c, 0x800478b8, 0x1c00);
+    guest_nop(c);
+L_800478BC:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A1) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_800478D4;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_800478D4;
+    nc_break(c, 0x800478d0, 0x1800);
+    guest_nop(c);
+L_800478D4:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V0, R(AT) + 0x5c4c);
+    R(V0) = R(V0) + 0x800;
+    guest_branch(c, true);
+    goto L_80047940;
+L_800478F4:;
+    set_reg(c, V0, R(A1) << 10);
+    nc_div(c, R(V0), R(A0));
+    guest_nop(c);
+    if (guest_branch(c, R(A0) != 0))
+        goto L_80047908;
+    nc_break(c, 0x80047904, 0x1c00);
+    guest_nop(c);
+L_80047908:;
+    set_reg(c, AT, 0xffffffff);
+    {
+        const bool taken = R(A0) != R(AT);
+        R(AT) = 0x80000000;
+        if (guest_branch(c, taken))
+            goto L_80047920;
+    }
+    if (guest_branch(c, R(V0) != R(AT)))
+        goto L_80047920;
+    nc_break(c, 0x8004791c, 0x1800);
+    guest_nop(c);
+L_80047920:;
+    set_reg(c, A0, c->lo);
+    guest_nop(c);
+    set_reg(c, V0, R(A0) << 1);
+    set_reg(c, AT, 0x80080000);
+    set_reg(c, AT, R(AT) + R(V0));
+    load_signed_half(c, V1, R(AT) + 0x5c4c);
+    set_reg(c, V0, 0xc00);
+L_8004793C:;
+    set_reg(c, V0, R(V0) - R(V1));
+L_80047940:;
+    guest_return(c);
+    return true;
+}
+
 /* Convert an X/Z displacement to the game's 4096-unit turn. The table
  * supplies one octant; the sign and dominant axis determine its reflection. */
 bool nc_vector_heading(CPUState *c) {
@@ -2284,7 +2878,7 @@ bool nc_vector_heading(CPUState *c) {
     };
     s32 x = (s32)R(4), z = (s32)R(5);
     if (c->budget <= 29 || x == INT32_MIN || z == INT32_MIN)
-        return false;
+        return exact_80047684(c);
     int zero_axes = (x == 0) + (z == 0);
     u32 ax = x < 0 ? (u32)-x : (u32)x;
     u32 az = z < 0 ? (u32)-z : (u32)z;
@@ -2299,7 +2893,7 @@ bool nc_vector_heading(CPUState *c) {
     u32 minor = x_major ? az : ax, major = x_major ? ax : az;
     /* A wrapped signed numerator can index outside the normal angle table. */
     if (c->budget <= cycles || minor > INT32_MAX / 1024u)
-        return false;
+        return exact_80047684(c);
     u32 numerator = minor * 1024;
     u32 index = numerator / major;
     u32 angle = (u32)(s32)(s16)MEM_R16(0x80085C4Cu + index * 2);
@@ -6351,6 +6945,64 @@ bool nc_actor_distance_terms(CPUState *c) {
     return true;
 }
 
+static bool exact_800475E4(CPUState *c) {
+    if (c->budget <= 0)
+        return false;
+    set_reg(c, V0, (u32)((s32)R(A0) < 3));
+    R(SP) = R(SP) - 0x8;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_800475F8;
+    R(V0) = R(A0);
+    guest_branch(c, true);
+    goto L_80047678;
+L_800475F8:;
+    set_reg(c, V1, 0);
+    set_reg(c, A3, 0);
+    set_reg(c, V0, 0xb0000000);
+    set_reg(c, V0, R(A0) & R(V0));
+    R(A1) = 0;
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80047624;
+    set_reg(c, A2, 0xb0000000);
+L_80047614:;
+    set_reg(c, A0, R(A0) << 2);
+    set_reg(c, V0, R(A0) & R(A2));
+    R(A1) = R(A1) + 0x1;
+    if (guest_branch(c, R(V0) == 0))
+        goto L_80047614;
+L_80047624:;
+    set_reg(c, V0, 0x10);
+    set_reg(c, V0, R(V0) - R(A1));
+    R(A2) = 0;
+    if (guest_branch(c, (s32)R(V0) <= 0))
+        goto L_80047674;
+    set_reg(c, T0, R(V0));
+L_80047638:;
+    set_reg(c, A3, R(A3) << 1);
+    set_reg(c, V1, R(V1) << 2);
+    set_reg(c, V0, R(A0) >> 30);
+    set_reg(c, V1, R(V1) | R(V0));
+    set_reg(c, V0, R(A3) << 1);
+    set_reg(c, A1, R(V0) + 0x1);
+    set_reg(c, V0, (u32)(R(V1) < R(A1)));
+    R(A0) = R(A0) << 2;
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80047664;
+    set_reg(c, A3, R(A3) + 0x1);
+    set_reg(c, V1, R(V1) - R(A1));
+L_80047664:;
+    set_reg(c, A2, R(A2) + 0x1);
+    set_reg(c, V0, (u32)((s32)R(A2) < (s32)R(T0)));
+    if (guest_branch(c, R(V0) != 0))
+        goto L_80047638;
+L_80047674:;
+    set_reg(c, V0, R(A3));
+L_80047678:;
+    set_reg(c, SP, R(SP) + 0x8);
+    guest_return(c);
+    return true;
+}
+
 /* PSX2.EXE 800475E4. The digit-by-digit integer root consumes two input
  * bits per round. Compute into locals so an interrupt deadline can send the
  * entire call back to the instruction-timed path with the CPU untouched. */
@@ -6358,7 +7010,7 @@ bool nc_distance_root(CPUState *c) {
     u32 value = R(4);
     if ((s32)value < 3) {
         if (c->budget <= 8)
-            return false;
+            return exact_800475E4(c);
         R(2) = value;
         c->budget -= 8;
         return true;
@@ -6368,13 +7020,13 @@ bool nc_distance_root(CPUState *c) {
     while (!(value & 0xB0000000u)) {
         value <<= 2;
         if (!value)
-            return false; /* original normalization loop never exits for this input */
+            return exact_800475E4(c); /* the original normalization loop never exits */
         skipped++;
     }
     unsigned rounds = 16 - skipped;
     int cycles = 18 + (skipped ? 1 + 4 * (int)skipped : 0) + 13 * (int)rounds;
     if (c->budget <= cycles)
-        return false;
+        return exact_800475E4(c);
     u32 root = 0, remainder = 0, trial = 0;
     for (unsigned i = 0; i < rounds; i++) {
         root <<= 1;
@@ -6388,7 +7040,7 @@ bool nc_distance_root(CPUState *c) {
         }
     }
     if (c->budget <= cycles)
-        return false;
+        return exact_800475E4(c);
     R(2) = R(7) = root;
     R(3) = remainder;
     R(4) = value;
