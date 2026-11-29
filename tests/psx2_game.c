@@ -356,11 +356,40 @@ static u32 g4_run(const CPUState *c, u32 entry, u32 a0, u32 a1) {
     return v0;
 }
 
-/* libcd brought up (CdInit, which also resets the interrupt callbacks), so CD commands get
- * their interrupts instead of waiting out libcd's timeouts. */
-static void g4_cd_ready(const CPUState *c) {
+/* libcd brought up as the game's start-up leaves it: interrupts enabled (the random state has
+ * SR = 0, so no CD or VBlank interrupt is ever taken, sector reads never arrive and libcd's
+ * VSync-counted timeouts never expire), the interrupt callbacks reset (ResetCallback) and the
+ * drive initialized (CdInit). */
+static void g4_cd_ready(CPUState *c) {
     g4_loaded_globals();
+    c->cop0[12] |= 0x401u; /* SR: IEc and the hardware interrupt mask bit */
+    g4_run(c, 0x80074218u, 0, 0); /* ResetCallback */
     g4_run(c, 0x8007df14u, 0, 0); /* CdInit */
+}
+
+/* A file name the CD routines look up, clear of the heap (REGION + 0x8000, up to 0x30000
+ * bytes) and the menus. */
+enum { G4_NAME = REGION + 0x3c000u };
+
+/* The Psy-Q RCpolyGT3A/RCpolyGT4A subdivision renderers (0x8007AE8C, 0x8007B32C and the
+ * entries after their early returns): a render context a1 whose depth limit (+0) is 1 to 3,
+ * so the recursion ends (a2, the current depth, starts at 0; a zero or negative limit never
+ * ends), with an ordering table entry at +0x14; a work stack a3 (0x58- or 0x8C-byte frames,
+ * one per level) whose vertex pointers (+0x48.. or +0x78..) point at vertex records in the
+ * region, as do t0..t3 for the entries that start after the clip tests; primitives at a0. */
+static void g4_rcpoly(CPUState *c, bool quad) {
+    const u32 rc = pointer(), work = REGION + 0x37000u;
+    MEM_W32(rc, 1 + next() % 3);
+    MEM_W32(rc + 0x14, pointer());
+    for (unsigned v = 0; v < (quad ? 4u : 3u); v++) {
+        const u32 vertex = pointer();
+        MEM_W32(work + (quad ? 0x78 : 0x48) + 4 * v, vertex);
+        c->r[8 + v] = vertex; /* t0..t3 */
+    }
+    c->r[4] = REGION + 0x3a000u;
+    c->r[5] = rc;
+    c->r[6] = 0;
+    c->r[7] = work;
 }
 
 /* The game's heap (0x8006EF9C, as 0x8001F5E0's case sets it up) of `size` bytes. */
@@ -959,15 +988,15 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     case 0x8006BA44u: /* load the 70-byte \SYSTEM.CNF;1 (or a missing file) into a1 */
         g4_cd_ready(c);
-        g4_string(G4_AREA, next() % 4 ? "\\SYSTEM.CNF;1" : "\\MISSING.BIN;1");
-        c->r[4] = G4_AREA;
+        g4_string(G4_NAME, next() % 4 ? "\\SYSTEM.CNF;1" : "\\MISSING.BIN;1");
+        c->r[4] = G4_NAME;
         c->r[5] = REGION + 0x8000;
         break;
     case 0x8006BB28u: /* start reading SYSTEM.CNF (prefix "\" at gp+0x218) at byte a2 */
         g4_cd_ready(c);
         MEM_W16(c->r[28] + 0x218, '\\');
-        g4_string(G4_AREA, next() % 4 ? "SYSTEM.CNF" : "MISSING.BIN");
-        c->r[4] = G4_AREA;
+        g4_string(G4_NAME, next() % 4 ? "SYSTEM.CNF" : "MISSING.BIN");
+        c->r[4] = G4_NAME;
         c->r[5] = REGION + 0x8000;
         c->r[6] = next() % 0x40;
         c->r[7] = pointer();
@@ -977,8 +1006,8 @@ static void prepare(u32 entry, CPUState *c) {
         g4_cd_ready(c);
         g4_heap(c, 0x30000);
         MEM_W16(c->r[28] + 0x218, '\\');
-        g4_string(G4_AREA, "SYSTEM.CNF");
-        c->r[4] = G4_AREA;
+        g4_string(G4_NAME, "SYSTEM.CNF");
+        c->r[4] = G4_NAME;
         break;
     case 0x8006BB18u: /* CdReadCallback target: two instructions on gp, nothing to shape */
         break;
@@ -1093,6 +1122,33 @@ static void prepare(u32 entry, CPUState *c) {
             MEM_W32(c->r[28] + 0x228, g4_allocate(c, 0x100));
         }
         break;
+    case 0x8006E240u: /* restart the level: its first call, 0x800727C0, installs a VSync
+                       * callback through BIOS A0:00 (not in the HLE BIOS) unless the settings
+                       * disable it (0x40000000), so they do; then a fresh boot's state */
+        g4_level(c);
+        MEM_W32(MEM_R32(c->r[28] + 0x244), next() | 0x40000000u);
+        break;
+    case 0x80071114u: /* G1's memory card screens: 0x80070A3C waits (0x8007096C) until one of */
+    case 0x80071808u: /* the card events at gp+0x3A8.. fires; a0 points at the save record */
+        g4_card_events(c);
+        g4_settings(c);
+        {
+            const u32 record = pointer();
+            c->r[4] = pointer();
+            MEM_W32(c->r[4], record);
+            MEM_W32(record + 0x70, pointer());
+        }
+        break;
+    case 0x8007AE8Cu: /* RCpolyGT3A and its entries after the clip tests */
+    case 0x8007AED4u:
+    case 0x8007AFBCu:
+        g4_rcpoly(c, false);
+        break;
+    case 0x8007B32Cu: /* RCpolyGT4A and its entries after the clip tests */
+    case 0x8007B384u:
+    case 0x8007B494u:
+        g4_rcpoly(c, true);
+        break;
     default:
         break;
     }
@@ -1114,6 +1170,11 @@ static bool drives_hardware(u32 entry) {
                (entry >= 0x80070BECu && entry < 0x80071114u) ||
                (entry >= 0x800724F0u && entry < 0x80072818u + 4) ||
                entry == 0x80062874u || /* G2: display and VRAM init */
+               /* G4: leaving pause waits on DrawSync and VSync; the music fade calls CdPlay and
+                * the SPU volume; the level restart turns the display on and resets the sound:
+                * the CPU-only comparison would start the interpreted run on the hardware state
+                * the native run left behind. */
+               entry == 0x8006EBC4u || entry == 0x8006ECF8u || entry == 0x8006E240u ||
                entry == 0x80071114u || entry == 0x80071808u; /* G1: memory card screens */
     }
 }
@@ -1178,6 +1239,8 @@ static const char *shadow_only(u32 entry) {
         return "a frame loop that runs until its fade state ends";
     case 0x8006E38Cu:
         return "the level's main loop never returns";
+    case 0x8006B078u:
+        return "loads a whole level's files from the CD into the game's heap (hundreds of KB)";
     default:
         return NULL;
     }
