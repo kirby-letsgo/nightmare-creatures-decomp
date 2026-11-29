@@ -1262,7 +1262,9 @@ static bool isolated_check(const Routine *r) {
     pid_t child = fork();
     if (child == 0) {
         alarm(600); /* a routine that hangs where the interpreter finished fails as SIGALRM */
-        _exit(check(r));
+        const int result = check(r);
+        fflush(stdout); /* _exit skips stdio, and ctest's pipe is fully buffered */
+        _exit(result);
     }
     int status = 0;
     if (child < 0 || waitpid(child, &status, 0) < 0)
@@ -1299,6 +1301,8 @@ int main(int argc, char **argv) {
     ExecInfo exe;
     if (!disc_open(argv[1]) || !exe_load("cdrom:\\PSX2.EXE;1", &exe))
         return 1;
+    /* Random state reads unmapped I/O constantly; logging each read filled gigabytes. */
+    nc_log_muted = true;
     memcpy(globals, nc_ram + (GLOBALS & (RAM_SIZE - 1)), sizeof globals);
     memcpy(image, nc_ram, sizeof image);
     memcpy(scratch_image, nc_scratch, sizeof scratch_image);

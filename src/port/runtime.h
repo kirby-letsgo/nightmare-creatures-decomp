@@ -28,6 +28,7 @@ extern CPUState nc_cpu;
 /* Logging (stderr + nightmare.log); NC_FATAL never returns. */
 void nc_log_init(const char *path);
 void nc_log(const char *fmt, ...);
+extern bool nc_log_muted; /* drop nc_log lines (tests on random state); fatal errors still print */
 _Noreturn void nc_fatal(const char *fmt, ...);
 #define NC_LOG(...) nc_log(__VA_ARGS__)
 #define NC_FATAL(...) nc_fatal(__VA_ARGS__)

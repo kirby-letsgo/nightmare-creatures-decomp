@@ -430,7 +430,8 @@ add_executable(test_psx2_game tests/psx2_game.c tests/psx2_game_tables.c)
 target_link_libraries(test_psx2_game PRIVATE nc_decomp)
 add_test(NAME psx2_game_rules COMMAND test_psx2_game)
 add_test(NAME psx2_game_disc COMMAND test_psx2_game "${CMAKE_SOURCE_DIR}/roms/Nightmare Creatures.chd")
-set_tests_properties(psx2_game_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc")
+# Hours long and forks per input: verify runs it alone, after the parallel tests.
+set_tests_properties(psx2_game_disc PROPERTIES SKIP_RETURN_CODE 77 LABELS "disc;serial" TIMEOUT 0)
 # PSX2.EXE library code (src/decomp/psx2_<library>.c).
 add_executable(test_psx2_gpu tests/psx2_gpu.c src/decomp/psx2_gpu.c src/port/no_gen.c)
 target_link_libraries(test_psx2_gpu PRIVATE nc_runtime)

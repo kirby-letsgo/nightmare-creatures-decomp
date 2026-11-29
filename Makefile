@@ -69,8 +69,10 @@ verify: lint
 	$(PYTHON) tools/psx2_game_index.py --check
 	$(PYTHON) tools/decomp_state.py
 	$(MAKE) build build-native
-	ctest --test-dir build/cmake -j8 --output-on-failure
-	ctest --test-dir build/cmake-native -j8 --output-on-failure
+	ctest --test-dir build/cmake -j8 --output-on-failure -LE serial
+	ctest --test-dir build/cmake-native -j8 --output-on-failure -LE serial
+	ctest --test-dir build/cmake --output-on-failure -L serial
+	ctest --test-dir build/cmake-native --output-on-failure -L serial
 	$(PYTHON) tools/test_shadow.py --build build/cmake-native
 
 # Shadow mode: run every replay on the release build with each call to a handwritten routine
