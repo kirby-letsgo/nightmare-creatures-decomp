@@ -10,6 +10,8 @@
 #include "port/runtime.h"
 #include "port/shadow.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* --- patches and hooks -------------------------------------------------------------------- */
@@ -303,8 +305,52 @@ static bool call_native(CPUState *c, u32 target) {
 
 enum RunMode { RUN_CALL, RUN_CONTINUE_CALL, RUN_RESUME_EXE };
 
+/* NC_LOG_INTERP=1: count where the interpreter is entered (each top-level run), by module and
+ * address, and print the counts at exit. Release builds should end up with none. */
+enum { ENTRY_SLOTS = 4096 };
+static struct {
+    u32 addr;
+    int module;
+    unsigned count;
+} entries[ENTRY_SLOTS];
+
+static void print_entries(void) {
+    unsigned used = 0, total = 0;
+    for (unsigned i = 0; i < ENTRY_SLOTS; i++) {
+        if (entries[i].count) {
+            fprintf(stderr, "interpreted: module %d %08X x%u\n", entries[i].module, entries[i].addr,
+                    entries[i].count);
+            used++;
+            total += entries[i].count;
+        }
+    }
+    fprintf(stderr, "interpreted: %u addresses, %u entries\n", used, total);
+}
+
+static void count_entry(u32 addr) {
+    static int enabled = -1;
+    if (enabled < 0) {
+        enabled = getenv("NC_LOG_INTERP") != NULL;
+        if (enabled)
+            atexit(print_entries);
+    }
+    if (!enabled || nc_shadow_reference)
+        return;
+    const int module = (int)nc_active_module();
+    for (unsigned i = (addr >> 2) % ENTRY_SLOTS, n = 0; n < ENTRY_SLOTS;
+         i = (i + 1) % ENTRY_SLOTS, n++) {
+        if (!entries[i].count || (entries[i].addr == addr && entries[i].module == module)) {
+            entries[i].addr = addr;
+            entries[i].module = module;
+            entries[i].count++;
+            return;
+        }
+    }
+}
+
 static void run(CPUState *c, u32 addr, u32 ret, u32 sp, enum RunMode mode) {
     u32 pc = addr;
+    count_entry(addr);
 
     for (;;) {
         if (marked_module != (int)nc_active_module()) {
