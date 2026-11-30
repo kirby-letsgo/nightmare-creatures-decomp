@@ -191,20 +191,24 @@ u16 replay_input(void) {
     return buttons;
 }
 
-/* FNV-1a over main RAM, the scratchpad and the exact clock: two builds whose routines differ
- * only in where they poll must agree on it at every level update. */
+static u64 hash_bytes(u64 h, const u8 *bytes, size_t size) {
+    for (size_t i = 0; i < size; i++)
+        h = (h ^ bytes[i]) * 0x100000001b3ull;
+    return h;
+}
+
+/* FNV-1a over main RAM, the live part of the scratchpad and the exact clock: two builds whose
+ * routines differ only in where they poll must agree on it at every level update. The game's
+ * stack is in the scratchpad; what lies below sp is dead, and a readable routine that keeps its
+ * locals in C variables leaves different leftovers there. */
 static u64 state_hash(void) {
-    u64 h = 0xcbf29ce484222325ull;
-    const u64 *words[] = {(const u64 *)nc_ram, (const u64 *)nc_scratch};
-    const size_t counts[] = {RAM_SIZE / 8, SCRATCH_SIZE / 8};
-    for (int r = 0; r < 2; r++) {
-        for (size_t i = 0; i < counts[r]; i++) {
-            u64 w;
-            memcpy(&w, &words[r][i], sizeof w);
-            h = (h ^ w) * 0x100000001b3ull;
-        }
-    }
-    return (h ^ nc_now(&nc_cpu)) * 0x100000001b3ull;
+    u64 h = hash_bytes(0xcbf29ce484222325ull, nc_ram, RAM_SIZE);
+    u32 live = nc_cpu.r[29] - SCRATCH_BASE;
+    if (live > SCRATCH_SIZE)
+        live = 0;
+    h = hash_bytes(h, nc_scratch + live, SCRATCH_SIZE - live);
+    u64 now = nc_now(&nc_cpu);
+    return hash_bytes(h, (const u8 *)&now, sizeof now);
 }
 
 void replay_level_frame(void) {
