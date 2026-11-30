@@ -2,9 +2,10 @@ name: Build
 
 # Builds release packages for macOS, Windows, Linux and Android. CI has no disc image, so no
 # recompiled code is involved: the packages contain only this project's code (the handwritten
-# routines in src/decomp, with everything else interpreted) and need the player's own Nightmare
-# Creatures (USA) disc image to run. Disc equivalence tests and replays run locally through
-# `make verify`. Pushes to main also refresh the rolling "latest" pre-release.
+# routines in src/decomp, with no interpreter) and need the player's own Nightmare Creatures
+# (USA) disc image to run. The tests job builds with the interpreter and runs the disc-free
+# comparisons; disc equivalence tests and replays run locally through `make verify`. Pushes to
+# main also refresh the rolling "latest" pre-release.
 
 on:
   push:
@@ -42,6 +43,33 @@ jobs:
       - name: Progress
         run: |
           python tools/decomp_state.py --source inventory >> "$GITHUB_STEP_SUMMARY"
+
+  tests:
+    name: Tests (with the interpreter)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Linux dependencies (SDL3 build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON -DNC_VENDOR_SDL=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
 
   build:
     strategy:
@@ -86,7 +114,7 @@ jobs:
           if [ "${{ matrix.name }}" = macos ]; then extra+=(-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0); fi
           if [ "${{ matrix.name }}" = linux ]; then extra+=(-G Ninja); fi
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON \
-            -DNC_VENDOR_SDL=ON -DNC_VERSION="$NC_VERSION" "${extra[@]}"
+            -DNC_NO_INTERPRETER=ON -DNC_VENDOR_SDL=ON -DNC_VERSION="$NC_VERSION" "${extra[@]}"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -149,7 +177,7 @@ jobs:
 
   release:
     name: Rolling release
-    needs: [checks, build, android]
+    needs: [checks, tests, build, android]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

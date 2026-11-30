@@ -9,9 +9,9 @@ game, see the [README](README.md).
 - **Never commit game data or anything derived from it**: no disc images, extracted files,
   `gen/` (recompiled code) or RAM dumps. `.gitignore` covers `roms/`, `build/` and `gen/`.
   Addresses, sizes and symbol names (`config/`) are fine.
-- Release builds never link recompiled code (`NC_INTERPRETER_ONLY`), so the published binaries
-  contain only this project's code: the handwritten routines in `src/decomp`, with everything
-  else interpreted from the player's disc.
+- Release builds never link recompiled code (`NC_INTERPRETER_ONLY`) and leave the interpreter
+  out (`NC_NO_INTERPRETER`), so the published binaries contain only this project's code: the
+  handwritten routines in `src/decomp`, run against the player's disc.
 - Run `make verify` before pushing. It lints, runs the disc equivalence tests and replays
   against both the recompiled and the release build, and checks the committed inventory. CI has
   no disc, so this is the only place those run.
@@ -53,7 +53,8 @@ again before `make build`.
 | Command | Output | Game code |
 |---|---|---|
 | `make build` | `build/cmake/nightmare` | Recompiled C from `gen/` (fast; the development build) |
-| `make build-native` | `build/cmake-native/nightmare` | Handwritten routines native, the rest interpreted (what releases ship) |
+| `make build-release` | `build/cmake-release/nightmare` | Handwritten routines only, no interpreter (what releases ship) |
+| `make build-native` | `build/cmake-native/nightmare` | Handwritten routines, with the interpreter for tests and shadow mode |
 | `make build-interp` | `build/cmake-interp/nightmare` | Everything interpreted, handwritten routines unused (reference) |
 | `make build-watch` | `build/cmake-watch/nightmare` | Recompiled, plus memory watchpoints and function coverage (slower) |
 
@@ -434,17 +435,18 @@ Then `make recomp && make build` (the interpreter build picks both up automatica
 ## Continuous integration and releases
 
 `.github/workflows/build.yml` lints, validates `config/splices`, and publishes the progress table
-(from the committed `config/inventory`) as the job summary. It builds the release executable on
-macOS (universal), Windows (MSVC, static runtime) and Linux
-(Ubuntu 22.04) with a statically linked SDL3, runs the tests that need no disc (`ctest`), and
-packages a `.dmg`, an `.exe` and an AppImage
+(from the committed `config/inventory`) as the job summary. A tests job builds with the interpreter on Linux and runs the tests that need no disc
+(`ctest`). The release executable, without the interpreter, is built on macOS (universal),
+Windows (MSVC, static runtime) and Linux (Ubuntu 22.04) with a statically linked SDL3, and
+packaged as a `.dmg`, an `.exe` and an AppImage
 (`packaging/`). The Android job builds an arm64 APK with the SDK and NDK (see below). Every push to `main`
 refreshes the `latest` pre-release when all platform jobs succeed.
 
 To reproduce a release build locally:
 
 ```sh
-cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON -DNC_VENDOR_SDL=ON
+cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON \
+    -DNC_NO_INTERPRETER=ON -DNC_VENDOR_SDL=ON
 cmake --build build/cmake-release
 sh packaging/package_macos.sh build/cmake-release dev build/NightmareCreatures-macos.dmg
 ```
@@ -461,7 +463,7 @@ bash packaging/package_android.sh
 adb install -r build/android/NightmareCreatures-android-arm64.apk
 ```
 
-The packager compiles the interpreter, the pinned SDL native library and its matching Java
+The packager compiles the handwritten routines (without the interpreter), the pinned SDL native library and its matching Java
 activity, then signs and verifies the APK. Development builds use package
 `org.nightmarecreatures.port.test` and keep a local development signing key in `build/android/`.
 For a production build, set `NC_ANDROID_KEYSTORE`, `NC_ANDROID_STORE_PASSWORD` and
@@ -476,8 +478,6 @@ Configure a stable release key for updates that preserve installed saves across 
 
 ## Roadmap
 
-- Replace every original routine with handwritten C (see "Decompiling a routine"), then drop
-  the interpreter from release builds.
 - Readable names and structure for the core systems (player, camera, adrenaline).
 - A GPU-based renderer, so upscaling above 3× runs at full speed.
 - Code signing and notarization for the release builds.

@@ -19,6 +19,7 @@ trap 'rm -rf "$stage"' EXIT
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_shared \
     -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DNC_VENDOR_SDL=ON -DNC_INTERPRETER_ONLY=ON \
+    -DNC_NO_INTERPRETER=ON \
     -DNC_VERSION="$version"
 "$cmake" --build "$native" --target nightmare --parallel
 

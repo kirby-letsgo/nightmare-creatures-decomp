@@ -69,6 +69,15 @@ if(NC_WATCHPOINTS)
     add_compile_definitions(NC_WATCHPOINTS=1)
 endif()
 
+# Release packages leave the MIPS interpreter out: every routine runs as handwritten C, and
+# reaching one without it is a fatal error. Tests and shadow mode need the interpreter.
+option(NC_NO_INTERPRETER "Leave the MIPS interpreter out (release packages)" OFF)
+if(NC_NO_INTERPRETER)
+    set(NC_INTERP_SOURCE src/port/no_interp.c)
+else()
+    set(NC_INTERP_SOURCE src/port/interp.c)
+endif()
+
 # Native runtime: everything except the recompiled game code.
 add_library(nc_runtime STATIC
     src/port/bios.c
@@ -79,7 +88,7 @@ add_library(nc_runtime STATIC
     src/port/exe.c
     src/port/gte.c
     src/port/input.c
-    src/port/interp.c
+    ${NC_INTERP_SOURCE}
     src/port/hw/cdrom.c
     src/port/hw/dma.c
     src/port/hw/gpu.c
@@ -137,11 +146,25 @@ add_custom_command(
 )
 target_sources(nc_runtime PRIVATE ${NC_PATCH_TABLE})
 
+# Handwritten C for original routines (src/decomp), verified against the interpreter by tests/.
+# It contains no code derived from the game, so every build links it.
+file(GLOB NC_DECOMP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/decomp/*.c
+    ${CMAKE_SOURCE_DIR}/src/decomp/twins/*.c)
+add_library(nc_decomp STATIC ${NC_DECOMP_SOURCES})
+target_link_libraries(nc_decomp PUBLIC nc_runtime)
+# The native function tables: the `entry` rows of config/splices.
+file(GLOB NC_SPLICES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/splices/*.txt)
+set(NC_REGISTRY ${CMAKE_CURRENT_BINARY_DIR}/native_registry.c)
+add_custom_command(OUTPUT ${NC_REGISTRY}
+    COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_registry.py ${NC_REGISTRY}
+    DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen_registry.py ${NC_SPLICES}
+    COMMENT "Generating native function tables from config/splices")
+
 if(ANDROID)
-    add_library(nightmare SHARED src/port/main.c src/port/android_pad.c src/port/no_gen.c)
+    add_library(nightmare SHARED src/port/main.c src/port/android_pad.c ${NC_REGISTRY})
     set_target_properties(nightmare PROPERTIES OUTPUT_NAME main)
-    target_compile_definitions(nightmare PRIVATE NC_VERSION="${NC_VERSION}")
-    target_link_libraries(nightmare PRIVATE nc_runtime)
+    target_compile_definitions(nightmare PRIVATE NC_VERSION="${NC_VERSION}" NC_NATIVE_RESUME)
+    target_link_libraries(nightmare PRIVATE nc_decomp nc_runtime)
     # Compile the Android activity against the Java glue from the same SDL checkout.
     file(WRITE "${CMAKE_BINARY_DIR}/sdl-java-dir.txt"
         "${sdl3_SOURCE_DIR}/android-project/app/src/main/java")
@@ -149,8 +172,8 @@ if(ANDROID)
 endif()
 
 # Recompiled code is generated from the user's disc by `make recomp` into gen/. Without it (and
-# always with NC_INTERPRETER_ONLY, as in release builds) the game code is interpreted from the
-# disc at runtime, so the executable contains no code derived from the game.
+# always with NC_INTERPRETER_ONLY, as in release builds) the handwritten routines run the game,
+# so the executable contains no code derived from the game.
 # Recompiled code is machine-written, so warnings are silenced and optimisation is kept on even
 # in Debug builds to keep compile and run times reasonable.
 option(NC_INTERPRETER_ONLY "Do not link recompiled code from gen/ (release builds)" OFF)
@@ -165,12 +188,9 @@ if(WIN32)
     target_sources(nightmare PRIVATE packaging/windows/icon.rc)    # app icon
 endif()
 target_link_libraries(nightmare PRIVATE nc_runtime)
-# Handwritten C for original routines (src/decomp), verified against the interpreter by tests/.
-# It contains no code derived from the game, so every build links it.
-file(GLOB NC_DECOMP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/decomp/*.c
-    ${CMAKE_SOURCE_DIR}/src/decomp/twins/*.c)
-add_library(nc_decomp STATIC ${NC_DECOMP_SOURCES})
-target_link_libraries(nc_decomp PUBLIC nc_runtime)
+if(NC_NO_INTERPRETER AND (NOT NC_NATIVE_DECOMP OR (NC_GEN_SOURCES AND NOT NC_INTERPRETER_ONLY)))
+    message(FATAL_ERROR "NC_NO_INTERPRETER needs NC_NATIVE_DECOMP and NC_INTERPRETER_ONLY")
+endif()
 if(NC_GEN_SOURCES AND NOT NC_INTERPRETER_ONLY)
     add_library(nc_gen STATIC ${NC_GEN_SOURCES})
     target_link_libraries(nc_gen PRIVATE nc_decomp)
@@ -184,17 +204,11 @@ if(NC_GEN_SOURCES AND NOT NC_INTERPRETER_ONLY)
     target_compile_definitions(nightmare PRIVATE NC_NATIVE_RESUME) # src/decomp/resume.c
 elseif(NC_NATIVE_DECOMP)
     # Without recompiled code, handwritten routines replace the original ones they cover
-    # (the `entry` rows in config/splices) and everything else is interpreted.
-    file(GLOB NC_SPLICES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/splices/*.txt)
-    set(NC_REGISTRY ${CMAKE_CURRENT_BINARY_DIR}/native_registry.c)
-    add_custom_command(OUTPUT ${NC_REGISTRY}
-        COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_registry.py ${NC_REGISTRY}
-        DEPENDS ${CMAKE_SOURCE_DIR}/tools/gen_registry.py ${NC_SPLICES}
-        COMMENT "Generating native function tables from config/splices")
+    # (the `entry` rows in config/splices); with the interpreter, anything else is interpreted.
     target_sources(nightmare PRIVATE ${NC_REGISTRY})
     target_link_libraries(nightmare PRIVATE nc_decomp)
     target_compile_definitions(nightmare PRIVATE NC_NATIVE_RESUME) # src/decomp/resume.c
-    message(STATUS "Building without recompiled code: handwritten routines, the rest interpreted")
+    message(STATUS "Building without recompiled code: handwritten routines")
 else()
     target_sources(nightmare PRIVATE src/port/no_gen.c)
     message(STATUS "Building without recompiled code: game code is interpreted")
@@ -209,6 +223,9 @@ endif()
 # Smoke test for CI (no disc available there): the executable starts and reports its version.
 enable_testing()
 add_test(NAME version COMMAND nightmare --version)
+if(NC_NO_INTERPRETER)
+    return() # every other test compares against the interpreter
+endif()
 
 add_test(NAME first_level COMMAND Python3::Interpreter
     ${CMAKE_SOURCE_DIR}/tools/test_first_level.py $<TARGET_FILE:nightmare>)

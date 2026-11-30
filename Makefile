@@ -1,7 +1,7 @@
 PYTHON := .venv/bin/python
 CLANG_FORMAT := .venv/bin/clang-format
 
-.PHONY: setup extract sigs configs split recomp state build build-native build-watch build-interp lint format verify shadow clean
+.PHONY: setup extract sigs configs split recomp state build build-native build-release build-watch build-interp lint format verify shadow clean
 
 setup:
 	python3 -m venv .venv
@@ -32,11 +32,17 @@ build:
 	cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo
 	cmake --build build/cmake
 
-# Release build: no recompiled code. Handwritten routines (config/splices `entry` rows) run
-# natively and everything else is interpreted from the disc.
+# Native build: no recompiled code. Handwritten routines (config/splices `entry` rows) run
+# natively; the interpreter stays in for tests and shadow mode but the game no longer needs it.
 build-native:
 	cmake -S . -B build/cmake-native -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON
 	cmake --build build/cmake-native
+
+# Release build, as packaged: the native build without the interpreter.
+build-release:
+	cmake -S . -B build/cmake-release -DCMAKE_BUILD_TYPE=Release -DNC_INTERPRETER_ONLY=ON \
+		-DNC_NO_INTERPRETER=ON
+	cmake --build build/cmake-release
 
 # Reference build: everything interpreted from the disc, handwritten routines unused.
 build-interp:
