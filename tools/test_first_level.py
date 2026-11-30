@@ -21,7 +21,7 @@ def checkpoints(scenario):
     return rows
 
 
-def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False):
+def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False, hashes=False):
     with TemporaryDirectory(prefix="nc-first-level-") as tmp:
         work = Path(tmp)
         (work / "settings.ini").write_text(
@@ -42,6 +42,8 @@ def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False):
         cmd = [binary, "--disc", disc]
         if trace_damage:
             env["NC_TRACE_DAMAGE"] = "1"
+        if hashes:
+            env["NC_REPLAY_HASH"] = "1"
         if scenario == "first_combat":
             cmd.extend(["--play-input", FIXTURES / "first_combat.movie"])
         else:
@@ -60,9 +62,12 @@ def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False):
         if result.returncode:
             detail = result.stderr.decode(errors="replace") or "\n".join(lines)
             raise ValueError(f"{binary} exited with {result.returncode}\n{detail[-2000:]}")
-        rows = {}
+        rows, state = {}, {}
         for line in lines:
-            if line.startswith("replay "):
+            if line.startswith("replay-hash "):
+                frame, value = line.split()[1:]
+                state[int(frame)] = value
+            elif line.startswith("replay "):
                 frame, *values = map(int, line.split()[1:])
                 if frame != len(rows) + 1 or len(values) != len(FIELDS):
                     raise ValueError(f"{binary}: malformed or out-of-sequence record: {line}")
@@ -75,7 +80,18 @@ def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False):
             and any(line.startswith("damage-hit ") for line in damage)
         ):
             raise ValueError(f"{binary}: missing selector or hit records from combat replay")
-        return rows, damage
+        if hashes and len(state) != end:
+            raise ValueError(f"{binary}: {len(state)} state hashes for {end} level frames")
+        return rows, damage, state
+
+
+def compare_state(expected, actual, binary):
+    for frame, want in expected.items():
+        if actual[frame] != want:
+            raise ValueError(
+                f"{binary}: machine state differs from level frame {frame} "
+                f"(RAM, scratchpad or clock; hash {actual[frame]}, expected {want})"
+            )
 
 
 def compare(expected, actual, binary):
@@ -116,20 +132,30 @@ def main():
         initial = expected[1][FIELDS.index("adrenaline")]
         for values in expected.values():
             values[FIELDS.index("adrenaline")] = initial
-    settings = (disc, max(expected), args.scenario, not args.no_adrenaline, args.trace_damage)
-    first, hits = replay(args.binary.resolve(), *settings)
+    # With --compare, both builds also report a hash of RAM, the scratchpad and the clock per
+    # level frame: readable routines may poll elsewhere but must leave the same state.
+    settings = (
+        disc,
+        max(expected),
+        args.scenario,
+        not args.no_adrenaline,
+        args.trace_damage,
+        args.compare is not None,
+    )
+    first, hits, first_state = replay(args.binary.resolve(), *settings)
     compare(expected, first, args.binary)
     if args.trace_damage:
         print("\n".join(hits))
     print(f"{args.binary}: {len(expected)} {args.scenario} checkpoints passed", flush=True)
     if args.compare:
-        second, other_hits = replay(args.compare.resolve(), *settings)
+        second, other_hits, second_state = replay(args.compare.resolve(), *settings)
         compare(first, second, args.compare)
+        compare_state(first_state, second_state, args.compare)
         if args.trace_damage:
             for index, (want, got) in enumerate(zip_longest(hits, other_hits), 1):
                 if want != got:
                     raise ValueError(f"Damage event {index} differs:\n{want}\n{got}")
-        print(f"Both builds agree on all {len(first)} level frames")
+        print(f"Both builds agree on all {len(first)} level frames, machine state included")
     return 0
 
 

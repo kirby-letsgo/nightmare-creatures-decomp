@@ -45,5 +45,7 @@ const NcFuncEntry *nc_dispatch_table(int mod, unsigned *len);
 extern u64 nc_cycles;
 extern unsigned nc_frame_count; /* VBlanks since boot */
 extern void (*nc_frame_hook)(void);
+/* The exact cycle count, including the cycles charged since the last poll. */
+u64 nc_now(const CPUState *c);
 
 #endif

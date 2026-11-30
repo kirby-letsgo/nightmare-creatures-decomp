@@ -20,7 +20,7 @@ typedef struct InputScript {
 static InputScript boot, level;
 static unsigned level_frame;
 static unsigned hits_dealt, hits_taken;
-static bool trace_damage;
+static bool trace_damage, hash_state;
 
 void nc_hook_replay_damage_select(CPUState *c) {
     if (trace_damage && level_frame)
@@ -134,6 +134,7 @@ u16 replay_pad(u16 buttons) {
 
 bool replay_init(const char *record, const char *play) {
     trace_damage = getenv("NC_TRACE_DAMAGE") != NULL;
+    hash_state = getenv("NC_REPLAY_HASH") != NULL;
     if (record && play) {
         NC_LOG("Choose either --record-input or --play-input");
         return false;
@@ -190,6 +191,22 @@ u16 replay_input(void) {
     return buttons;
 }
 
+/* FNV-1a over main RAM, the scratchpad and the exact clock: two builds whose routines differ
+ * only in where they poll must agree on it at every level update. */
+static u64 state_hash(void) {
+    u64 h = 0xcbf29ce484222325ull;
+    const u64 *words[] = {(const u64 *)nc_ram, (const u64 *)nc_scratch};
+    const size_t counts[] = {RAM_SIZE / 8, SCRATCH_SIZE / 8};
+    for (int r = 0; r < 2; r++) {
+        for (size_t i = 0; i < counts[r]; i++) {
+            u64 w;
+            memcpy(&w, &words[r][i], sizeof w);
+            h = (h ^ w) * 0x100000001b3ull;
+        }
+    }
+    return (h ^ nc_now(&nc_cpu)) * 0x100000001b3ull;
+}
+
 void replay_level_frame(void) {
     if (!replay_level_enabled()) {
         return;
@@ -199,6 +216,8 @@ void replay_level_frame(void) {
     NC_LOG("replay %u %u %d %d %d %d %u %u", level_frame, (unsigned)MEM_R16(ADDR_PLAYER_HEADING),
            (s32)MEM_R32(ADDR_PLAYER_X), (s32)MEM_R32(ADDR_PLAYER_Z), (s16)MEM_R16(ADDR_ADRENALINE),
            (s16)MEM_R16(MEM_R32(ADDR_PLAYER_ACTOR) + ACTOR_HEALTH_OFFSET), hits_dealt, hits_taken);
+    if (hash_state)
+        NC_LOG("replay-hash %u %016llx", level_frame, (unsigned long long)state_hash());
     if (level.end && level_frame > level.end) {
         exit(EXIT_SUCCESS);
     }

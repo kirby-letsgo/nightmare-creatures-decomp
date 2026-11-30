@@ -125,6 +125,10 @@ static void trace_stack(void) {
 }
 static s32 budget_start = POLL_BUDGET;
 
+u64 nc_now(const CPUState *c) {
+    return nc_cycles + (u64)(budget_start - c->budget);
+}
+
 void nc_poll(CPUState *c) {
     nc_cycles += (u64)(budget_start - c->budget);
 
