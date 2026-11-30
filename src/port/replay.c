@@ -132,9 +132,24 @@ u16 replay_pad(u16 buttons) {
     return buttons;
 }
 
+/* Words left out of the hash (NC_REPLAY_HASH_SKIP=<addr>,<addr>,...): readings of hardware
+ * timers, which depend on the exact cycle an interrupt arrived at. */
+static u32 skipped[16];
+static unsigned skipped_count;
+
+static void read_skips(void) {
+    const char *list = getenv("NC_REPLAY_HASH_SKIP");
+    while (list && *list && skipped_count < sizeof skipped / sizeof skipped[0]) {
+        char *end;
+        skipped[skipped_count++] = (u32)strtoul(list, &end, 16) & (RAM_SIZE - 1) & ~3u;
+        list = *end == ',' ? end + 1 : NULL;
+    }
+}
+
 bool replay_init(const char *record, const char *play) {
     trace_damage = getenv("NC_TRACE_DAMAGE") != NULL;
     hash_state = getenv("NC_REPLAY_HASH") != NULL;
+    read_skips();
     if (record && play) {
         NC_LOG("Choose either --record-input or --play-input");
         return false;
@@ -204,7 +219,11 @@ static u64 hash_bytes(u64 h, const u8 *bytes, size_t size) {
  * at the next poll, so a busy-wait for VBlank can end a few cycles apart (each readable
  * routine's own cycle total is checked by tests/psx2_game.c). */
 static u64 state_hash(void) {
-    u64 h = hash_bytes(0xcbf29ce484222325ull, nc_ram, RAM_SIZE);
+    static u8 ram[RAM_SIZE];
+    memcpy(ram, nc_ram, RAM_SIZE);
+    for (unsigned i = 0; i < skipped_count; i++)
+        memset(ram + skipped[i], 0, 4);
+    u64 h = hash_bytes(0xcbf29ce484222325ull, ram, RAM_SIZE);
     u32 live = nc_cpu.r[29] - SCRATCH_BASE;
     if (live > SCRATCH_SIZE)
         live = 0;

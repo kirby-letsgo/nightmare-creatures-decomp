@@ -9,6 +9,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests"
+# Words that hold hardware timer readings, which builds that poll at different points take a
+# few cycles apart: libgpu VSync's horizontal-blank count at the last VSync.
+TIMER_READINGS = (0x80088AAC,)
 FIELDS = ("heading", "X", "Z", "adrenaline", "health", "hits dealt", "hits taken")
 
 
@@ -44,6 +47,7 @@ def replay(binary, disc, end, scenario, adrenaline=True, trace_damage=False, has
             env["NC_TRACE_DAMAGE"] = "1"
         if hashes:
             env["NC_REPLAY_HASH"] = "1"
+            env["NC_REPLAY_HASH_SKIP"] = ",".join(f"{a:08X}" for a in TIMER_READINGS)
         if scenario == "first_combat":
             cmd.extend(["--play-input", FIXTURES / "first_combat.movie"])
         else:
