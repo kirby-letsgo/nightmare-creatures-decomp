@@ -211,6 +211,29 @@ static u64 state_hash(void) {
     return hash_bytes(h, (const u8 *)&now, sizeof now);
 }
 
+/* NC_REPLAY_DUMP=<frame>: write the clock, sp, RAM and scratchpad at that level frame to
+ * replay-<frame>.bin in the working directory, to find where two builds' states differ. */
+static void dump_state(void) {
+    static long at = -1;
+    if (at == -1) {
+        const char *env = getenv("NC_REPLAY_DUMP");
+        at = env ? strtol(env, NULL, 10) : 0;
+    }
+    if (at <= 0 || level_frame != (unsigned)at)
+        return;
+    char name[64];
+    snprintf(name, sizeof name, "replay-%u.bin", level_frame);
+    FILE *f = fopen(name, "wb");
+    if (!f)
+        NC_FATAL("cannot write %s", name);
+    const u64 now = nc_now(&nc_cpu);
+    fwrite(&now, sizeof now, 1, f);
+    fwrite(&nc_cpu.r[29], sizeof nc_cpu.r[29], 1, f);
+    fwrite(nc_ram, 1, RAM_SIZE, f);
+    fwrite(nc_scratch, 1, SCRATCH_SIZE, f);
+    fclose(f);
+}
+
 void replay_level_frame(void) {
     if (!replay_level_enabled()) {
         return;
@@ -222,6 +245,7 @@ void replay_level_frame(void) {
            (s16)MEM_R16(MEM_R32(ADDR_PLAYER_ACTOR) + ACTOR_HEALTH_OFFSET), hits_dealt, hits_taken);
     if (hash_state)
         NC_LOG("replay-hash %u %016llx", level_frame, (unsigned long long)state_hash());
+    dump_state();
     if (level.end && level_frame > level.end) {
         exit(EXIT_SUCCESS);
     }
