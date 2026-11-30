@@ -456,7 +456,7 @@ static bool startup_paths(void) {
     MEM_W32(A(MEMORY_SIZE), 0x200000);
     MEM_W32(A(STACK_SIZE), 0x8000);
     fresh_cpu();
-    if (!check_low("start", START, w_start, 0))
+    if (!check_low("start", START, w_start, -2))
         return false;
     unstub_all();
 
@@ -897,13 +897,13 @@ static bool rules(void) {
         w_play_movie, w_start_reading,  w_open_stream,   w_init_frames,        w_stream_end,
         w_slice_done, w_next_frame,     w_decode_frame,  w_wait_frame,         w_ring_callback,
         w_decode_vlc, w_vlc_limit,      w_decode_vlc_v2, w_decode_vlc_v3,      w_vlc_dc,
-        w_start,      w_count_vblank,   w_frame_timer,   w_init_shared_record, w_init_heap,
+        w_count_vblank, w_frame_timer,  w_init_shared_record, w_init_heap,
     };
     for (unsigned s = 0; s < 3; s++) {
         mod = (NcStream)s;
         for (unsigned i = 0; i < sizeof natives / sizeof natives[0]; i++) {
             fresh_cpu();
-            nc_cpu.budget = 0; /* every routine runs at any positive budget */
+            nc_cpu.budget = 0; /* every routine runs at any positive budget (__start at any) */
             CPUState before = nc_cpu;
             static u8 ram[RAM_SIZE];
             memcpy(ram, nc_ram, RAM_SIZE);

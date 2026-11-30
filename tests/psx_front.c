@@ -873,7 +873,6 @@ static bool rules(void) {
         {nc_psx_open_tmd, 0},
         {nc_psx_tmd_info, 0},
         {nc_psx_read_tmd, 0},
-        {nc_psx_start, 0},
         {nc_psx_count_vblank, 0},
         {nc_psx_init_geom, 0},
         {nc_psx_set_geom_screen, 0},

@@ -22,9 +22,9 @@ static inline void start_set(CPUState *c, unsigned reg, u32 value) {
     NC_POLL(c, NC_INSN_CYCLES);
 }
 
+/* Exec enters __start with whatever budget is left, possibly none. Every instruction polls as
+ * the interpreter does, so this runs at any budget. */
 static inline bool sdk_start(CPUState *c, const StartLayout *l) {
-    if (c->budget <= 0)
-        return false;
     start_set(c, 8, start_hi(l->bss_start));
     start_set(c, 8, l->bss_start);
     start_set(c, 9, start_hi(l->heap_start));

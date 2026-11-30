@@ -587,7 +587,6 @@ static bool rules(void) {
         {nc_psx2_resize, 0},
         {nc_psx2_free, 0},
         {nc_psx2_find_allocation, 0},
-        {nc_psx2_start, 0},
     };
     for (unsigned i = 0; i < sizeof declines / sizeof declines[0]; i++) {
         fresh_cpu();

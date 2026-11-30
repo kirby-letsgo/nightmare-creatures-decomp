@@ -90,11 +90,11 @@ static bool check_entry(void) {
         for (unsigned reg = 1; reg < 32; reg++)
             cpu.r[reg] = reg * 0x11359u;
         cpu.r[31] = 0x80010000;
-        cpu.budget = k % 33 == 32 ? 4096 : (int)(k % 33) + 1;
+        cpu.budget = k % 33 == 32 ? 4096 : (int)(k % 33) - 1; /* from -1: Exec can leave none */
         MEM_W32(0x80024c44, sizes[i][0]);
         MEM_W32(0x80024c40, sizes[i][1]);
         roll_entries = 0;
-        if (!compare(cpu, 0x800232f4, nc_credits_entry, 0) || roll_entries != 2 ||
+        if (!compare(cpu, 0x800232f4, nc_credits_entry, -1) || roll_entries != 2 ||
             nc_cpu.r[28] != 0x80024c68 || nc_cpu.r[31] != cpu.r[31] ||
             MEM_R32(0x80024c48) != 0x80028c94 ||
             MEM_R32(0x80024c4c) != sizes[i][0] - sizes[i][1] - 0x28c94u)

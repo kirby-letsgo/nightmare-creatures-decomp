@@ -7,17 +7,21 @@
 #include <stdlib.h>
 
 /* CPU serialization includes all registers, RAM, scratchpad, the scheduler's
- * budget and global clock. Restore the same clock before interpreting. */
+ * budget and global clock. Restore the same clock before interpreting. The routine must decline
+ * cleanly at `threshold`; a negative threshold means it runs at any budget, so none is checked. */
 static bool compare(CPUState start, u32 entry, bool (*routine)(CPUState *), int threshold) {
     StateIO initial = {0}, native = {0}, guest = {0};
     nc_cpu = start;
     nc_cpu.budget = threshold;
     cpu_serialize(&initial);
-    bool ok = !initial.error && !routine(&nc_cpu);
-    cpu_serialize(&native);
-    ok = ok && !native.error && initial.len == native.len &&
-         !memcmp(initial.buf, native.buf, initial.len);
-    native.len = 0;
+    bool ok = !initial.error;
+    if (threshold >= 0) {
+        ok = ok && !routine(&nc_cpu);
+        cpu_serialize(&native);
+        ok = ok && !native.error && initial.len == native.len &&
+             !memcmp(initial.buf, native.buf, initial.len);
+        native.len = 0;
+    }
     nc_cpu.budget = start.budget;
     ok = ok && routine(&nc_cpu);
     cpu_serialize(&native);

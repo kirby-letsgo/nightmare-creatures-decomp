@@ -109,12 +109,13 @@ static bool check_startup(void) {
     MEM_W32(0x800109d4, 0x00806021); /* addu t4,a0,zero */
     MEM_W32(0x80010618, 0x03e00008);
     MEM_W32(0x8001061c, 0);
-    for (int budget = 1; ok && budget <= 260; budget++) {
+    /* Exec can enter __start with no budget left, so it runs at any budget. */
+    for (int budget = -1; ok && budget <= 260; budget++) {
         memset(nc_fast_ptr(0x80015b74), 0xa5, 0x70);
         CPUState start = arguments(1, 2, 3, budget < 260 ? budget : 4096);
         start.r[29] = 0x80000000 + stack_top - 8;
         start.r[31] = 0x800108f8; /* stop at the fallthrough into __main */
-        ok = compare(start, 0x80010850, nc_launcher_startup, 0) &&
+        ok = compare(start, 0x80010850, nc_launcher_startup, -1) &&
              MEM_R32(0x800145f8) == 0x80015be0 &&
              MEM_R32(0x800145fc) == stack_top - 8 - reservation - 0x15be0 &&
              nc_cpu.r[12] == 0x80015be4 && nc_cpu.r[28] == 0x80015b74 &&

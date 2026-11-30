@@ -1,4 +1,5 @@
 #include "decomp/launcher.h"
+#include "decomp/bios_service.h"
 #include "decomp/cd_control.h"
 #include "decomp/cd_init.h"
 #include "decomp/cd_interrupt_callback.h"
@@ -9,6 +10,7 @@
 #include "decomp/cd_state.h"
 #include "decomp/guest_ops.h"
 #include "decomp/interrupt_dispatch.h"
+#include "decomp/interrupt_driver.h"
 #include "decomp/sdk_formatter.h"
 #include "decomp/vblank_wait.h"
 #include "decomp/vsync.h"
@@ -90,10 +92,9 @@ static void call_launcher_service(CPUState *c, u32 address, u32 resume) {
 }
 
 /* Psy-Q startup clears BSS before it has a stack, then uses the area
- * between BSS and the reserved stack for the BIOS heap. */
+ * between BSS and the reserved stack for the BIOS heap. Exec can enter it with no budget left;
+ * every instruction polls as the interpreter does, so it runs at any budget. */
 bool nc_launcher_startup(CPUState *c) {
-    if (c->budget <= 0)
-        return false;
     set_reg(c, 2, 0x80010000);
     set_reg(c, 2, R(2) + 0x5b78);
     set_reg(c, 3, 0x80010000);
@@ -628,4 +629,26 @@ bool nc_launcher_cd_control_f(CPUState *c) {
 
 bool nc_launcher_cd_control_b(CPUState *c) {
     return cd_control(c, &launcher_cd_control_layout, 0x800123b4, CD_CONTROL_BLOCKING);
+}
+
+/* --- BIOS stubs and SDK callback setters ------------------------------------------------- */
+
+bool nc_launcher_bios_service(CPUState *c, u32 table, u32 service) {
+    return bios_service(c, table, service);
+}
+
+/* EnterCriticalSection (selector 1) and ExitCriticalSection (2). */
+bool nc_launcher_critical_section(CPUState *c, u32 selector) {
+    return critical_section_syscall(c, selector);
+}
+
+/* ResetCallback, InterruptCallback, DMACallback, VSyncCallback(s), StopCallback and
+ * RestartCallback call through the interrupt driver's function table at 800156A8. */
+bool nc_launcher_driver_callback(CPUState *c, u32 offset, u32 resume, bool vsync_slot_zero) {
+    return interrupt_driver_call(c, 0x800156a8, offset, resume, vsync_slot_zero);
+}
+
+/* CdSyncCallback, CdReadyCallback and CdReadCallback return the old callback. */
+bool nc_launcher_cd_callback(CPUState *c, u32 address) {
+    return exchange_cd_word(c, address);
 }

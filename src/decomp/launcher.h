@@ -43,4 +43,9 @@ bool nc_launcher_cd_init_interrupt(CPUState *c);
 bool nc_launcher_vsync(CPUState *c);
 bool nc_launcher_wait_vblank(CPUState *c);
 
+bool nc_launcher_bios_service(CPUState *c, u32 table, u32 service);
+bool nc_launcher_critical_section(CPUState *c, u32 selector);
+bool nc_launcher_driver_callback(CPUState *c, u32 offset, u32 resume, bool vsync_slot_zero);
+bool nc_launcher_cd_callback(CPUState *c, u32 address);
+
 #endif
