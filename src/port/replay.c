@@ -197,18 +197,18 @@ static u64 hash_bytes(u64 h, const u8 *bytes, size_t size) {
     return h;
 }
 
-/* FNV-1a over main RAM, the live part of the scratchpad and the exact clock: two builds whose
- * routines differ only in where they poll must agree on it at every level update. The game's
- * stack is in the scratchpad; what lies below sp is dead, and a readable routine that keeps its
- * locals in C variables leaves different leftovers there. */
+/* FNV-1a over main RAM and the live part of the scratchpad: two builds whose routines differ
+ * only in where they poll must agree on it at every level update. The game's stack is in the
+ * scratchpad; what lies below sp is dead, and a readable routine that keeps its locals in C
+ * variables leaves different leftovers there. The clock is left out: an interrupt is delivered
+ * at the next poll, so a busy-wait for VBlank can end a few cycles apart (each readable
+ * routine's own cycle total is checked by tests/psx2_game.c). */
 static u64 state_hash(void) {
     u64 h = hash_bytes(0xcbf29ce484222325ull, nc_ram, RAM_SIZE);
     u32 live = nc_cpu.r[29] - SCRATCH_BASE;
     if (live > SCRATCH_SIZE)
         live = 0;
-    h = hash_bytes(h, nc_scratch + live, SCRATCH_SIZE - live);
-    u64 now = nc_now(&nc_cpu);
-    return hash_bytes(h, (const u8 *)&now, sizeof now);
+    return hash_bytes(h, nc_scratch + live, SCRATCH_SIZE - live);
 }
 
 /* NC_REPLAY_DUMP=<frame>: write the clock, sp, RAM and scratchpad at that level frame to

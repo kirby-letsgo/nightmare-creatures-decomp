@@ -90,7 +90,7 @@ def compare_state(expected, actual, binary):
         if actual[frame] != want:
             raise ValueError(
                 f"{binary}: machine state differs from level frame {frame} "
-                f"(RAM, scratchpad or clock; hash {actual[frame]}, expected {want})"
+                f"(RAM or scratchpad; hash {actual[frame]}, expected {want})"
             )
 
 
@@ -132,8 +132,8 @@ def main():
         initial = expected[1][FIELDS.index("adrenaline")]
         for values in expected.values():
             values[FIELDS.index("adrenaline")] = initial
-    # With --compare, both builds also report a hash of RAM, the scratchpad and the clock per
-    # level frame: readable routines may poll elsewhere but must leave the same state.
+    # With --compare, both builds also report a hash of RAM and the live scratchpad per level
+    # frame: readable routines may poll elsewhere but must leave the same memory.
     settings = (
         disc,
         max(expected),
