@@ -383,7 +383,7 @@ bool nc_psx2_80054BEC(CPUState *c);
 bool nc_psx2_80054FBC(CPUState *c);
 bool nc_psx2_8005520C(CPUState *c);
 bool nc_psx2_800557CC(CPUState *c);
-bool nc_psx2_80055AE8(CPUState *c);
+bool nc_update_hud_gauges(CPUState *c);
 bool nc_psx2_80055F5C(CPUState *c);
 bool nc_psx2_80056018(CPUState *c);
 bool nc_psx2_800562C4(CPUState *c);

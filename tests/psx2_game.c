@@ -7,11 +7,13 @@
  * with a mix of zeros, small signed values and pointers back into the region, so routines
  * that follow pointers stay inside it. */
 
+#include "decomp/game/readable.h"
 #include "decomp/psx2_game.h"
 #include "port/bios.h"
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/hw/hw.h"
+#include "port/patches.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,17 +23,75 @@
 #endif
 
 #include "credits_compare.h"
+#include "readable_compare.h"
+
+/* Instruction-for-instruction routines must match the original's every step; readable ones
+ * (src/decomp/game) its results (readable_compare.h). */
+typedef enum { EXACT, READABLE_RESULT, READABLE_NO_RESULT } Kind;
 
 typedef struct {
     u32 entry;
     bool (*routine)(CPUState *);
+    Kind kind;
 } Routine;
 
-#define ROUTINE(entry, fn) {entry, fn},
+#define ROUTINE(entry, fn) {entry, fn, EXACT},
+#define READABLE(entry, fn) {entry, fn, READABLE_RESULT},
+#define READABLE_VOID(entry, fn) {entry, fn, READABLE_NO_RESULT},
 static const Routine routines[] = {
 #include "psx2_game_routines.h"
 };
 #undef ROUTINE
+#undef READABLE
+#undef READABLE_VOID
+
+/* The original blocks each readable routine charges (tools/block_costs.py). */
+typedef struct {
+    u32 function;
+    unsigned count;
+    const u32 *blocks;
+} Blocks;
+
+#define BLOCKS(function, ...)                                                                      \
+    {function, sizeof((const u32[]){__VA_ARGS__}) / sizeof(u32), (const u32[]){__VA_ARGS__}},
+static const Blocks readable_blocks[] = {
+#include "readable_blocks.h"
+};
+#undef BLOCKS
+
+/* Blocks charged so far in this process (each routine is checked in its own child). */
+static u32 blocks_seen[4096];
+static unsigned blocks_seen_count;
+
+static void block_seen(u32 address) {
+    for (unsigned i = 0; i < blocks_seen_count; i++)
+        if (blocks_seen[i] == address)
+            return;
+    if (blocks_seen_count < sizeof blocks_seen / sizeof blocks_seen[0])
+        blocks_seen[blocks_seen_count++] = address;
+}
+
+/* Every block a readable routine charges must run on some input, or prepare() does not reach
+ * it and its cost and effects are unchecked. */
+static bool every_block_reached(u32 entry) {
+    for (unsigned i = 0; i < sizeof readable_blocks / sizeof readable_blocks[0]; i++) {
+        const Blocks *b = &readable_blocks[i];
+        if (b->function != entry)
+            continue;
+        bool all = true;
+        for (unsigned k = 0; k < b->count; k++) {
+            bool seen = false;
+            for (unsigned j = 0; j < blocks_seen_count && !seen; j++)
+                seen = blocks_seen[j] == b->blocks[k];
+            if (!seen) {
+                printf("psx2_exe %08X: block %08X never ran\n", entry, b->blocks[k]);
+                all = false;
+            }
+        }
+        return all;
+    }
+    return true;
+}
 
 enum { REGION = 0x80180000u, REGION_SIZE = 0x40000u };
 
@@ -505,6 +565,57 @@ static void g4_level(const CPUState *c) {
 
 /* Routines whose original loops only terminate on the inputs the game gives them get those
  * inputs here; every other register stays random. */
+/* The gauges (80055AE8): a player (or none) and game rules that reach every path: each rule
+ * that hides adrenaline only sometimes, a drain timer near its interval, and a gauge, health
+ * and shown values that are close, equal or empty. */
+/* A choice among n from the generator's high bits (its low bits repeat with a short period,
+ * which ties successive small choices together). */
+static u32 pick(u32 n) {
+    return (next() >> 12) % n;
+}
+
+static void hud_state(CPUState *c) {
+    /* Below the render buffers, which the draws fill. */
+    const u32 player = pick(8) ? REGION + 0x1e000 : 0, rules = REGION + 0x1f000;
+    MEM_W32(0x800ce9c4u, player);
+    MEM_W32(c->r[28] + 0x244, rules);
+    static const u32 hide[] = {0x07800000u, 0xC0009840u}, hide2[] = {0x1000u, 0x40u};
+    u32 flags = next() & 0x30u, flags2 = next() & 0x08000008u;
+    for (unsigned i = 0; i < 2; i++) {
+        if (pick(10) == 0)
+            flags |= hide[i];
+        if (pick(10) == 0)
+            flags2 |= hide2[i];
+    }
+    MEM_W32(rules, flags);
+    MEM_W32(rules + 4, flags2);
+    if (player) {
+        MEM_W32(player, pick(6) == 0);
+        MEM_W32(player + 0x2c8, next() & 0x00080001u);
+        static const u16 healths[] = {0, 1, 3, 4, 50, 299};
+        MEM_W16(player + 0x35a, healths[pick(6)]);
+        MEM_W8(player + 0x388, (u8)(pick(8)));
+    }
+    for (unsigned kind = 0; kind < 8; kind++)
+        MEM_W8(0x800d4a80u + kind * 8, pick(16) ? (u8)next() : 0);
+    const s16 health = player ? (s16)MEM_R16(player + 0x35a) : 0;
+    MEM_W16(0x800cc004u, pick(2) ? (u16)(health + (s16)(pick(64)) - 32) : (u16)health);
+    const u32 ticks = next();
+    MEM_W32(0x8008ef18u, ticks);
+    MEM_W32(0x800cc02cu, ticks - pick(4));
+    const s16 adrenaline = (s16)(pick(2) ? 0 : pick(4) ? pick(3) : pick(300));
+    MEM_W16(0x800cc012u, (u16)adrenaline);
+    MEM_W16(0x800cc010u, (u16)(adrenaline + (s16)(pick(32)) - 16));
+    MEM_W16(0x800d779cu, (u16)(pick(4) ? 0 : (pick(2) ? 0x10 : 0x40)));
+    const u32 interval = pick(40), now = next();
+    MEM_W32(0x800d4c10u, interval);
+    MEM_W32(0x8008ef10u, now);
+    /* Mostly overdue (past even the longer interval), else not yet due. */
+    MEM_W32(0x800cc038u, now - (pick(4) ? interval * 2 + 1 : pick(interval + 1)));
+    MEM_W16(0x800cbffeu, (u16)(pick(0x100)));
+    nc_flag_no_adrenaline = pick(4) == 0;
+}
+
 static void prepare(u32 entry, CPUState *c) {
     switch (entry) {
     case 0x80039DD0u: /* walks the model tree of the actor's model (+0x20, then +4) */
@@ -931,6 +1042,9 @@ static void prepare(u32 entry, CPUState *c) {
         break;
     /* Sprite, effect and HUD drawing through the drawing buffers: */
     case 0x80055AE8u: /* the HUD (its adrenaline steps follow nc_flag_no_adrenaline) */
+        hud_state(c);
+        render_buffers();
+        break;
     case 0x80056778u:
     case 0x800596D4u:
     case 0x80059B70u:
@@ -1349,8 +1463,10 @@ static int check(const Routine *r) {
     }
     memcpy(nc_ram, image, sizeof image);
     memcpy(nc_scratch, scratch_image, sizeof scratch_image);
-    const unsigned seeds = machine ? 4u : 24u;
+    const unsigned seeds = r->kind != EXACT ? 256u : machine ? 4u : 24u;
     unsigned valid = 0;
+    nc_cost_hook = block_seen;
+    blocks_seen_count = 0;
     for (unsigned s = 1; s <= seeds; s++) {
         bool usable = true;
         for (unsigned b = 0; b < count && usable; b++) {
@@ -1365,8 +1481,11 @@ static int check(const Routine *r) {
                 printf("  seed %u, budget %d\n", s, list[b]);
                 fflush(stdout);
             }
-            const bool ok = machine ? compare_machine(start, r->entry, r->routine)
-                                    : compare(start, r->entry, r->routine, 0);
+            const bool ok =
+                r->kind != EXACT ? compare_readable(start, r->entry, r->routine,
+                                                    r->kind == READABLE_RESULT)
+                : machine        ? compare_machine(start, r->entry, r->routine)
+                                 : compare(start, r->entry, r->routine, 0);
             if (!ok) {
                 printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s, list[b]);
                 return CHECK_MISMATCH;
@@ -1381,6 +1500,8 @@ static int check(const Routine *r) {
                valid, seeds);
         return CHECK_UNCHECKED;
     }
+    if (r->kind != EXACT && !every_block_reached(r->entry))
+        return CHECK_UNCHECKED;
     return CHECK_PASSED;
 }
 
@@ -1411,10 +1532,11 @@ static bool isolated_check(const Routine *r) {
 }
 
 /* Without the disc: routines run at any budget >= 1 (release builds have no interpreter to
- * fall back on), so they may only decline when no budget is left at all. */
+ * fall back on), so they may only decline when no budget is left at all. Readable routines
+ * never decline. */
 static bool declines(void) {
     for (unsigned i = 0; i < sizeof routines / sizeof routines[0]; i++)
-        for (int budget = -1; budget <= 0; budget++) {
+        for (int budget = -1; budget <= 0 && routines[i].kind == EXACT; budget++) {
             CPUState before = state(budget), after = before;
             if (routines[i].routine(&after) || memcmp(&before, &after, sizeof before)) {
                 printf("psx2_exe %08X ran with budget %d\n", routines[i].entry, budget);

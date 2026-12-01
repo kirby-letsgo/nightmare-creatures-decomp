@@ -72,7 +72,11 @@ def main() -> int:
     if not args.disc.exists():
         print(f"Skipping shadow replays: missing {args.disc}")
         return 77
-    entries, _ = load(ROOT / "config" / "splices")
+    entries, _, readable = load(ROOT / "config" / "splices")
+    # Readable routines give the original's results, not its steps; shadow mode skips them.
+    for module, addrs in readable.items():
+        for addr in addrs:
+            del entries[module][addr]
     total = defaultdict(lambda: {"counts": [0] * 5, "why": "-", "name": "-"})
     failed, all_mismatches = [], []
     with TemporaryDirectory(prefix="nc-shadow-") as tmp:

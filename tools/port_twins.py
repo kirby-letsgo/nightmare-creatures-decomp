@@ -361,7 +361,7 @@ def source_entries(source):
             fields = line.split("#", 1)[0].split(None, 3)
             if len(fields) == 4 and fields[0] == source:
                 addr = int(fields[1], 16)
-                if fields[2] == "entry":
+                if fields[2] in ("entry", "readable"):
                     rows[addr] = fields[3]
                 else:
                     at_rows.add(addr)
@@ -376,7 +376,7 @@ def target_splices():
             continue
         for line in path.read_text().splitlines():
             fields = line.split("#", 1)[0].split(None, 3)
-            if len(fields) == 4 and fields[2] in ("entry", "at"):
+            if len(fields) == 4 and fields[2] in ("entry", "readable", "at"):
                 found[fields[0]].add(int(fields[1], 16))
     return found
 

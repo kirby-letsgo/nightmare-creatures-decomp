@@ -429,15 +429,16 @@ def load_splices(module: str) -> Splices:
             if fields[0] == "include" and len(fields) == 2:
                 includes.append(fields[1])
                 continue
-            if len(fields) != 4 or fields[2] not in ("entry", "at"):
+            if len(fields) != 4 or fields[2] not in ("entry", "readable", "at"):
                 raise ValueError(
-                    f"{path.name}, line {number}: expected '<module> <addr> entry|at <code>'"
+                    f"{path.name}, line {number}: "
+                    "expected '<module> <addr> entry|readable|at <code>'"
                 )
             if fields[0] != module:
                 continue
             used = True
             addr = int(fields[1], 16)
-            if fields[2] == "entry":
+            if fields[2] in ("entry", "readable"):
                 splices.entries.add(addr)
                 stmt = f"if ({fields[3]}) return;"
             else:

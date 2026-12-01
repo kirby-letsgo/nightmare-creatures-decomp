@@ -149,9 +149,14 @@ target_sources(nc_runtime PRIVATE ${NC_PATCH_TABLE})
 # Handwritten C for original routines (src/decomp), verified against the interpreter by tests/.
 # It contains no code derived from the game, so every build links it.
 file(GLOB NC_DECOMP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/decomp/*.c
-    ${CMAKE_SOURCE_DIR}/src/decomp/twins/*.c)
+    ${CMAKE_SOURCE_DIR}/src/decomp/twins/*.c ${CMAKE_SOURCE_DIR}/src/decomp/game/*.c)
 add_library(nc_decomp STATIC ${NC_DECOMP_SOURCES})
 target_link_libraries(nc_decomp PUBLIC nc_runtime)
+# Readable routines (src/decomp/game) view guest RAM through structs (MSVC never assumes
+# strict aliasing).
+if(NOT MSVC)
+    target_compile_options(nc_decomp PRIVATE -fno-strict-aliasing)
+endif()
 # The native function tables: the `entry` rows of config/splices.
 file(GLOB NC_SPLICES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/config/splices/*.txt)
 set(NC_REGISTRY ${CMAKE_CURRENT_BINARY_DIR}/native_registry.c)

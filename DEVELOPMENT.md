@@ -160,7 +160,7 @@ Located by RAM diffing, watchpoints and coverage (see below). All in `PSX2.EXE`.
 | `func_8002B348` → `func_80047948` | Camera update / follow logic |
 | `func_80049838` | Copies camera position into the camera record and builds the view |
 | `func_8006E38C` | Level loop (one iteration per game frame) |
-| `func_80055AE8` | Adrenaline update (gauge draw at `0x80055DCC`, countdown at `0x80055E94`) |
+| `func_80055AE8` | Health bar and adrenaline gauge (`nc_update_hud_gauges`, `src/decomp/game/hud.c`) |
 
 Player control calls `80070050` at `80044778` with `a0 = 800D7C04` and
 `a1 = 1` in the delay slot. The `player_input` hook at `80044780` sees the
@@ -378,6 +378,35 @@ Game routines with no twin elsewhere go in `src/decomp/psx2_game*.c` as
 a pointer-rich RAM region, and on odd seeds the game's globals) at many budgets. `NC_TEST_ONLY=<ADDR>,<ADDR>` limits it to some routines and `NC_TEST_VERBOSE=1` names each one; routines that only terminate on realistic inputs get them in `prepare()`, and routines that drive hardware are compared on the whole machine (`drives_hardware()`). Run the index
 tool after adding a routine; `--check` runs in CI and `make verify`.
 
+### Readable game routines
+
+The instruction-for-instruction routines are being rewritten as readable C in
+`src/decomp/game/`, core gameplay first. A readable routine gives the original's **results**,
+not its steps: the same memory, return value, callee-saved registers, sp and ra, and the same
+total cycles, but it polls the scheduler at fewer points and leaves the scratch registers
+(at, v1, a0-a3, t0-t9, hi, lo) as it likes. Interrupts therefore arrive a few cycles later than
+in the original, which the game cannot tell apart.
+
+- Guest records are structs over RAM (`actor.h`: `Actor`, `GameRules`, ...; unknown fields are
+  `unk_<offset>`, with `_Static_assert` offsets) and globals are lvalues (`globals.h`:
+  `g_adrenaline`, ...). `readable.h` has the helpers: `COST(<addr>)` charges the original basic
+  block at that address, `call()` calls a guest function after the scheduler catches up,
+  `enter()`/`leave()` keep the original's stack frame (callees put their frames below it), and
+  `checked_div()` is the compiler's division with its traps.
+- The last line of the comment above the function names its address:
+  `... PSX2.EXE 80055AE8 */`, or `... PSX2.EXE 80055AE8 (returns nothing) */` when callers
+  ignore v0. `tools/psx2_game_index.py` then writes a `readable` splice row (an entry that shadow
+  mode leaves out, since it compares steps) and a `READABLE` test row.
+- Run `tools/block_costs.py` after adding or changing `COST(...)`: it measures each block in the
+  disassembly (`make split`) into `src/decomp/game/block_costs.h`, and lists each routine's blocks
+  in `tests/readable_blocks.h`.
+- `tests/psx2_game.c` runs a readable routine and the original from 256 inputs at many budgets
+  and compares the results (`tests/readable_compare.h`). Every block the routine charges must run
+  on some input, so `prepare()` has to reach every path; a cost off by one cycle fails.
+- `tools/test_first_level.py <old build> --compare <new build>` hashes RAM and the live
+  scratchpad on every level frame of both builds; they must agree. `NC_REPLAY_DUMP=<frame>`
+  writes a build's state at one frame, to find what differs.
+
 ### Ported twins
 
 Much of the Psy-Q library code appears instruction for instruction in several executables,
@@ -478,6 +507,7 @@ Configure a stable release key for updates that preserve installed saves across 
 
 ## Roadmap
 
-- Readable names and structure for the core systems (player, camera, adrenaline).
+- Readable names and structure for the core systems (player, camera, damage), continuing
+  from the HUD gauges.
 - A GPU-based renderer, so upscaling above 3× runs at full speed.
 - Code signing and notarization for the release builds.

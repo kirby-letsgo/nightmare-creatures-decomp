@@ -159,7 +159,7 @@ def main():
             for index, (want, got) in enumerate(zip_longest(hits, other_hits), 1):
                 if want != got:
                     raise ValueError(f"Damage event {index} differs:\n{want}\n{got}")
-        print(f"Both builds agree on all {len(first)} level frames, machine state included")
+        print(f"Both builds agree on all {len(first)} level frames, memory included")
     return 0
 
 

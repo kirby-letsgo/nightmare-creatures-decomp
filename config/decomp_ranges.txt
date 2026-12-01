@@ -336,9 +336,6 @@ psx2_exe     8004E6E0    8004E9EC         damage.c
 psx2_exe     8004EB30    8004EB78         damage.c
 psx2_exe     80052B80    80052BD8         adrenaline.c
 psx2_exe     800562A0    800562C4         adrenaline.c
-# The death callbacks at 80055EDC..80055EF4 still run the original instructions.
-psx2_exe     80055DD4    80055EDC         adrenaline.c
-psx2_exe     80055EF4    80055F48         adrenaline.c
 # Vector heading, excluding the original division exception paths.
 psx2_exe     80047684    800476C4         distance.c
 # 80047684's divide traps (break 7, and the divisor == -1 check with break 6) cannot run: the
@@ -1746,7 +1743,7 @@ psx2_exe     80054BEC    80054FBC         psx2_game_g2.c
 psx2_exe     80054FBC    8005520C         psx2_game_g2.c
 psx2_exe     8005520C    800557CC         psx2_game_g2.c
 psx2_exe     800557CC    80055AE8         psx2_game_g2.c
-psx2_exe     80055AE8    80055F5C         psx2_game_g1.c
+psx2_exe     80055AE8    80055F5C         game/hud.c
 psx2_exe     80055F5C    80056018         psx2_game_g1.c
 psx2_exe     80056018    800562A0         psx2_game_g1.c
 psx2_exe     800562C4    80056584         psx2_game_g1.c
