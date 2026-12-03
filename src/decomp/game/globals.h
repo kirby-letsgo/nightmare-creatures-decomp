@@ -21,6 +21,10 @@
 #define g_level_flags GLOBAL(u16, 0x800D779Cu)
 
 #define g_player_actor GLOBAL(u32, 0x800CE9C4u)
+/* 1-3: the player's melee hits do 120, 140 or 150 percent damage. */
+#define g_player_attack_bonus GLOBAL(s16, 0x800CBFF6u)
+/* Per actor kind (Actor.kind), the strength of each kind of hit. */
+#define g_damage_table ((DamageRow *)guest(0x800D42C8u))
 #define g_kind_stats ((KindStats *)guest(0x800D4A80u))
 
 /* g_hud_flags */

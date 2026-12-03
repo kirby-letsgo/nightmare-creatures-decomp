@@ -616,8 +616,32 @@ static void hud_state(CPUState *c) {
     nc_flag_no_adrenaline = pick(4) == 0;
 }
 
+/* The hit damage (8004E6DC): a recipient and an attacker (or none) that are the player or not,
+ * a hit kind inside the table row, rules and an attack bonus that reach every path. */
+static void hit_damage_state(CPUState *c) {
+    const u32 recipient = REGION + 0x1e000, attacker = REGION + 0x1e800, rules = REGION + 0x1f000;
+    c->r[4] = recipient;
+    c->r[5] = pick(4) ? attacker : 0;
+    c->r[6] = pick(52);
+    c->r[7] = REGION + 0x1f800;
+    MEM_W32(c->r[28] + 0x244, rules);
+    MEM_W32(rules, (pick(2) ? 0x07800000u : 0) | (pick(2) ? 0x01000000u : 0));
+    MEM_W32(rules + 4, pick(2) ? 0x80000000u : 0);
+    MEM_W32(recipient + 0x2c8, pick(2));
+    MEM_W32(attacker + 0x2c8, pick(2));
+    MEM_W32(attacker + 0x2d0, pick(2) ? 0x00100000u : 0);
+    MEM_W8(recipient + 0x388, (u8)pick(8));
+    MEM_W8(attacker + 0x388, (u8)pick(8));
+    for (unsigned i = 0; i < 8 * 52; i++)
+        MEM_W8(0x800d42c8u + i, (u8)next());
+    MEM_W16(0x800cbff6u, (u16)pick(5));
+}
+
 static void prepare(u32 entry, CPUState *c) {
     switch (entry) {
+    case 0x8004E6DCu:
+        hit_damage_state(c);
+        break;
     case 0x80039DD0u: /* walks the model tree of the actor's model (+0x20, then +4) */
         c->r[4] = pointer(); /* a real buffer: prepare writes through it */
         if (next() % 4) {

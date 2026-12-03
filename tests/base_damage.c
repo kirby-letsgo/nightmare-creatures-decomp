@@ -1,4 +1,4 @@
-#include "decomp/damage.h"
+#include "decomp/game/combat.h"
 #include "port/disc.h"
 #include "port/exe.h"
 #include "port/interp.h"
@@ -40,14 +40,7 @@ static bool check(Hit h, bool use_disc, int want_power, int want_damage) {
     MEM_W32(output, 0xdeadbeefu);
 
     CPUState native = initial;
-    native.r[8] = target; /* first guest instruction precedes the native entry */
-    native.budget = 93;
-    CPUState before = native;
-    if (nc_select_base_damage(&native) || memcmp(&before, &native, sizeof native) ||
-        MEM_R32(output) != 0xdeadbeefu)
-        return false;
-    native.budget = initial.budget - 1;
-    if (!nc_select_base_damage(&native))
+    if (!nc_hit_damage(&native))
         return false;
     u32 power = MEM_R32(output);
     if (want_power >= 0 && (power != (u32)want_power || native.r[2] != (u32)want_damage))
@@ -57,7 +50,10 @@ static bool check(Hit h, bool use_disc, int want_power, int want_damage) {
         CPUState guest = initial;
         MEM_W32(output, 0xdeadbeefu);
         interp_call(&guest, 0x8004E6DC);
-        if (memcmp(&guest, &native, sizeof native) || MEM_R32(output) != power) {
+        /* A readable routine: the same result, stored strength and cycles (nothing polls
+         * within this budget); scratch registers may differ. */
+        if (guest.r[2] != native.r[2] || guest.budget != native.budget ||
+            MEM_R32(output) != power) {
             fprintf(stderr, "kind %u, actors %u/%d, tier %u: cycles left %d/%d, power %u/%u\n",
                     h.kind, h.target_flag, h.attacker_flag, h.tier, guest.budget, native.budget,
                     MEM_R32(output), power);
