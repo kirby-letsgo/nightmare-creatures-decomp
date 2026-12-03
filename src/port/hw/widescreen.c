@@ -132,12 +132,25 @@ static bool is_backdrop(const Box *b) {
     return b->x1 - b->x0 >= BACKDROP_SIZE || b->y1 - b->y0 >= BACKDROP_SIZE;
 }
 
+/* Words of one text line: boxes that share most of their height, a word space apart. A space
+ * grows with the font, so the gap allowed is twice the line height (the highlighted menu item,
+ * drawn larger, would otherwise split into words pinned to opposite edges). */
+static bool same_line(const Box *a, const Box *b) {
+    const int top = a->y0 > b->y0 ? a->y0 : b->y0, bottom = a->y1 < b->y1 ? a->y1 : b->y1;
+    const int ha = a->y1 - a->y0, hb = b->y1 - b->y0, h = ha < hb ? ha : hb;
+    if (h <= 0 || 2 * (bottom - top) < h) {
+        return false;
+    }
+    return a->x0 <= b->x1 + 2 * h && b->x0 <= a->x1 + 2 * h;
+}
+
 static bool near(const Box *a, const Box *b) {
     if (is_backdrop(a) || is_backdrop(b)) {
         return false;
     }
-    return a->x0 <= b->x1 + CLUSTER_GAP && b->x0 <= a->x1 + CLUSTER_GAP &&
-           a->y0 <= b->y1 + CLUSTER_GAP && b->y0 <= a->y1 + CLUSTER_GAP;
+    return (a->x0 <= b->x1 + CLUSTER_GAP && b->x0 <= a->x1 + CLUSTER_GAP &&
+            a->y0 <= b->y1 + CLUSTER_GAP && b->y0 <= a->y1 + CLUSTER_GAP) ||
+           same_line(a, b);
 }
 
 void ws_end_frame(void) {

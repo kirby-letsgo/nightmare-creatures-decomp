@@ -258,13 +258,18 @@ static void record_wav(const s16 *samples, int bytes) {
     SDL_SeekIO(wav, end, SDL_IO_SEEK_SET);
 }
 
-/* Renders one frame of audio (44100 / 60 samples) and queues it for the device. */
+/* Fast forward (hold the hotkey, Tab by default): the game runs this many times faster. */
+enum { FAST_FORWARD_SPEED = 4 };
+static bool fast_forward;
+
+/* Renders one frame of audio (44100 / 60 samples) and queues it for the device; while fast
+ * forwarding the sound is rendered (the SPU keeps its state) but not played. */
 static void output_audio(void) {
     enum { FRAME_SAMPLES = SPU_RATE / 60 };
     static s16 buf[FRAME_SAMPLES * 2];
     spu_render(buf, FRAME_SAMPLES);
     record_wav(buf, (int)sizeof buf);
-    if (audio != NULL) {
+    if (audio != NULL && !fast_forward) {
         SDL_PutAudioStreamData(audio, buf, (int)sizeof buf);
     }
 }
@@ -275,6 +280,16 @@ static void output_audio(void) {
 static void pace(void) {
     const Uint64 frame_ns = 1000000000ull / 60;
     if (headless) {
+        return;
+    }
+    if (fast_forward) {
+        last_frame_ns += frame_ns / FAST_FORWARD_SPEED;
+        Uint64 now = SDL_GetTicksNS();
+        if (now < last_frame_ns) {
+            SDL_DelayPrecise(last_frame_ns - now);
+        } else if (now - last_frame_ns > 4 * frame_ns) {
+            last_frame_ns = now;
+        }
         return;
     }
     if (audio != NULL) {
@@ -393,12 +408,23 @@ static void on_frame(void) {
 #endif
     bios_set_pad(replay_pad(buttons));
     dump_ram();
-    update_screen();
-    draw_game();
+    const bool was_fast = fast_forward;
+    fast_forward = input_fast_forward_held();
+    if (was_fast && !fast_forward) {
+        last_frame_ns = SDL_GetTicksNS();
+    }
+    /* Fast forward still shows at most 60 frames a second. */
+    static Uint64 last_present_ns;
+    const Uint64 now_ns = SDL_GetTicksNS();
+    if (!fast_forward || now_ns - last_present_ns >= 1000000000ull / 60) {
+        last_present_ns = now_ns;
+        update_screen();
+        draw_game();
 #ifdef __ANDROID__
-    android_pad_draw(renderer, touch);
+        android_pad_draw(renderer, touch);
 #endif
-    SDL_RenderPresent(renderer);
+        SDL_RenderPresent(renderer);
+    }
     output_audio();
     update_fps();
     pace();

@@ -96,6 +96,7 @@ Play in landscape with the on-screen PlayStation buttons, or connect a gamepad t
 | **Esc** (gamepad: Guide / PS button) | Menu: resume, save states, settings, quit |
 | **Cmd+S** (Windows/Linux: Ctrl+S) or **F5** | Quick save (slot 1) |
 | **Cmd+R** (Windows/Linux: Ctrl+R) or **F9** | Quick load (slot 1) |
+| **Tab** (hold) | Fast forward (4× speed, sound muted) |
 | **F11** | Fullscreen |
 
 All of these except Esc and F11 can be changed in **Settings → Button mapping**.

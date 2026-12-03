@@ -126,12 +126,21 @@ int input_pad_from_id(const char *id) {
 const InputHotkey input_hotkeys[HOTKEY_COUNT] = {
     {"Quick save (slot 1)", "quicksave"},
     {"Quick load (slot 1)", "quickload"},
+    {"Fast forward (hold)", "fastforward"},
 };
 
+_Static_assert(sizeof settings.hotkey_key / sizeof settings.hotkey_key[0] == HOTKEY_COUNT,
+               "Settings.hotkey_* hold one entry per hotkey");
+
 void input_default_hotkey(int hotkey, int *key, int *mods, int *pad) {
+    *pad = INPUT_UNBOUND; /* every pad button is used by the game; L3/R3 are free */
+    if (hotkey == HOTKEY_FAST_FORWARD) {
+        *key = SDL_SCANCODE_TAB;
+        *mods = 0;
+        return;
+    }
     *key = hotkey == HOTKEY_QUICK_SAVE ? SDL_SCANCODE_S : SDL_SCANCODE_R;
     *mods = HOTMOD_SHORTCUT;
-    *pad = INPUT_UNBOUND; /* every pad button is used by the game; L3/R3 are free */
 }
 
 int input_mods_from_sdl(SDL_Keymod mod) {
@@ -172,6 +181,29 @@ int input_hotkey_for_pad(int button) {
         }
     }
     return -1;
+}
+
+bool input_fast_forward_held(void) {
+    const int key = settings.hotkey_key[HOTKEY_FAST_FORWARD];
+    int numkeys = 0;
+    const bool *keys = SDL_GetKeyboardState(&numkeys);
+    if (key > 0 && key < numkeys && keys[key] &&
+        input_mods_from_sdl(SDL_GetModState()) == settings.hotkey_mods[HOTKEY_FAST_FORWARD]) {
+        return true;
+    }
+    const int button = settings.hotkey_pad[HOTKEY_FAST_FORWARD];
+    if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) {
+        return false;
+    }
+    int count = 0;
+    bool held = false;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+    for (int g = 0; g < count && !held; g++) {
+        SDL_Gamepad *pad = SDL_GetGamepadFromID(ids[g]);
+        held = pad != NULL && SDL_GetGamepadButton(pad, (SDL_GamepadButton)button);
+    }
+    SDL_free(ids);
+    return held;
 }
 
 bool input_is_modifier_key(SDL_Scancode key) {

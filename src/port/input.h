@@ -55,7 +55,7 @@ bool input_key_reserved(SDL_Scancode key);
 bool input_shortcut_modifier(SDL_Keymod mod);
 
 /* Hotkeys (port functions, not game buttons). */
-enum { HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_COUNT };
+enum { HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_FAST_FORWARD, HOTKEY_COUNT };
 
 /* Keyboard hotkey modifiers (bit set). */
 enum { HOTMOD_SHORTCUT = 1, HOTMOD_SHIFT = 2, HOTMOD_ALT = 4 };
@@ -75,6 +75,8 @@ const char *input_hotkey_label(int key, int mods);
 int input_hotkey_for_key(SDL_Scancode key, SDL_Keymod mod);
 int input_hotkey_for_pad(int button);
 bool input_is_modifier_key(SDL_Scancode key);
+/* Whether the fast-forward hotkey is held down (keyboard or any gamepad). */
+bool input_fast_forward_held(void);
 
 /* Current pad state from the keyboard / all connected gamepads (left stick = d-pad). */
 u16 input_read_keyboard(void);
