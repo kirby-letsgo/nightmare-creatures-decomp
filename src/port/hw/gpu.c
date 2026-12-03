@@ -635,6 +635,28 @@ static bool ws_tint(void) {
     return enabled;
 }
 
+/* Whether a polygon's texture is a frame buffer: 15-bit texels taken from the displayed area or
+ * the area being drawn. Effects that redraw the last frame (the death sequence's spiral blur)
+ * copy pixels that widescreen has already laid out, so they keep their screen positions. */
+static bool samples_frame(const DrawState *ds, const Vertex *v, int n) {
+    if (!ds->textured || ds->tp_depth != 2) {
+        return false;
+    }
+    int u0 = v[0].u, u1 = v[0].u, v0 = v[0].v, v1 = v[0].v;
+    for (int i = 1; i < n; i++) {
+        u0 = v[i].u < u0 ? v[i].u : u0;
+        u1 = v[i].u > u1 ? v[i].u : u1;
+        v0 = v[i].v < v0 ? v[i].v : v0;
+        v1 = v[i].v > v1 ? v[i].v : v1;
+    }
+    const int x0 = (int)ds->tp_x + u0, x1 = (int)ds->tp_x + u1;
+    const int y0 = (int)ds->tp_y + v0, y1 = (int)ds->tp_y + v1;
+    const int dx = (int)g.disp_x, dy = (int)g.disp_y;
+    const bool on_display = x0 < dx + (int)display_width() && x1 >= dx && y0 < dy + 240 && y1 >= dy;
+    const bool on_target = x0 <= g.clip_x2 && x1 >= g.clip_x1 && y0 <= g.clip_y2 && y1 >= g.clip_y1;
+    return on_display || on_target;
+}
+
 /* Widescreen: squeezes a 2D polygon (raw packet X, before the drawing offset). Returns true if
  * it was treated as 2D. */
 static bool ws_fix_polygon(int *raw_x, const int *raw_y, int n) {
@@ -706,7 +728,7 @@ static void gp0_polygon(void) {
             }
         }
     }
-    bool flat2d = ws_fix_polygon(raw_x, raw_y, nverts);
+    bool flat2d = !samples_frame(&ds, v, nverts) && ws_fix_polygon(raw_x, raw_y, nverts);
     if (ws_enabled() && !flat2d) {
         g.polys3d_since_flip++;
     }

@@ -191,6 +191,7 @@ its active-high buttons in bits 16–31.
 | `NC_FPS=1` | Log the game's frame rate and the VBlank rate each second |
 | `NC_WAV=path` | Record the audio output to a WAV file |
 | `NC_WS_TINT=1` | Widescreen: draw primitives classified as 2D (HUD) in red |
+| `NC_KILL_PLAYER_AT=N` | Set the player's health to 0 at frame N (to look at the death sequence) |
 
 Watch build only (`make build-watch`):
 

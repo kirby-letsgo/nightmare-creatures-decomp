@@ -3,6 +3,7 @@
 #endif
 #include "port/disc.h"
 #include "port/exe.h"
+#include "port/game_vars.h"
 #include "port/hw/gpu.h"
 #include "port/hw/hw.h"
 #include "port/hw/spu.h"
@@ -87,6 +88,21 @@ static void dump_ram(void) {
     char path[64];
     SDL_snprintf(path, sizeof path, "build/ram/frame_%05u.bin", frame);
     SDL_SaveFile(path, nc_ram, RAM_SIZE);
+}
+
+/* Debugging aid: NC_KILL_PLAYER_AT=N sets the player's health to 0 at frame N (to look at the
+ * death sequence). */
+static void kill_player(void) {
+    static long at = -1;
+    static unsigned frame;
+    if (at < 0) {
+        const char *env = SDL_getenv("NC_KILL_PLAYER_AT");
+        at = env ? SDL_atoi(env) : 0;
+    }
+    const u32 player = MEM_R32(ADDR_PLAYER_ACTOR);
+    if (at > 0 && ++frame == (unsigned)at && player != 0) {
+        MEM_W16(player + ACTOR_HEALTH_OFFSET, 0);
+    }
 }
 
 /* --- video -------------------------------------------------------------------------------- */
@@ -408,6 +424,7 @@ static void on_frame(void) {
 #endif
     bios_set_pad(replay_pad(buttons));
     dump_ram();
+    kill_player();
     const bool was_fast = fast_forward;
     fast_forward = input_fast_forward_held();
     if (was_fast && !fast_forward) {
