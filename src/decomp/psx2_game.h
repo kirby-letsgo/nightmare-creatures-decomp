@@ -319,7 +319,7 @@ bool nc_psx2_8004DF8C(CPUState *c);
 bool nc_psx2_8004E1B4(CPUState *c);
 bool nc_psx2_8004E2A0(CPUState *c);
 bool nc_hit_damage(CPUState *c);
-bool nc_psx2_8004E9EC(CPUState *c);
+bool nc_apply_hit(CPUState *c);
 bool nc_psx2_8004F054(CPUState *c);
 bool nc_psx2_8004F134(CPUState *c);
 bool nc_psx2_8004F1CC(CPUState *c);

@@ -324,15 +324,8 @@ psx2_exe     800422DC    80042360         contact.c
 psx2_exe     80042AA0    80042B24         contact.c
 psx2_exe     80042BF0    80042C14         contact.c
 psx2_exe     8004E510    8004E570         contact.c
-psx2_exe     8004EE40    8004EEC8         damage.c
-psx2_exe     8004EFCC    8004EFE4         damage.c
 psx2_exe     80039964    80039994         damage.c
-psx2_exe     8004EDCC    8004EE40         damage.c
-psx2_exe     8004ED2C    8004ED6C         damage.c
-psx2_exe     8004ED8C    8004EDCC         damage.c
-psx2_exe     8004EC68    8004ECD0         damage.c
 psx2_exe     8004D0CC    8004D1D0         damage.c
-psx2_exe     8004EB30    8004EB78         damage.c
 psx2_exe     80052B80    80052BD8         adrenaline.c
 psx2_exe     800562A0    800562C4         adrenaline.c
 # Vector heading, excluding the original division exception paths.
@@ -1679,7 +1672,7 @@ psx2_exe     8004DF8C    8004E1B4         psx2_game_g2.c
 psx2_exe     8004E1B4    8004E2A0         psx2_game_g2.c
 psx2_exe     8004E2A0    8004E6DC         psx2_game_g2.c
 psx2_exe     8004E6DC    8004E9EC         game/combat.c
-psx2_exe     8004E9EC    8004F054         psx2_game_g2.c
+psx2_exe     8004E9EC    8004F054         game/combat.c
 psx2_exe     8004F054    8004F134         psx2_game_g2.c
 psx2_exe     8004F134    8004F1CC         psx2_game_g2.c
 psx2_exe     8004F1CC    8004F644         psx2_game_g2.c

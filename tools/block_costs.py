@@ -1,8 +1,9 @@
 """Generate the cycle costs of the guest basic blocks that readable routines charge.
 
 A readable routine (src/decomp/game/*.c) charges time per original basic block with
-`COST(80055B04)`: the interpreter's cost of running the block that starts at that address, up to
-and including the first branch or jump (with its delay slot), or up to the next branch target.
+`COST(80055B04)`, or passes `BLOCK(80055B04)` to a helper that charges it: the interpreter's
+cost of running the block that starts at that address, up to and including the first branch or
+jump (with its delay slot), or up to the next branch target.
 An instruction costs NC_INSN_CYCLES (1); a load, NC_LOAD_CYCLES (3). Patched or hooked
 instructions are charged by hand in the routine.
 
@@ -23,7 +24,7 @@ HEADER = SOURCES / "block_costs.h"
 TEST_HEADER = ROOT / "tests" / "readable_blocks.h"
 INVENTORY = ROOT / "config" / "inventory" / "psx2_exe.txt"
 ASM = ROOT / "build" / "splat" / "psx2_exe" / "asm"
-USE = re.compile(r"\bCOST\(([0-9A-F]{8})\)")
+USE = re.compile(r"\b(?:COST|BLOCK)\(([0-9A-F]{8})\)")
 LINE = re.compile(r"/\* [0-9A-F]+ ([0-9A-F]{8}) ([0-9A-F]{8}) \*/")
 LOADS = {0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x32}
 

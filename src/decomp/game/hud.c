@@ -93,9 +93,9 @@ static void drain_adrenaline(CPUState *c) {
     const GameRules *rules = game_rules(c);
     s32 interval = g_drain_interval;
     COST(80055E04);
-    if (!(rules->flags2 & RULES2_FULL_DRAIN)) {
+    if (!(rules->flags2 & RULES2_NOT_EASY)) {
         COST(80055E24);
-        if (!(rules->flags & RULES_FULL_DRAIN)) {
+        if (!(rules->flags & RULES_DIFFICULTY)) {
             COST(80055E38);
             interval += interval / 2;
         }

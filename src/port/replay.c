@@ -28,12 +28,11 @@ void nc_hook_replay_damage_select(CPUState *c) {
                c->r[31], c->r[4], c->r[5], c->r[6], c->r[7]);
 }
 
-void nc_hook_replay_damage(CPUState *c) {
+void nc_hook_replay_damage_hit(u32 recipient, u32 attacker, s16 after, u32 damage) {
     if (!level_frame)
         return;
     u32 player = MEM_R32(ADDR_PLAYER_ACTOR);
-    u32 recipient = c->r[17], attacker = c->r[19];
-    s16 before = (s16)MEM_R16(recipient + ACTOR_HEALTH_OFFSET), after = (s16)c->r[2];
+    s16 before = (s16)MEM_R16(recipient + ACTOR_HEALTH_OFFSET);
     if (after >= before)
         return;
     if (recipient == player && attacker && attacker != player)
@@ -45,7 +44,13 @@ void nc_hook_replay_damage(CPUState *c) {
     if (trace_damage)
         NC_LOG("damage-hit frame=%u %s attacker=%08x recipient=%08x base=%08x hp=%d->%d",
                level_frame + 1, recipient == player ? "taken" : "dealt", attacker, recipient,
-               c->r[20], before, after);
+               damage, before, after);
+}
+
+/* config/hooks.txt at 8004EB78: s1 is the recipient, s3 the attacker, s4 the damage and v0 the
+ * new health. */
+void nc_hook_replay_damage(CPUState *c) {
+    nc_hook_replay_damage_hit(c->r[17], c->r[19], (s16)c->r[2], c->r[20]);
 }
 
 static void read_script(InputScript *script, const char *path) {

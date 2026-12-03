@@ -29,6 +29,17 @@ static inline void charge_block(CPUState *c, u32 address, int cycles) {
     charge(c, cycles);
 }
 
+/* A block passed to a helper that charges it with charge_at(). */
+typedef struct Block {
+    u32 address;
+    int cycles;
+} Block;
+#define BLOCK(address) ((Block){0x##address##u, COST_##address})
+
+static inline void charge_at(CPUState *c, Block block) {
+    charge_block(c, block.address, block.cycles);
+}
+
 /* Deliver whatever came due while cycles were charged (VBlank, CD, interrupts). */
 static inline void settle(CPUState *c) {
     if (c->budget <= 0)

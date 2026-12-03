@@ -401,9 +401,11 @@ in the original, which the game cannot tell apart.
 - Run `tools/block_costs.py` after adding or changing `COST(...)`: it measures each block in the
   disassembly (`make split`) into `src/decomp/game/block_costs.h`, and lists each routine's blocks
   in `tests/readable_blocks.h`.
-- `tests/psx2_game.c` runs a readable routine and the original from 256 inputs at many budgets
-  and compares the results (`tests/readable_compare.h`). Every block the routine charges must run
-  on some input, so `prepare()` has to reach every path; a cost off by one cycle fails.
+- `tests/psx2_game.c` runs a readable routine and the original from at least 256 inputs at many
+  budgets and compares the results (`tests/readable_compare.h`). It keeps drawing inputs (up to
+  4096) until every block the routine charges has run, and fails if one never does, so
+  `prepare()` has to reach every path; a cost off by one cycle fails. `NC_TEST_BLOCKS=1` prints
+  each block as it is charged, to compare a path with the original's.
 - `tools/test_first_level.py <old build> --compare <new build>` hashes RAM and the live
   scratchpad on every level frame of both builds; they must agree. `NC_REPLAY_DUMP=<frame>`
   writes a build's state at one frame, to find what differs.

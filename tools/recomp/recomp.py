@@ -3330,43 +3330,6 @@ class Emitter:
                 out.append("    if (nc_place_actor_points(c)) {")
                 out.append(f"        {self.call(0x80047128)}")
                 out.append("        goto L_800470A4; }")
-            if self.mod.name == "psx2_exe" and i.addr == 0x8004EE40:
-                out.extend(
-                    [
-                        "    switch (nc_route_hit_reaction(c)) {",
-                        "    case NC_REACTION_SELECT_ACTION: goto L_8004EEC8;",
-                        "    case NC_REACTION_STATE_13: goto L_8004EFCC;",
-                        "    case NC_REACTION_APPLY_FLAGS: goto L_8004F024;",
-                        "    case NC_REACTION_TIMED: break;",
-                        "    }",
-                    ]
-                )
-            if self.mod.name == "psx2_exe" and i.addr in (0x8004EFCC, 0x8004EFD0):
-                clear_hits = "true" if i.addr == 0x8004EFCC else "false"
-                out.append(f"    if (nc_enter_hit_state_13(c, {clear_hits})) goto L_8004F02C;")
-            if self.mod.name == "psx2_exe" and i.addr == 0x8004EDCC:
-                out.append("    { bool skip; if (nc_prepare_hit_reaction(c, &skip)) {")
-                out.append("        if (skip) goto L_8004F02C;")
-                out.append("        goto L_8004EE40; } }")
-            if self.mod.name == "psx2_exe" and i.addr in (0x8004ED2C, 0x8004ED8C):
-                out.append(f"    if (nc_clear_hit_reaction_flags(c)) goto L_{i.addr + 0x40:08X};")
-            if self.mod.name == "psx2_exe" and i.addr == 0x8004EC68:
-                out.extend(
-                    [
-                        "    switch (nc_check_lethal_hit(c)) {",
-                        "    case NC_HIT_SURVIVED: goto L_8004ECD0;",
-                        "    case NC_HIT_PLAYER_DEATH: goto L_8004EC8C;",
-                        "    case NC_HIT_OTHER_DEATH: goto L_8004ECAC;",
-                        "    case NC_HIT_TIMED: break;",
-                        "    }",
-                    ]
-                )
-            if self.mod.name == "psx2_exe" and i.addr in (0x8004EC8C, 0x8004ECAC):
-                player = "true" if i.addr == 0x8004EC8C else "false"
-                out.append(f"    if (nc_apply_lethal_reaction(c, {player})) goto L_8004F02C;")
-            if self.mod.name == "psx2_exe" and i.addr in (0x8004EB30, 0x8004EB6C):
-                check_mode = "true" if i.addr == 0x8004EB30 else "false"
-                out.append(f"    if (nc_calculate_hit_health(c, {check_mode})) goto L_8004EB78;")
             if not i.has_delay():
                 out.append(f"    {self.timed_simple(i)}")
                 k += 1

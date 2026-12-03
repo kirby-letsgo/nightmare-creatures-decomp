@@ -64,6 +64,11 @@ static u32 blocks_seen[4096];
 static unsigned blocks_seen_count;
 
 static void block_seen(u32 address) {
+    static int trace = -1;
+    if (trace < 0)
+        trace = getenv("NC_TEST_BLOCKS") != NULL;
+    if (trace)
+        fprintf(stderr, "  block %08X\n", address);
     for (unsigned i = 0; i < blocks_seen_count; i++)
         if (blocks_seen[i] == address)
             return;
@@ -73,7 +78,7 @@ static void block_seen(u32 address) {
 
 /* Every block a readable routine charges must run on some input, or prepare() does not reach
  * it and its cost and effects are unchecked. */
-static bool every_block_reached(u32 entry) {
+static bool every_block_reached(u32 entry, bool report) {
     for (unsigned i = 0; i < sizeof readable_blocks / sizeof readable_blocks[0]; i++) {
         const Blocks *b = &readable_blocks[i];
         if (b->function != entry)
@@ -84,7 +89,8 @@ static bool every_block_reached(u32 entry) {
             for (unsigned j = 0; j < blocks_seen_count && !seen; j++)
                 seen = blocks_seen[j] == b->blocks[k];
             if (!seen) {
-                printf("psx2_exe %08X: block %08X never ran\n", entry, b->blocks[k]);
+                if (report)
+                    printf("psx2_exe %08X: block %08X never ran\n", entry, b->blocks[k]);
                 all = false;
             }
         }
@@ -568,10 +574,16 @@ static void g4_level(const CPUState *c) {
 /* The gauges (80055AE8): a player (or none) and game rules that reach every path: each rule
  * that hides adrenaline only sometimes, a drain timer near its interval, and a gauge, health
  * and shown values that are close, equal or empty. */
-/* A choice among n from the generator's high bits (its low bits repeat with a short period,
- * which ties successive small choices together). */
+/* A choice among n, mixed (the generator's bits repeat with short periods, which ties successive
+ * small choices together). */
 static u32 pick(u32 n) {
-    return (next() >> 12) % n;
+    u32 x = next();
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x % n;
 }
 
 static void hud_state(CPUState *c) {
@@ -637,10 +649,73 @@ static void hit_damage_state(CPUState *c) {
     MEM_W16(0x800cbff6u, (u16)pick(5));
 }
 
+/* A hit (8004E9EC): the damage inputs, plus a push, a linked actor, the hit kinds with their
+ * own reactions (24-32 and 39-51), health that the hit may end, hits in a row and headings
+ * that put the attacker in front of or behind the recipient. */
+/* An actor's model (+0x20) with a heading: model +0x48 plus its root node's (+4) +0x40, which
+ * 800472D8 adds. */
+static void heading(u32 actor, u32 model, u16 angle) {
+    MEM_W32(actor + 0x20, model);
+    MEM_W32(model + 4, model + 0x100);
+    MEM_W32(model + 0x48, angle);
+    MEM_W32(model + 0x100 + 0x40, 0);
+}
+
+static void hit_state(CPUState *c) {
+    hit_damage_state(c);
+    /* The player or a monster, hit by an attacker or by the surroundings: one case in four. */
+    const u32 who = pick(4);
+    c->r[5] = who & 2 ? REGION + 0x1e800 : 0;
+    const u32 recipient = c->r[4], attacker = c->r[5], linked = REGION + 0x1d000;
+    heading(recipient, REGION + 0x1c000, (u16)next());
+    heading(REGION + 0x1e800, REGION + 0x1c800, (u16)next());
+    static const u32 kinds[] = {0, 0, 5, 15, 23, 24, 30, 39, 39, 39, 40, 41, 42, 43, 44, 46, 48, 49, 51};
+    c->r[6] = pick(3) ? REGION + 0x1f400 : 0;
+    c->r[7] = pick(4) ? kinds[pick(19)] : pick(52);
+    static const u32 recipient_flags[] = {0, 1, 0x100, 0x200, 0x201, 0x301, 0x8000, 0x8001};
+    MEM_W32(recipient + 0x2c8, (recipient_flags[pick(8)] & ~1u) | (who & 1));
+    MEM_W32(recipient + 0x004, linked);
+    MEM_W32(linked + 0x2d0, next());
+    static const u16 healths[] = {0, 1, 5, 4000, 30000, 30000};
+    MEM_W16(recipient + 0x35a, healths[pick(6)]);
+    if (pick(4) == 0)
+        MEM_W8(recipient + 0x388, 18);
+    static const u8 hit_counts[] = {0, 0, 1, 2, 4, 5};
+    MEM_W8(recipient + 0x38c, hit_counts[pick(6)]);
+    MEM_W8(recipient + 0x38a, (u8)pick(40));
+    MEM_W32(recipient + 0x330, next());
+    if (attacker) {
+        MEM_W32(attacker + 0x2cc, pick(2));
+        MEM_W32(attacker + 0x330, pick(2) ? 0x00800000u : 0);
+        static const u8 reactions[] = {0, 9, 20, 34};
+        MEM_W8(attacker + 0x38a, reactions[pick(4)]);
+    }
+    const u32 rules = MEM_R32(c->r[28] + 0x244);
+    MEM_W32(rules, MEM_R32(rules) | (pick(2) ? 0x30u : 0) | (pick(2) ? 0x04000000u : 0));
+    MEM_W32(rules + 4, MEM_R32(rules + 4) | (pick(2) ? 0x08000000u : 0));
+    render_buffers();
+    /* One input in eight: a strong melee hit from behind that the player survives. */
+    if (pick(8) == 0) {
+        c->r[5] = REGION + 0x1e800;
+        c->r[7] = 5;
+        MEM_W32(recipient + 0x2c8, 1);
+        MEM_W16(recipient + 0x35a, 30000);
+        MEM_W8(recipient + 0x38c, 0);
+        MEM_W8(REGION + 0x1e800 + 0x38a, 0);
+        MEM_W32(REGION + 0x1c000 + 0x48, 0);
+        MEM_W32(REGION + 0x1c800 + 0x48, 0x8000);
+        MEM_W32(rules, MEM_R32(rules) & ~0x07800000u);
+        MEM_W8(0x800d42c8u + MEM_R8(recipient + 0x388) * 52 + 23, 0);
+    }
+}
+
 static void prepare(u32 entry, CPUState *c) {
     switch (entry) {
     case 0x8004E6DCu:
         hit_damage_state(c);
+        break;
+    case 0x8004E9ECu:
+        hit_state(c);
         break;
     case 0x80039DD0u: /* walks the model tree of the actor's model (+0x20, then +4) */
         c->r[4] = pointer(); /* a real buffer: prepare writes through it */
@@ -1487,7 +1562,9 @@ static int check(const Routine *r) {
     }
     memcpy(nc_ram, image, sizeof image);
     memcpy(nc_scratch, scratch_image, sizeof scratch_image);
-    const unsigned seeds = r->kind != EXACT ? 256u : machine ? 4u : 24u;
+    /* Readable routines take inputs until every block has run: at least 256, at most 4096. */
+    const bool readable = r->kind != EXACT;
+    const unsigned seeds = readable ? 4096u : machine ? 4u : 24u;
     unsigned valid = 0;
     nc_cost_hook = block_seen;
     blocks_seen_count = 0;
@@ -1505,17 +1582,18 @@ static int check(const Routine *r) {
                 printf("  seed %u, budget %d\n", s, list[b]);
                 fflush(stdout);
             }
-            const bool ok =
-                r->kind != EXACT ? compare_readable(start, r->entry, r->routine,
-                                                    r->kind == READABLE_RESULT)
-                : machine        ? compare_machine(start, r->entry, r->routine)
-                                 : compare(start, r->entry, r->routine, 0);
+            const bool ok = readable ? compare_readable(start, r->entry, r->routine,
+                                                        r->kind == READABLE_RESULT)
+                            : machine ? compare_machine(start, r->entry, r->routine)
+                                      : compare(start, r->entry, r->routine, 0);
             if (!ok) {
                 printf("psx2_exe %08X: mismatch (seed %u, budget %d)\n", r->entry, s, list[b]);
                 return CHECK_MISMATCH;
             }
         }
         valid += usable;
+        if (readable && s >= 256 && every_block_reached(r->entry, false))
+            break;
     }
     /* Random inputs the interpreter cannot finish say nothing about the C; a routine needs a
      * few inputs it can finish (prepare() shapes them) before it counts as checked. */
@@ -1524,7 +1602,7 @@ static int check(const Routine *r) {
                valid, seeds);
         return CHECK_UNCHECKED;
     }
-    if (r->kind != EXACT && !every_block_reached(r->entry))
+    if (readable && !every_block_reached(r->entry, true))
         return CHECK_UNCHECKED;
     return CHECK_PASSED;
 }
