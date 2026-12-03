@@ -617,7 +617,14 @@ static void draw_triangle(const DrawState *ds, Vertex v0, Vertex v1, Vertex v2) 
 
 /* 2D primitives span at most this much of the 320-wide screen before they are treated as
  * full-screen (fades, backdrops) and left stretched across the whole 16:9 frame. */
-#define WS_FULLSCREEN_WIDTH 300
+/* 2D primitives this wide or wider span the screen and are not squeezed (300 of 320). */
+#define WS_FULLSCREEN_WIDTH (ws_screen_width() * 15 / 16)
+
+/* The display's horizontal resolution (GP1 0x08). */
+static u32 display_width(void) {
+    static const u32 widths[4] = {256, 320, 512, 640};
+    return (g.disp_mode & 0x40) ? 368 : widths[g.disp_mode & 3];
+}
 
 /* Debugging aid: NC_WS_TINT=1 draws primitives classified as 2D in red. */
 static bool ws_tint(void) {
@@ -1079,7 +1086,7 @@ void gpu_gp1(u32 word) {
         break;
     case 0x05:
         g.flips++;
-        ws_end_frame();
+        ws_end_frame((int)display_width());
         g.frame_has_3d = g.polys3d_since_flip > 0;
         g.polys3d_since_flip = 0;
         g.vblanks_since_flip = 0;
@@ -1142,7 +1149,7 @@ void gpu_vblank(void) {
     g.frame++;
     /* A single-buffered still picture never flips: decide from what was drawn. */
     if (++g.vblanks_since_flip > 15) {
-        ws_end_frame();
+        ws_end_frame((int)display_width());
         g.frame_has_3d = g.polys3d_since_flip > 0;
     }
     g.odd_line = !g.odd_line;
@@ -1160,8 +1167,7 @@ u32 gpu_flip_count(void) {
 
 void gpu_display_info(GpuDisplay *out) {
     ensure_vram();
-    static const u32 widths[4] = {256, 320, 512, 640};
-    u32 w = (g.disp_mode & 0x40) ? 368 : widths[g.disp_mode & 3];
+    u32 w = display_width();
     u32 h = (g.disp_mode & 0x04) && (g.disp_mode & 0x20) ? 480 : 240;
     u32 lines = g.v_end > g.v_start ? g.v_end - g.v_start : 240;
     if (h == 480) {

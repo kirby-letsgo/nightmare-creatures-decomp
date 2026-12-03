@@ -28,8 +28,11 @@ void ws_vblank(void);
 
 /* Records a 2D primitive's box (raw coordinates, before squeezing) for the next layout. */
 void ws_record_2d(int minx, int miny, int maxx, int maxy);
-/* Computes the layout from the recorded boxes; called when the game presents a frame. */
-void ws_end_frame(void);
+/* Computes the layout from the recorded boxes for a display `width` pixels wide (320 in game,
+ * 640 in the high-resolution menus); called when the game presents a frame. */
+void ws_end_frame(int width);
+/* The display width the layout uses. */
+int ws_screen_width(void);
 /* Horizontal shift (added after scaling X by 3/4) for a 2D primitive with this box. */
 int ws_anchor_offset(int minx, int miny, int maxx, int maxy);
 /* Maps a 2D X position into the squeezed frame with the given anchor offset. */

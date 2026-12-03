@@ -90,12 +90,17 @@ void ws_vblank(void) {
 /* Big 2D shapes (menu backdrops like the pause screen's blood splat) form their own cluster
  * and don't pull nearby HUD elements into it. */
 #define BACKDROP_SIZE 96
-#define SCREEN_WIDTH 320
-
-/* Anchor offsets after X *= 3/4: left edge stays at 0, right edge stays at 320. */
+/* The display width, and the anchor offsets after X *= 3/4: the left edge stays at 0, the
+ * centre at width / 2 and the right edge at width. */
+static int screen_width = 320;
+#define SCREEN_WIDTH screen_width
 #define OFFSET_LEFT 0
-#define OFFSET_CENTER 40
-#define OFFSET_RIGHT 80
+#define OFFSET_CENTER (screen_width / 8)
+#define OFFSET_RIGHT (screen_width / 4)
+
+int ws_screen_width(void) {
+    return screen_width;
+}
 
 typedef struct Box {
     s16 x0, y0, x1, y1;
@@ -153,10 +158,11 @@ static bool near(const Box *a, const Box *b) {
            same_line(a, b);
 }
 
-void ws_end_frame(void) {
+void ws_end_frame(int width) {
     if (!enabled) {
         return;
     }
+    screen_width = width;
     if (nboxes == 0) {
         return; /* nothing 2D drawn (e.g. frame not finished): keep the previous layout */
     }
